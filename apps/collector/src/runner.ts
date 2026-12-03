@@ -1,4 +1,5 @@
 import type { Checkpoint, Delta, Store } from '@byetevinn/storage';
+import { carryOver, errorCode, knownOf, mergeGaps, unresolvedAfter } from './runner-support.js';
 import { packCursor, unpackCursor } from './cursor.js';
 import type { Budget, CollectResult, Collector, Gap } from './types.js';
 
@@ -24,34 +25,6 @@ const MAX_PAGES = 10_000;
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 /** Only a machine code leaves this function: never upstream messages or payloads. */
-/**
- * A re-collected event without line statistics (budget stop, truncated diff) must never erase
- * statistics already stored for the same event: richer data survives a poorer re-observation.
- */
-export async function carryOver<
-  E extends { id: string; occurredAt: string; updatedAt: string; code?: unknown },
->(store: Store, events: readonly E[]): Promise<E[]> {
-  const missing = events.filter((e) => e.code === undefined && e.id.startsWith('commit.authored:'));
-  if (missing.length === 0) return [...events];
-  const stored = await store.lookup(missing);
-  return events.map((e) => {
-    const old = stored.get(e.id);
-    return e.code === undefined && old?.['code'] !== undefined && old.updatedAt >= e.updatedAt
-      ? { ...e, code: old['code'] }
-      : e;
-  });
-}
-
-export function errorCode(e: unknown): string {
-  const raw = (e as { kind?: unknown; code?: unknown } | null) ?? {};
-  const code = (
-    typeof raw.kind === 'string' ? raw.kind : typeof raw.code === 'string' ? raw.code : ''
-  )
-    .toLowerCase()
-    .replace(/_/g, '-');
-  return /^[a-z-]{1,32}$/.test(code) ? code : 'error';
-}
-
 const base = (
   c: Collector,
   sourceId: string,
@@ -93,9 +66,24 @@ async function pages(
       return { status: 'partial', delta, gaps, code: 'budget-exhausted', pages: n };
     let res: CollectResult;
     try {
-      res = await c.collect({ sourceId, window, cursor, budget: ctx.budget, signal: ctx.signal });
+      res = await c.collect({
+        sourceId,
+        window,
+        cursor,
+        budget: ctx.budget,
+        signal: ctx.signal,
+        known: knownOf(ctx.store),
+      });
     } catch (e) {
-      return { status: 'failed', delta, gaps, code: errorCode(e), pages: n };
+      const code = errorCode(e);
+      // Budget exhaustion is a limit, not a failure: the run is partial and resumable.
+      return {
+        status: code === 'budget-exhausted' ? 'partial' : 'failed',
+        delta,
+        gaps,
+        code,
+        pages: n,
+      };
     }
     if (res.cursor !== null && res.cursor === cursor)
       return { status: 'failed', delta, gaps, code: 'no-progress', pages: n };
@@ -128,23 +116,6 @@ async function failed(
       },
     ],
   });
-}
-
-const gapKey = (g: Gap): string => `${g.from}|${g.to}|${g.reason}`;
-
-/** Union without duplicates: gaps are only ever added during a run, never replaced by a later page. */
-export function mergeGaps(a: readonly Gap[], b: readonly Gap[]): Gap[] {
-  const seen = new Map(a.map((g) => [gapKey(g), g]));
-  for (const g of b) seen.set(gapKey(g), g);
-  return [...seen.values()];
-}
-
-/**
- * A gap is resolved only by evidence: a fresh enumeration of a window that fully contains it. A gap
- * that merely overlaps the new window, or lies outside it, stays unresolved.
- */
-export function unresolvedAfter(gaps: readonly Gap[], window: { from: string; to: string }): Gap[] {
-  return gaps.filter((g) => !(g.from >= window.from && g.to <= window.to));
 }
 
 /** Incremental sync: resumes an interrupted window, else starts at the covered edge minus an overlap. */
@@ -280,3 +251,5 @@ export async function backfillSource(
   }
   return { ...total, gaps, complete: gaps.length === 0 };
 }
+
+export { carryOver, errorCode, knownOf, mergeGaps, unresolvedAfter };

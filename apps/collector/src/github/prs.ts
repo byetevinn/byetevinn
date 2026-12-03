@@ -85,7 +85,6 @@ export function prCollectors(
         Schema,
         { signal: req.signal },
       );
-      req.budget.spend(1);
       if (data.repository === null)
         return {
           ...empty,

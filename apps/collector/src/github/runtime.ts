@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import {
+  budgetedTransport,
+  createBudget,
   createGithubClient,
   createOctokitTransport,
   type GithubClient,
+  type Transport,
 } from '@byetevinn/github-client';
 import {
   diffInventory,
@@ -16,6 +19,7 @@ import type { StateFs } from '@byetevinn/storage';
 import type { PipelineConfig } from '../pipeline.js';
 import type { Collector, PipelineSource } from '../types.js';
 import { commitsCollector } from './commits.js';
+import { createGitFallback } from './git-fallback.js';
 import { issuesCollector } from './issues.js';
 import { repositoryLanguages } from './languages.js';
 import { officialCollector } from './official.js';
@@ -36,6 +40,10 @@ export const AuthorizationFileSchema = z
       z.string(),
       z.object({ private: z.boolean(), ownerLogin: z.string() }).strict(),
     ),
+    /** Optional authorized local clones (absolute paths) used as the diff fallback; never published. */
+    gitPaths: z.record(z.string(), z.string()).default({}),
+    /** Extra authorized branches read besides the default one. */
+    branches: z.array(z.string().regex(/^[A-Za-z0-9._\/-]{1,100}$/)).default([]),
   })
   .strict();
 
@@ -43,8 +51,10 @@ export interface LiveOptions {
   fs: StateFs;
   env: NodeJS.ProcessEnv;
   now: () => number;
-  /** Test seam: a client over a fake transport. */
+  /** Test seam: a client over a fake transport (not budget-metered). */
   client?: GithubClient;
+  /** Test seam: a fake transport; it is wrapped by the shared budget like the real one. */
+  transport?: Transport;
   base: Pick<PipelineConfig, 'mode' | 'owner' | 'methodologyVersion' | 'budget' | 'dryRun'> &
     Partial<PipelineConfig>;
 }
@@ -76,7 +86,13 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   }
   const token = o.env['GITHUB_TOKEN'] ?? o.env['METRICS_READ_TOKEN'];
   if (!o.client && !token) return { config: null, blocked: 'token-missing', suspended: 0 };
-  const client = o.client ?? createGithubClient({ transport: createOctokitTransport(token) });
+  // One meter for everything that talks to the API with this credential: transport level, retries included.
+  const budget = createBudget({ rest: o.base.budget, graphql: o.base.budget });
+  const client =
+    o.client ??
+    createGithubClient({
+      transport: budgetedTransport(o.transport ?? createOctokitTransport(token), budget),
+    });
   let inventory: InventoryEntry[];
   try {
     inventory = await discoverInventory(client);
@@ -117,11 +133,17 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     emails: auth.emails.map((e) => e.toLowerCase()),
     excludedLogins: auth.excludedLogins,
   };
-  const ctx = { who, nameOf: (id: string) => byKey.get(id)?.fullName };
+  const ctx = {
+    who,
+    methodologyVersion: o.base.methodologyVersion,
+    nameOf: (id: string) => byKey.get(id)?.fullName,
+  };
+  const gitPaths = new Map(Object.entries(auth.gitPaths).filter(([id]) => collect.has(id)));
+  const gitFallback = createGitFallback({ repoPath: (id) => gitPaths.get(id) });
   const [prs, reviews] = prCollectors(client, ctx);
   const collectors: Collector[] = [
     officialCollector(client, auth.login),
-    commitsCollector(client, ctx),
+    commitsCollector(client, ctx, { gitFallback, branches: auth.branches }),
     prs,
     reviews,
     issuesCollector(client, ctx),
@@ -141,6 +163,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     collectors,
     sources,
     authorization: { collect, disclose },
+    sharedBudget: budget,
     authorized: auth.authorized,
     synthetic: false,
     languagesProvider: () => repositoryLanguages(client, ctx, repoKeys(disclose), today),

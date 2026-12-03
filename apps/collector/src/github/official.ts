@@ -18,7 +18,6 @@ export function officialCollector(client: GithubClient, targetLogin: string): Co
       const col = await fetchOfficialContributions(client, req.window.from, req.window.to, {
         targetLogin,
       });
-      req.budget.spend(col.windows.length);
       const byDay = new Map<string, number>();
       for (const w of col.windows)
         for (const d of w.days)

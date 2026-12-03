@@ -16,6 +16,7 @@ import { reconcileSource, type ReconcileTotals } from './reconcile.js';
 import { authFingerprint, loadDayState } from './state-cache.js';
 import {
   createBudget,
+  type Budget,
   type Authorization,
   type Collector,
   type Gap,
@@ -45,6 +46,8 @@ export interface PipelineConfig {
   authorized: boolean;
   synthetic: boolean;
   budget: number;
+  /** One meter shared by every collector and API-consuming helper of the credential (built by the live runtime). */
+  sharedBudget?: Budget;
   dryRun: boolean;
   range?: { from: string; to: string };
   reconcileDays?: number;
@@ -136,7 +139,7 @@ async function execute(
   fs: StateFs,
   store: Awaited<ReturnType<typeof openStore>>,
 ): Promise<RunReport> {
-  const budget = createBudget(cfg.budget);
+  const budget = cfg.sharedBudget ?? createBudget(cfg.budget);
   const ctx: RunCtx = { store, budget, now: cfg.now, methodologyVersion: cfg.methodologyVersion };
   const baseGeneration = store.manifest().generation;
   const eligible = cfg.sources.filter((s) => cfg.authorization.collect.has(s.id));
@@ -241,7 +244,7 @@ async function execute(
     mode: cfg.mode,
     dryRun: cfg.dryRun,
     exitCode: block ? 3 : incomplete ? 2 : 0,
-    requests: cfg.budget - budget.remaining(),
+    requests: budget.spent().rest + budget.spent().graphql,
     changes: summarize(deltas),
     byCollector,
     codes,

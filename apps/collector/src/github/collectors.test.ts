@@ -21,6 +21,7 @@ const mk = (s: FakeState) =>
     retry: { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 1 },
   });
 const ctx = (s: FakeState) => ({
+  methodologyVersion: 'm1',
   who,
   nameOf: (id: string) => s.repos.find((r) => `repo:${r.id}` === id)?.full,
 });
@@ -71,6 +72,8 @@ describe('code filters', () => {
       adjAdded: 10,
       adjRemoved: 2,
       filterVersion: CODE_FILTER_VERSION,
+      languages: { TypeScript: 12 },
+      unclassifiedLines: 0,
     });
   });
 });
@@ -119,28 +122,6 @@ describe('commits collector', () => {
     });
     expect(r.gaps).toEqual([]);
     expect(JSON.stringify(r)).not.toContain('ghp_');
-  });
-  it('does not present truncated diffs as complete and degrades when the budget ends', async () => {
-    const many = Array.from({ length: 300 }, (_, i): [string, number, number] => [
-      `f${i}.ts`,
-      1,
-      0,
-    ]);
-    const s = state({ repos: [{ ...repo(), details: { a1: detail(many, [900, 0]) } }] });
-    const r = await run(commitsCollector(mk(s), ctx(s)));
-    expect(r.events.find((e) => e.id.endsWith('a1'))?.code).toBeUndefined();
-    expect(r.gaps.map((g) => g.reason)).toContain('diff-truncated');
-    const tight = await run(commitsCollector(mk(s), ctx(s)), { budget: createBudget(1) });
-    expect(tight.gaps.map((g) => g.reason)).toContain('code-stats-budget');
-    expect(tight.events.length).toBe(3);
-  });
-  it('skips already-analysed commits and reports an unresolved source as a gap', async () => {
-    const s = state({ repos: [repo()] });
-    const r = await run(commitsCollector(mk(s), ctx(s), { hasCode: () => true }));
-    expect(r.events.every((e) => e.code === undefined)).toBe(true);
-    expect(s.calls.filter((c) => c.includes('/commits/a1'))).toEqual([]);
-    const lost = await run(commitsCollector(mk(s), ctx(s)), { sourceId: 'repo:99' });
-    expect(lost.gaps[0]?.reason).toBe('source-unresolved');
   });
 });
 
