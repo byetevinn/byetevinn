@@ -61,3 +61,7 @@ Atribuição: em `repos/byetevinn/byetevinn/pulls/45`, `user.login` e `merged_by
 - [x] Registrar cobertura, ausência de dados e orçamento de API
 - [x] Nenhum token, nome privado ou resposta bruta nesta evidência
 - [ ] Fechamento/reabertura de issues e cobertura histórica longa: medir com dados reais quando autorizado
+
+## Endpoints usados pelos coletores (Wave 02)
+
+REST: `/user/repos`, `/repos/{o}/{r}/commits` (+ detalhe por commit para estatísticas), `/repos/{o}/{r}/languages`. GraphQL: `pullRequests` e `issues` por repositório (ordenados por atualização, até 50 por página, revisões e timeline limitadas a 100 itens com lacuna explícita), `contributionsCollection` (≤ 1 ano por consulta). Orçamento: um único `Budget` compartilhado por execução e credencial, contado em chamadas lógicas; o custo GraphQL real é medido à parte na telemetria do cliente. **Nada disso foi exercitado contra a API real** (depende de #7); os testes usam um GitHub falso determinístico.

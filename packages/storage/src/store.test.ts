@@ -238,3 +238,18 @@ describe('store: commit delta', () => {
     ]);
   });
 });
+
+describe('store: lookup', () => {
+  it('returns stored versions by id and ignores unknown partitions', async () => {
+    const s = await open(createMemoryFs());
+    const a = ev('a', '2026-01-10T10:00:00Z', '2026-01-10T10:00:00Z', { v: 1 });
+    await s.commit({ events: [a] });
+    const found = await s.lookup([
+      { id: 'a', occurredAt: a.occurredAt },
+      { id: 'zz', occurredAt: a.occurredAt },
+      { id: 'a', occurredAt: '2030-01-01T00:00:00Z' },
+    ]);
+    expect([...found.keys()]).toEqual(['a']);
+    expect(found.get('a')).toMatchObject({ v: 1 });
+  });
+});

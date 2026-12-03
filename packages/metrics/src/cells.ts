@@ -198,7 +198,7 @@ export function rawValue(
   }
 }
 
-const CODE_METRICS = new Set<MetricId>([
+export const CODE_METRICS: ReadonlySet<MetricId> = new Set<MetricId>([
   'linesAdded',
   'linesRemoved',
   'linesModified',

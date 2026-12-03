@@ -44,6 +44,8 @@ export interface CommitResult extends ApplyStats {
 export interface Store {
   manifest(): Manifest;
   loadEvents(range?: { fromYm?: string; toYm?: string }): Promise<StoredEvent[]>;
+  /** Stored versions of the given events (by id, within the partition of `occurredAt`). */
+  lookup(refs: Array<{ id: string; occurredAt: string }>): Promise<Map<string, StoredEvent>>;
   loadCheckpoint(collector: string, sourceId: string): Promise<Checkpoint | null>;
   loadCoverage(collector: string): Promise<CoverageEntry[]>;
   /** Re-reads the manifest after an out-of-band commit (retention, restore). */
@@ -131,6 +133,17 @@ function buildStore(
       for (const ym of Object.keys(get().partitions).sort()) {
         if ((range?.fromYm && ym < range.fromYm) || (range?.toYm && ym > range.toYm)) continue;
         out.push(...(await loadPartition(fs, get(), ym)).events);
+      }
+      return out;
+    },
+    async lookup(refs) {
+      const out = new Map<string, StoredEvent>();
+      const byYm = group(refs.map((r) => [ymOf(r.occurredAt), r.id] as const));
+      for (const [ym, ids] of byYm) {
+        if (!get().partitions[ym]) continue;
+        const wanted = new Set(ids);
+        for (const e of (await loadPartition(fs, get(), ym)).events)
+          if (wanted.has(e.id)) out.set(e.id, e);
       }
       return out;
     },

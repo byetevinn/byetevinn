@@ -1,6 +1,6 @@
 # Operação local do motor de métricas
 
-Tudo abaixo roda **localmente**, sem GitHub Actions. A automação agendada de produção continua reservada à Wave 04. O modo ao vivo (`sync` sem `--fixtures`) fica **bloqueado** até existirem coletores configurados e credenciais autorizadas (#7); a simulação usa dados sintéticos determinísticos.
+Tudo abaixo roda **localmente**, sem GitHub Actions. A automação agendada de produção continua reservada à Wave 04. O modo ao vivo (`sync` sem `--fixtures`) exige o `authorization.json` privado do mantenedor e um token (ver `docs/auth.md`) e **ainda não foi validado contra a API real** (#7); a simulação usa dados sintéticos determinísticos.
 
 ## Comandos
 
@@ -37,3 +37,8 @@ Copia o estado para memória e executa tudo (coleta, agregação, gate). **Não*
 ## Limites
 
 Sem adaptador de repositório privado (apenas o contrato `StateFs`); Actions Cache/artefatos não são fonte permanente. Frequência de 5 minutos não está comprovada em produção (ver `docs/benchmarks.md`).
+
+## Observações operacionais
+
+- Um PR ou uma issue reaberta pode deixar um evento antigo (ex.: fechado sem merge) no estado até a reconciliação; `pnpm metrics:reconcile` o remove quando a enumeração da janela é completa.
+- Orçamento esgotado, falha de coletor ou lacuna resultam em saída 2 e checkpoint retomável; nenhum backfill com lacunas é dado como completo.

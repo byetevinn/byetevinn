@@ -35,3 +35,7 @@ Criar os secrets em _Settings → Secrets and variables → Actions_ com os nome
 - Credencial do próprio alvo (`accessMode: self`): contagem restrita anônima disponível. Credencial de outra identidade (`other`): somente dados públicos do alvo; a contagem restrita fica **indisponível** (`null`, nunca zero).
 - A API GraphQL exige credencial: sem token (modo público) as contribuições oficiais ficam indisponíveis e a cobertura registra isso. A coleta REST pública segue possível.
 - Um token fine-grained não herda acesso a organizações sem aprovação; fontes bloqueadas aparecem como lacuna de cobertura, não como zero.
+
+## Modo ao vivo do pipeline
+
+`pnpm metrics:sync` sem `--fixtures` lê `authorization.json` no estado privado (`.private-state/`, git-ignored). A ferramenta **nunca o cria**: é do mantenedor. Campos: `login`, `emails`, `excludedLogins`, `authorized` (autorização explícita de divulgação), `collect[]` e `disclose[]` (`repo:<id>` e `official:<login>`), `baselines` (visibilidade e dono sob os quais cada divulgação foi autorizada). Token de leitura via `GITHUB_TOKEN`/`METRICS_READ_TOKEN`. Ausência de arquivo, de token ou de autorização bloqueia a execução (código 3). Mudança de visibilidade ou de dono suspende a divulgação da fonte até nova autorização; uma fonte nova acessível nunca é coletada nem divulgada automaticamente. Nenhuma credencial é pedida em issues/PRs/logs.

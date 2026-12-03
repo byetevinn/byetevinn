@@ -1,46 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createMemoryFs, openStore, type StateFs } from '@byetevinn/storage';
-import { runPipeline, type PipelineConfig } from './pipeline.js';
+import { createMemoryFs, openStore } from '@byetevinn/storage';
+import { runPipeline } from './pipeline.js';
 import { simulatedCollector } from './simulate.js';
 import type { CollectRequest, CollectResult, Collector } from './types.js';
-
-const T0 = Date.parse('2026-03-10T15:00:00Z');
-const SRC = [
-  { id: 'sim:1', kinds: ['commits', 'prs'] as const },
-  { id: 'sim:2', kinds: ['commits', 'prs'] as const },
-];
-const ids = (xs: Array<{ id: string }>) => new Set(xs.map((s) => s.id));
-
-const cfg = (fs: StateFs, over: Partial<PipelineConfig> = {}): PipelineConfig => ({
-  mode: 'sync',
-  fs,
-  now: () => T0,
-  owner: 'test',
-  methodologyVersion: 'm1',
-  collectors: [simulatedCollector('commits'), simulatedCollector('prs')],
-  sources: SRC,
-  authorization: { collect: ids(SRC), disclose: ids(SRC) },
-  authorized: true,
-  synthetic: true,
-  budget: 500,
-  dryRun: false,
-  initialDays: 20,
-  ...over,
-});
-const snapshot = (fs: ReturnType<typeof createMemoryFs>): string =>
-  JSON.stringify([...fs.files.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
-const approved = (fs: ReturnType<typeof createMemoryFs>): any =>
-  JSON.parse(fs.files.get('published/approved.json') ?? 'null');
-async function allEvents(fs: StateFs): Promise<string[]> {
-  const s = await openStore(fs, {
-    owner: 'read',
-    methodologyVersion: 'm1',
-    now: () => T0 + 10 ** 9,
-  });
-  const ev = (await s.loadEvents()).map((e) => e.id);
-  await s.close();
-  return ev.sort();
-}
+import { T0, SRC, ids, cfg, snapshot, approved, allEvents } from './pipeline-testkit.js';
 
 describe('sync pipeline', () => {
   it('collects, persists, publishes and is idempotent on re-run', async () => {
@@ -93,6 +56,33 @@ describe('sync pipeline', () => {
     const ref = createMemoryFs();
     await runPipeline(cfg(ref, { collectors: [simulatedCollector('commits')] }));
     expect(await allEvents(fs)).toEqual(await allEvents(ref));
+  });
+
+  it('a failure mid-window keeps the already committed pages and resumes from them', async () => {
+    const calls: Array<string | null> = [];
+    const flaky = (failAt: number): Collector => {
+      const inner = simulatedCollector('commits');
+      return {
+        ...inner,
+        async collect(r: CollectRequest): Promise<CollectResult> {
+          calls.push(r.cursor);
+          if (calls.length === failAt) throw new Error('boom');
+          return inner.collect(r);
+        },
+      };
+    };
+    const one = {
+      sources: [SRC[0]!],
+      authorization: { collect: new Set(['sim:1']), disclose: new Set(['sim:1']) },
+    };
+    const fs = createMemoryFs();
+    const bad = await runPipeline(cfg(fs, { ...one, collectors: [flaky(2)], initialDays: 900 }));
+    expect(bad.exitCode).toBe(2);
+    const stored = (await allEvents(fs)).length;
+    expect(stored).toBe(100); // page 1 survived the crash of page 2
+    calls.length = 0;
+    await runPipeline(cfg(fs, { ...one, collectors: [flaky(-1)], initialDays: 900 }));
+    expect(calls[0]).not.toBeNull(); // resumed from the saved position, not from the start
   });
 
   it('dry-run changes nothing in the state', async () => {
@@ -194,149 +184,5 @@ describe('authorization and privacy', () => {
     );
     expect(r.publish?.change).toBe('authorization');
     expect(r.stateRebuilt).toBe(true);
-  });
-});
-
-describe('backfill', () => {
-  const range = { from: '2025-10-01T00:00:00Z', to: '2026-03-01T23:59:59Z' };
-  it('resumes without re-collecting finished windows and matches a single run', async () => {
-    const calls: string[] = [];
-    const counting = (): Collector => {
-      const inner = simulatedCollector('commits');
-      return {
-        ...inner,
-        async collect(r) {
-          calls.push(`${r.sourceId}|${r.window.from}`);
-          return inner.collect(r);
-        },
-      };
-    };
-    const one = {
-      sources: [SRC[0]!],
-      authorization: { collect: new Set(['sim:1']), disclose: new Set(['sim:1']) },
-      collectors: [counting()],
-    };
-    const fs = createMemoryFs();
-    const first = await runPipeline(cfg(fs, { ...one, mode: 'backfill', range, budget: 2 }));
-    expect(first.exitCode).toBe(2);
-    const done = calls.length;
-    let guard = 0;
-    while (
-      (await runPipeline(cfg(fs, { ...one, mode: 'backfill', range, budget: 2 }))).exitCode === 2 &&
-      guard++ < 20
-    );
-    const windows = new Set(calls);
-    expect(windows.size).toBe(6); // Oct..Mar: every monthly window fetched
-    expect(calls.length).toBeLessThan(done + 14); // no window processed from scratch again
-    const ref = createMemoryFs();
-    await runPipeline(
-      cfg(ref, { ...one, collectors: [simulatedCollector('commits')], mode: 'backfill', range }),
-    );
-    expect(await allEvents(fs)).toEqual(await allEvents(ref));
-    const rerun = await runPipeline(cfg(fs, { ...one, mode: 'backfill', range }));
-    expect(rerun.changes).toEqual({ added: 0, updated: 0, removed: 0 });
-  });
-
-  it('never reports a backfill with gaps as complete', async () => {
-    const gappy = (): Collector => {
-      const inner = simulatedCollector('commits');
-      return {
-        ...inner,
-        async collect(r) {
-          const res = await inner.collect(r);
-          return r.window.from.startsWith('2025-12')
-            ? { ...res, gaps: [{ from: '2025-12-01', to: '2025-12-31', reason: 'truncated' }] }
-            : res;
-        },
-      };
-    };
-    const fs = createMemoryFs();
-    const r = await runPipeline(
-      cfg(fs, {
-        sources: [SRC[0]!],
-        authorization: { collect: new Set(['sim:1']), disclose: new Set(['sim:1']) },
-        collectors: [gappy()],
-        mode: 'backfill',
-        range,
-      }),
-    );
-    expect(r.exitCode).toBe(2);
-    expect(r.gaps).toBe(1);
-    expect(approved(fs).coverage.find((c: any) => c.source === 'commits').status).toBe('partial');
-  });
-});
-
-describe('reconcile', () => {
-  const mutable = (state: { drop: Set<string>; extra: any[]; touch: Set<string> }): Collector => {
-    const inner = simulatedCollector('commits');
-    return {
-      ...inner,
-      async collect(r) {
-        const res = await inner.collect(r);
-        const events = res.events
-          .filter((e) => !state.drop.has(e.id))
-          .map((e) =>
-            state.touch.has(e.id)
-              ? {
-                  ...e,
-                  updatedAt: '2026-03-10T14:00:00Z',
-                  code: { rawAdded: 7, rawRemoved: 1, adjAdded: 7, adjRemoved: 1 },
-                }
-              : e,
-          );
-        return { ...res, events: [...events, ...(res.cursor === null ? state.extra : [])] };
-      },
-    };
-  };
-  it('adds late events, updates changed ones and removes events that vanished upstream', async () => {
-    const state = { drop: new Set<string>(), extra: [] as any[], touch: new Set<string>() };
-    const fs = createMemoryFs();
-    const base = {
-      sources: [SRC[0]!],
-      authorization: { collect: new Set(['sim:1']), disclose: new Set(['sim:1']) },
-      collectors: [mutable(state)],
-    };
-    await runPipeline(cfg(fs, base));
-    const ids0 = await allEvents(fs);
-    state.drop.add(ids0[0]!);
-    state.touch.add(ids0[1]!);
-    state.extra.push({
-      id: 'commit.authored:sim:1:late',
-      kind: 'commit.authored',
-      occurredAt: '2026-03-05T12:00:00Z',
-      updatedAt: '2026-03-10T14:30:00Z',
-      sourceId: 'sim:1',
-    });
-    const r = await runPipeline(cfg(fs, { ...base, mode: 'reconcile', reconcileDays: 20 }));
-    expect(r.reconcile).toMatchObject({ late: 1, changed: 1, removed: 1 });
-    const ids1 = await allEvents(fs);
-    expect(ids1).not.toContain(ids0[0]);
-    expect(ids1).toContain('commit.authored:sim:1:late');
-    const again = await runPipeline(cfg(fs, { ...base, mode: 'reconcile', reconcileDays: 20 }));
-    expect(again.reconcile).toMatchObject({ late: 0, changed: 0, removed: 0 });
-  });
-  it('does not remove anything when the enumeration was incomplete', async () => {
-    const fs = createMemoryFs();
-    const base = {
-      sources: [SRC[0]!],
-      authorization: { collect: new Set(['sim:1']), disclose: new Set(['sim:1']) },
-    };
-    await runPipeline(cfg(fs, { ...base, collectors: [simulatedCollector('commits')] }));
-    const before = await allEvents(fs);
-    const empty: Collector = {
-      ...simulatedCollector('commits'),
-      collect: async () => ({
-        events: [],
-        remove: [],
-        cursor: null,
-        gaps: [{ from: 'a', to: 'b', reason: 'x' }],
-      }),
-    };
-    const r = await runPipeline(
-      cfg(fs, { ...base, collectors: [empty], mode: 'reconcile', reconcileDays: 20 }),
-    );
-    expect(r.reconcile?.removed).toBe(0);
-    expect(r.reconcile?.skippedRemoval).toBeGreaterThan(0);
-    expect(await allEvents(fs)).toEqual(before);
   });
 });

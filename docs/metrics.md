@@ -24,3 +24,19 @@ Cada recorde separa **janela** (`year` ou `history`), **granularidade** (`day`, 
 ## Limitações
 
 Métricas de código não medem qualidade, produtividade humana nem esforço individual. Linhas de código não são medida de qualidade.
+
+## Cálculo (implementado em `packages/metrics`)
+
+- **Dia**: dia civil de `America/Sao_Paulo` (UTC−03:00 fixo; antes de 2019 havia horário de verão, então eventos históricos entre 00:00 e 01:00 locais podem cair no dia vizinho). O calendário oficial do GitHub usa a data fornecida pela API, sem reinterpretar como UTC. Mês/ano vão do primeiro ao último dia; o dia corrente é aberto (`partial`); períodos futuros não têm dados.
+- **Períodos**: histórico (coletado), anos, últimos 25 meses, janelas de 30 e 365 dias; personalizados via contrato. Dias não são publicados por padrão (inferência por diferença).
+- **Status**: cobertura desconhecida → `unavailable`; cobertura parcial ou diff ausente → `incomplete` (limite inferior); período aberto → `partial`; zero só quando observado com cobertura completa.
+- **Agregação incremental**: o balde diário é a unidade; ao mudar um evento só os dias afetados são reconstruídos e o resultado é igual ao integral (testado: lotes, fora de ordem, atrasados, corrigidos, removidos).
+- **Código**: escopo padrão **ajustado** (`linesAdded/Removed/Modified`, `netGrowth`); `rawVolume`, `adjustedVolume` e `excludedVolume = raw − adjusted`. Filtros `cf1` (lockfiles, snapshots, metadados Drizzle/migrations, builds, minificados, vendor, gerados); inclusão vence exclusão; migrations SQL escritas à mão permanecem. Merges (mais de um pai) não contam, evitando dupla contagem; commits e PRs nunca são somados para as mesmas linhas (só commits). Diff truncado ou sem estatística → `incomplete`.
+- **Atividade**: dia ativo = qualquer commit, PR criado/integrado, issue criada/fechada pelo autor, revisão ou contribuição oficial > 0; fechamentos/merges feitos por mim sobre terceiros não ativam o dia. Sequência atual: o dia aberto sem atividade não a interrompe. Dias sem cobertura não são inativos.
+- **Taxa de integração**: coorte = PRs criados no período (denominador); numerador = os da coorte já integrados; amostra mínima 5; sem divisão por zero (`unavailable`); período aberto → `partial`. Mediana de ciclo: mediana (criação→merge) dos PRs integrados no período.
+- **Issues**: a métrica conta **eventos de fechamento** (uma issue fechada, reaberta e fechada de novo conta duas vezes); o ator vem da timeline (`closedAt` não é usado; autoria não substitui ação).
+- **Categorias sobrepostas** (oficial, commits observados, PRs, issues, revisões) nunca são somadas.
+- **Linguagens**: distribuição de **repositórios em bytes** (não é proficiência pessoal). Linguagens das alterações observadas: não implementado.
+- **Recordes**: recalculados do estado atual a cada execução; só períodos fechados dentro da cobertura; valores não positivos não geram recorde (exceto `netGrowth`).
+
+Não implementado: tempo mediano de resolução de issues e comparação com o período anterior (sem métrica no catálogo fechado).

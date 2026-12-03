@@ -1,5 +1,5 @@
 import { ymOf } from '@byetevinn/storage';
-import { errorCode, type Outcome, type RunCtx } from './runner.js';
+import { carryOver, errorCode, type Outcome, type RunCtx } from './runner.js';
 import type { CollectResult, Collector, Gap } from './types.js';
 
 export interface ReconcileTotals {
@@ -74,7 +74,7 @@ export async function reconcileSource(
   const nowIso = iso(now);
   const prev = await ctx.store.loadCheckpoint(`${c.name}:reconcile`, sourceId);
   const r = await ctx.store.commit({
-    events: [...seen.values()],
+    events: await carryOver(ctx.store, [...seen.values()]),
     remove,
     checkpoints: [
       {
