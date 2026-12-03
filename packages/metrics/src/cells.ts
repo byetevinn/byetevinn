@@ -54,6 +54,7 @@ const SOURCE_OF: Record<MetricId, readonly SourceId[]> = {
   avgPrsPerWeek: ['prs'],
   mergeRate: ['prs'],
   medianPrCycleSeconds: ['prs'],
+  medianIssueResolutionSeconds: ['issues'],
 };
 export const sourcesOf = (id: MetricId): readonly SourceId[] => SOURCE_OF[id];
 
@@ -62,12 +63,14 @@ interface Agg {
   activeDays: number;
   commitsAll: boolean;
   cycles: number[];
+  issueCycles: number[];
 }
 
 export function sumRange(ctx: Ctx, start: string, end: string): Agg {
   const b = emptySum();
   let commitsAll = true;
   const cycles: number[] = [];
+  const issueCycles: number[] = [];
   let lo = 0;
   let hi = ctx.keys.length;
   while (lo < hi) {
@@ -83,8 +86,9 @@ export function sumRange(ctx: Ctx, start: string, end: string): Agg {
     if (d.active) activeDays++;
     if (d.commits !== d.commitsWithCode) commitsAll = false;
     cycles.push(...d.cycles);
+    issueCycles.push(...d.issueCycles);
   }
-  return { b, activeDays, commitsAll, cycles };
+  return { b, activeDays, commitsAll, cycles, issueCycles };
 }
 
 const NUMERIC = [
@@ -118,6 +122,7 @@ function emptySum(): DayBucket {
     reviews: 0,
     cohortMerged: 0,
     cycles: [],
+    issueCycles: [],
     active: false,
   };
 }
@@ -195,6 +200,8 @@ export function rawValue(
         : null;
     case 'medianPrCycleSeconds':
       return median(agg.cycles);
+    case 'medianIssueResolutionSeconds':
+      return median(agg.issueCycles);
   }
 }
 
@@ -220,7 +227,11 @@ export function toValue(
   agg: Agg,
 ): MetricValue {
   if (level === 'none') return { status: 'unavailable', value: null };
-  const ratio = id.startsWith('avg') || id === 'mergeRate' || id === 'medianPrCycleSeconds';
+  const ratio =
+    id.startsWith('avg') ||
+    id === 'mergeRate' ||
+    id === 'medianPrCycleSeconds' ||
+    id === 'medianIssueResolutionSeconds';
   const codeGap = CODE_METRICS.has(id) && !agg.commitsAll;
   if (level === 'partial' || codeGap) return { status: 'incomplete', value: ratio ? null : value };
   if (value === null) return { status: 'unavailable', value: null };

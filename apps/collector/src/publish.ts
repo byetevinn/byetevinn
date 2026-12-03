@@ -25,11 +25,18 @@ export interface PublishInput {
   authorized: boolean;
   synthetic: boolean;
   languages: PublicDataset['languages'];
+  /**
+   * Outcome of THIS run: `full` only when every collector finished without gaps; `partial` when some
+   * finished; `failed` when none did; `none` when no collector ran. Only sync runs touch the sync
+   * stamps; a full reconciliation sets its own stamp.
+   */
   sync: {
-    state: PublicDataset['sync']['state'];
-    lastSuccessfulSyncAt: string | null;
-    lastReconcileAt: string | null;
+    outcome: 'full' | 'partial' | 'failed' | 'none';
+    mode: 'sync' | 'backfill' | 'reconcile';
+    reconcileFull: boolean;
   };
+  dataScope?: PublicDataset['dataScope'];
+  granularity?: PublicDataset['granularity'];
   policy?: SuppressionPolicy | undefined;
   dryRun: boolean;
 }
@@ -60,20 +67,38 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   const previousRaw = await readJson(i.fs, APPROVED);
   const previous = previousRaw === null ? null : PublicDatasetSchema.parse(previousRaw);
   const prevHashes = (await readJson(i.fs, HASHES)) as ContentHashes | null;
-  const lastChangeAt = previous?.sync.lastChangeAt ?? null;
-  const lastSuccessfulSyncAt =
-    i.sync.lastSuccessfulSyncAt ?? previous?.sync.lastSuccessfulSyncAt ?? null;
+  const prev = previous?.sync;
+  const syncRun = i.sync.mode === 'sync' && i.sync.outcome !== 'none';
+  const lastAttemptAt = syncRun ? i.nowIso : (prev?.lastAttemptAt ?? null);
+  const lastFullSyncAt =
+    syncRun && i.sync.outcome === 'full' ? i.nowIso : (prev?.lastFullSyncAt ?? null);
+  const lastPartialSyncAt =
+    syncRun && i.sync.outcome === 'partial' ? i.nowIso : (prev?.lastPartialSyncAt ?? null);
+  const lastFullReconcileAt =
+    i.sync.reconcileFull && lastFullSyncAt !== null
+      ? i.nowIso
+      : (prev?.lastFullReconcileAt ?? null);
+  const state: PublicDataset['sync']['state'] = !syncRun
+    ? (prev?.state ?? 'never')
+    : i.sync.outcome === 'full'
+      ? 'ok'
+      : i.sync.outcome === 'partial'
+        ? 'partial'
+        : 'failed';
+  const lastChangeAt = prev?.lastChangeAt ?? null;
+  // A change is only ever observed by a sync that (at least partly) succeeded; never dated after it.
+  const lastSyncAt =
+    [lastFullSyncAt, lastPartialSyncAt]
+      .filter((x): x is string => x !== null)
+      .sort()
+      .at(-1) ?? null;
   const sync = (changeAt: string | null): PublicDataset['sync'] => ({
-    // ok/degraded require a successful sync; with none ever, only never/failed are coherent.
-    state:
-      lastSuccessfulSyncAt === null
-        ? i.sync.state === 'failed'
-          ? 'failed'
-          : 'never'
-        : i.sync.state,
-    lastSuccessfulSyncAt,
-    lastChangeAt: changeAt,
-    lastReconcileAt: i.sync.lastReconcileAt ?? previous?.sync.lastReconcileAt ?? null,
+    state,
+    lastAttemptAt,
+    lastPartialSyncAt,
+    lastFullSyncAt,
+    lastChangeAt: changeAt === null ? null : lastSyncAt,
+    lastFullReconcileAt,
   });
   const input = (changeAt: string | null) => ({
     events: [],
@@ -84,6 +109,8 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
     sync: sync(changeAt),
     languages: i.languages,
     synthetic: i.synthetic,
+    ...(i.dataScope && { dataScope: i.dataScope }),
+    ...(i.granularity && { granularity: i.granularity }),
   });
   const run = (changeAt: string | null): PublicDataset =>
     publishDataset(
@@ -96,12 +123,13 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   const change = classifyChange(
     prevHashes,
     hashes,
-    previous?.sync.state ?? '',
-    provisional.sync.state,
+    // Any change of the sync stamps is a status-only change: only the status file is refreshed.
+    previous ? JSON.stringify({ ...previous.sync, lastChangeAt: null }) : '',
+    JSON.stringify({ ...provisional.sync, lastChangeAt: null }),
   );
   const changed = change !== 'none' && change !== 'status-only';
   // A change is only observed by a successful sync, so it can never be dated after it.
-  const approved = changed ? run(lastSuccessfulSyncAt) : provisional;
+  const approved = changed ? run(i.nowIso) : provisional;
   const written = !i.dryRun && change !== 'none';
   if (written) {
     if (invalidatesPrevious(change)) await i.fs.remove(APPROVED);

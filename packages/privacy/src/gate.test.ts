@@ -40,7 +40,7 @@ const surface = (e: PrivacyError): string =>
 
 describe('publishDataset: fail-closed basics', () => {
   it('publishes a valid authorized dataset', () => {
-    expect(publish(base()).schemaVersion).toBe('2.1.0');
+    expect(publish(base()).schemaVersion).toBe('3.0.0');
   });
   it('blocks when not authorized', () => {
     expect(() =>
@@ -77,6 +77,7 @@ describe('synthetic fixtures are never published as real metrics', () => {
     ).toThrow(/SYNTHETIC_MISMATCH/);
     const real = base();
     real.synthetic = false;
+    real.dataScope = 'private-aggregates';
     expect(blocked(real).code).toBe('SYNTHETIC_MISMATCH');
     expect(() =>
       publishDataset(real, { authorized: true }, { previous: 'first-publication' }),
@@ -175,6 +176,7 @@ describe('F07: mandatory suppression', () => {
 
   it('hides parent totals when a child period is hidden (day→month→year)', () => {
     const d = base();
+    d.granularity.day = 'available';
     d.periods.push({
       period: { granularity: 'day', date: '2026-01-10' },
       state: 'complete',

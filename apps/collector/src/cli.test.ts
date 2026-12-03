@@ -69,7 +69,7 @@ describe('cli', () => {
     ).toBe(0);
     const dataset = JSON.parse(await readFile(out, 'utf8'));
     expect(dataset.synthetic).toBe(true);
-    expect(dataset.schemaVersion).toBe('2.1.0');
+    expect(dataset.schemaVersion).toBe('3.0.0');
   });
   it('flags partial runs with exit code 2', async () => {
     quiet();

@@ -153,3 +153,65 @@ describe('F23: reconciliation evidence', () => {
     await s.close();
   });
 });
+
+describe('F22: sync timestamps keep separate meanings', () => {
+  const sync = (fs: ReturnType<typeof createMemoryFs>) => approved(fs).sync;
+  const at = (n: number) => ({ now: () => T0 + n * 3_600_000 });
+  it('a partial or failed attempt never advances the last full sync', async () => {
+    const fs = createMemoryFs();
+    await run(fs, gappy({}), at(0));
+    expect(sync(fs)).toMatchObject({
+      state: 'ok',
+      lastFullSyncAt: '2026-03-10T15:00:00.000Z',
+      lastPartialSyncAt: null,
+    });
+    await run(fs, gappy({ 1: [GAP(1)] }), at(1));
+    expect(sync(fs)).toMatchObject({
+      state: 'partial',
+      lastFullSyncAt: '2026-03-10T15:00:00.000Z',
+      lastPartialSyncAt: '2026-03-10T16:00:00.000Z',
+      lastAttemptAt: '2026-03-10T16:00:00.000Z',
+    });
+    await run(fs, gappy({}, 1), at(2));
+    expect(sync(fs)).toMatchObject({
+      state: 'failed',
+      lastFullSyncAt: '2026-03-10T15:00:00.000Z',
+      lastAttemptAt: '2026-03-10T17:00:00.000Z',
+    });
+  });
+  it('one finished collector among failures is partial, not a full sync', async () => {
+    const fs = createMemoryFs();
+    const boom: Collector = {
+      ...simulatedCollector('prs'),
+      collect: async () => {
+        throw new Error('x');
+      },
+    };
+    await runPipeline(cfg(fs, { collectors: [simulatedCollector('commits'), boom] }));
+    expect(sync(fs)).toMatchObject({ state: 'partial', lastFullSyncAt: null });
+  });
+  it('only a full reconciliation sets its stamp; backfill touches no sync stamp', async () => {
+    const fs = createMemoryFs();
+    await run(fs, gappy({}), at(0));
+    await run(fs, gappy({ 1: [GAP(1)] }), { mode: 'reconcile', reconcileDays: 5, ...at(1) });
+    expect(sync(fs).lastFullReconcileAt).toBeNull();
+    await run(fs, gappy({}), { mode: 'reconcile', reconcileDays: 5, ...at(2) });
+    expect(sync(fs).lastFullReconcileAt).toBe('2026-03-10T17:00:00.000Z');
+    const attempt = sync(fs).lastAttemptAt;
+    await run(fs, gappy({}), {
+      mode: 'backfill',
+      range: { from: '2026-03-01T00:00:00Z', to: '2026-03-05T00:00:00Z' },
+      ...at(3),
+    });
+    expect(sync(fs).lastAttemptAt).toBe(attempt);
+  });
+  it('never invents timestamps: a first failing run has no full or partial sync', async () => {
+    const fs = createMemoryFs();
+    await run(fs, gappy({}, 1));
+    expect(sync(fs)).toMatchObject({
+      state: 'failed',
+      lastFullSyncAt: null,
+      lastPartialSyncAt: null,
+    });
+  });
+});

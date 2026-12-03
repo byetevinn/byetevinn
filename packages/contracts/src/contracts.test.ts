@@ -68,6 +68,7 @@ describe('public dataset contract', () => {
   it('validates real dates, ranges and period shapes', () => {
     const p = (period: object, state = 'complete') =>
       mutate((d) => {
+        d.granularity.day = 'available';
         d.periods[0].period = period;
         d.periods[0].state = state;
         d.periods[0].metrics = {};
@@ -98,9 +99,9 @@ describe('public dataset contract', () => {
   });
 
   it('versions the schema by major', () => {
-    expect(valid(mutate((d) => (d.schemaVersion = '2.4.2')))).toBe(true);
-    expect(valid(mutate((d) => (d.schemaVersion = '1.0.0')))).toBe(false);
-    expect(valid(mutate((d) => (d.schemaVersion = '3.0.0')))).toBe(false);
+    expect(valid(mutate((d) => (d.schemaVersion = '3.4.2')))).toBe(true);
+    expect(valid(mutate((d) => (d.schemaVersion = '2.0.0')))).toBe(false);
+    expect(valid(mutate((d) => (d.schemaVersion = '4.0.0')))).toBe(false);
     expect(valid(mutate((d) => (d.displayTimezone = 'UTC')))).toBe(false);
   });
 

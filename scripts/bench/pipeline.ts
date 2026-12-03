@@ -123,9 +123,11 @@ async function sample(n: number) {
             methodologyVersion: 'm1',
             sync: {
               state: 'ok',
-              lastSuccessfulSyncAt: NOW,
+              lastAttemptAt: NOW,
+              lastPartialSyncAt: null,
+              lastFullSyncAt: NOW,
               lastChangeAt: NOW,
-              lastReconcileAt: null,
+              lastFullReconcileAt: null,
             },
             languages: [],
             synthetic: true,

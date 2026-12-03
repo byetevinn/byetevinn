@@ -130,6 +130,7 @@ describe('F15 records contract', () => {
   it('rejects duplicate records and conflicts with period cells', () => {
     expect(ok((d) => (d.records = [rec({}), rec({ value: 10 })]))).toBe(false);
     const cell = (value: number) => (d: any) => {
+      d.granularity.day = 'available';
       d.periods.push({
         period: { granularity: 'day', date: '2025-06-10' },
         state: 'complete',
@@ -190,9 +191,44 @@ describe('F16 semantic invariants', () => {
   });
   it('checks sync and timestamps coherence', () => {
     expect(ok((d) => (d.sync.state = 'never'))).toBe(false);
-    expect(ok((d) => (d.sync.lastSuccessfulSyncAt = null))).toBe(false);
-    expect(ok((d) => (d.sync.lastSuccessfulSyncAt = '2026-03-01T00:00:00Z'))).toBe(false);
-    expect(ok((d) => (d.sync.lastReconcileAt = '2026-02-05T11:00:00Z'))).toBe(true);
+    expect(ok((d) => (d.sync.lastAttemptAt = null))).toBe(false);
+    expect(ok((d) => (d.sync.lastFullSyncAt = '2026-02-05T11:00:00Z'))).toBe(false); // ok => full === attempt
+    expect(ok((d) => (d.sync.lastAttemptAt = '2026-03-01T00:00:00Z'))).toBe(false);
+    expect(ok((d) => (d.sync.lastPartialSyncAt = '2026-02-05T11:59:00Z'))).toBe(false); // after the attempt
+    expect(ok((d) => (d.sync.lastChangeAt = '2026-02-05T11:59:00Z'))).toBe(false); // change after last sync
+    expect(ok((d) => (d.sync.lastFullReconcileAt = '2026-02-05T11:00:00Z'))).toBe(true);
+    expect(
+      ok((d) => {
+        d.sync.state = 'partial';
+        d.sync.lastPartialSyncAt = d.sync.lastAttemptAt;
+      }),
+    ).toBe(true);
+    expect(
+      ok((d) => {
+        d.sync.state = 'partial';
+      }),
+    ).toBe(false);
+  });
+  it('couples granularity policy to the published periods', () => {
+    const day = {
+      period: { granularity: 'day', date: '2025-06-10' },
+      state: 'complete',
+      metrics: {},
+    };
+    expect(ok((d) => d.periods.push(day))).toBe(false); // day not available
+    expect(
+      ok((d) => {
+        d.granularity.day = 'available';
+        d.periods.push(day);
+      }),
+    ).toBe(true);
+    expect(
+      ok((d) => {
+        d.granularity.day = 'suppressed';
+        d.periods.push(day);
+      }),
+    ).toBe(false);
+    expect(ok((d) => (d.dataScope = 'public-sources'))).toBe(false); // synthetic data needs the synthetic scope
   });
   it('checks coverage status against its range and the present', () => {
     expect(ok((d) => (d.coverage[0].status = 'unavailable'))).toBe(false);

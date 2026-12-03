@@ -43,6 +43,7 @@ export async function repositoryLanguages(
       : [...totals.entries()]
           .filter(([l]) => allowed.has(l))
           .map(([language, bytes]) => ({
+            basis: 'repository-bytes' as const,
             language: language as (typeof LANGUAGES)[number],
             percent: Math.round((bytes / sum) * 1000) / 10,
           }))

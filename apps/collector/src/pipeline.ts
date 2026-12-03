@@ -218,9 +218,10 @@ async function execute(
       policy: cfg.policy,
       dryRun: cfg.dryRun,
       sync: {
-        state: allClean ? 'ok' : okCount > 0 ? 'degraded' : 'failed',
-        lastSuccessfulSyncAt: okCount > 0 ? nowIso : null,
-        lastReconcileAt: cfg.mode === 'reconcile' && okCount > 0 ? nowIso : null,
+        outcome:
+          outcomes.length === 0 ? 'none' : allClean ? 'full' : okCount > 0 ? 'partial' : 'failed',
+        mode: cfg.mode,
+        reconcileFull: cfg.mode === 'reconcile' && allClean,
       },
     });
     published = { change: r.change, written: r.written };

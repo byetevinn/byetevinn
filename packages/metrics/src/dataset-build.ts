@@ -27,6 +27,10 @@ export interface BuildInput {
   languages: PublicDataset['languages'];
   periods?: Period[];
   synthetic?: boolean;
+  /** Where the figures come from; defaults to synthetic/private-aggregates by the `synthetic` flag. */
+  dataScope?: PublicDataset['dataScope'];
+  /** Authorized granularities; daily cells are published only when `day` is `available`. */
+  granularity?: PublicDataset['granularity'];
 }
 
 /** Authorization first: collection-only events are dropped before any aggregation. */
@@ -52,7 +56,12 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
       .filter((c) => c.from)
       .map((c) => c.from!)
       .sort()[0] ?? null;
-  const periods = input.periods ?? standardPeriods(today, from);
+  const granularity = input.granularity ?? {
+    day: 'unavailable',
+    month: 'available',
+    year: 'available',
+  };
+  const periods = input.periods ?? standardPeriods(today, from, granularity.day === 'available');
   const years = [
     ...new Set(
       periods.filter((p) => p.granularity === 'year').map((p) => (p as { year: number }).year),
@@ -63,6 +72,8 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
     generatedAt: input.generatedAt,
     methodologyVersion: input.methodologyVersion,
     synthetic: input.synthetic ?? false,
+    dataScope: input.dataScope ?? (input.synthetic ? 'synthetic' : 'private-aggregates'),
+    granularity,
     displayTimezone: 'America/Sao_Paulo',
     sync: input.sync,
     coverage: input.coverage.map((c) => ({
@@ -70,6 +81,7 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
       status: c.status,
       from: c.from,
       to: c.to,
+      limits: [...(c.limits ?? [])],
     })),
     periods: periods.map((period) => {
       const st = periodState(period, today);

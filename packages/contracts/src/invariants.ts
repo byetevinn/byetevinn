@@ -109,14 +109,51 @@ function metadataIssues(d: PublicDataset, today: string): Issue[] {
   const { sync } = d;
   const at = (s: string | null): number => (s === null ? -Infinity : Date.parse(s));
   const gen = Date.parse(d.generatedAt);
-  for (const k of ['lastSuccessfulSyncAt', 'lastChangeAt', 'lastReconcileAt'] as const)
-    if (at(sync[k]) > gen) out.push({ message: 'timestamp_after_generation', path: ['sync', k] });
-  if (sync.state === 'never' && sync.lastSuccessfulSyncAt !== null)
-    out.push({ message: 'sync_state_mismatch', path: ['sync', 'state'] });
-  if ((sync.state === 'ok' || sync.state === 'degraded') && sync.lastSuccessfulSyncAt === null)
-    out.push({ message: 'sync_state_mismatch', path: ['sync', 'state'] });
-  if (at(sync.lastChangeAt) > at(sync.lastSuccessfulSyncAt))
-    out.push({ message: 'change_after_last_sync', path: ['sync', 'lastChangeAt'] });
+  const bad = (m: string, k: string): void => void out.push({ message: m, path: ['sync', k] });
+  const stamps = [
+    'lastAttemptAt',
+    'lastPartialSyncAt',
+    'lastFullSyncAt',
+    'lastChangeAt',
+    'lastFullReconcileAt',
+  ] as const;
+  for (const k of stamps) if (at(sync[k]) > gen) bad('timestamp_after_generation', k);
+  for (const k of ['lastPartialSyncAt', 'lastFullSyncAt'] as const)
+    if (at(sync[k]) > at(sync.lastAttemptAt)) bad('sync_after_attempt', k);
+  if (
+    sync.lastChangeAt !== null &&
+    at(sync.lastChangeAt) > Math.max(at(sync.lastPartialSyncAt), at(sync.lastFullSyncAt))
+  )
+    bad('change_after_last_sync', 'lastChangeAt');
+  if (sync.state === 'never' && stamps.some((k) => sync[k] !== null))
+    bad('sync_state_mismatch', 'state');
+  if (sync.state !== 'never' && sync.lastAttemptAt === null) bad('sync_state_mismatch', 'state');
+  if (
+    sync.state === 'ok' &&
+    (sync.lastFullSyncAt === null || sync.lastFullSyncAt !== sync.lastAttemptAt)
+  )
+    bad('sync_state_mismatch', 'state');
+  if (
+    sync.state === 'partial' &&
+    (sync.lastPartialSyncAt === null || sync.lastPartialSyncAt !== sync.lastAttemptAt)
+  )
+    bad('sync_state_mismatch', 'state');
+  if (sync.state === 'stale' && sync.lastFullSyncAt === null && sync.lastPartialSyncAt === null)
+    bad('sync_state_mismatch', 'state');
+  if (sync.lastFullReconcileAt !== null && sync.lastFullSyncAt === null)
+    bad('reconcile_without_full_sync', 'lastFullReconcileAt');
+  if (d.synthetic !== (d.dataScope === 'synthetic'))
+    out.push({ message: 'scope_synthetic_mismatch', path: ['dataScope'] });
+  const gran: Array<[keyof typeof d.granularity, string]> = [
+    ['day', 'day'],
+    ['month', 'month'],
+    ['year', 'year'],
+  ];
+  for (const [g, key] of gran) {
+    if (d.granularity[g] === 'available') continue;
+    if (d.periods.some((p) => p.period.granularity === key))
+      out.push({ message: 'granularity_not_available', path: ['granularity', g] });
+  }
   const sources = new Set<string>();
   d.coverage.forEach((c, i) => {
     if (sources.has(c.source)) out.push({ message: 'duplicate_coverage', path: ['coverage', i] });
@@ -131,8 +168,9 @@ function metadataIssues(d: PublicDataset, today: string): Issue[] {
   });
   const langs = new Set<string>();
   d.languages.forEach((l, i) => {
-    if (langs.has(l.language)) out.push({ message: 'duplicate_language', path: ['languages', i] });
-    langs.add(l.language);
+    const key = `${l.basis}|${l.language}`;
+    if (langs.has(key)) out.push({ message: 'duplicate_language', path: ['languages', i] });
+    langs.add(key);
   });
   return out;
 }
