@@ -12,6 +12,7 @@ const STEPS: Array<[string, string[]]> = [
   ['contracts', ['check:contracts']],
   ['privacy', ['check:privacy']],
   ['links', ['check:links']],
+  ['workflows', ['check:workflows']],
 ];
 
 for (const [name, args] of STEPS) {

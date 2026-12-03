@@ -1,0 +1,120 @@
+name: collect-publish
+
+# TEMPLATE DESATIVADO. GitHub só executa `.github/workflows/`; este arquivo fica em `ops/workflows/`
+# e só entra em operação quando o mantenedor o copiar para `.github/workflows/` (docs/guides/operations.md).
+# Mesmo copiado, falha fechado: nada roda sem a variável BYETEVINN_AUTOMATION_ENABLED=true e sem o
+# ambiente `production` (secrets só existem nele). Ativar = decisão do mantenedor (#29/#30).
+on:
+  schedule:
+    # Meta nominal: a cada 5 min (2-57/5). Melhor esforço: o GitHub pode atrasar ou descartar execuções.
+    - cron: '2-57/5 * * * *'
+    # Reconciliação diária (a cada 24 h).
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Modo de execução'
+        type: choice
+        options: [sync, reconcile, backfill]
+        default: sync
+      dry_run:
+        description: 'Simular: não grava estado nem publica'
+        type: boolean
+        default: true
+      budget:
+        description: 'Orçamento de requisições (1-5000)'
+        type: number
+        default: 500
+      from_date:
+        description: 'Início da janela (backfill, AAAA-MM-DD)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# Um único escritor do estado por vez. Execuções pendentes podem ser substituídas pelo GitHub (não é fila
+# durável), e uma execução em andamento NUNCA é cancelada no meio de persistência/publicação. O lock de
+# armazenamento do coletor continua sendo a garantia real (apps/collector, `acquireLock`).
+concurrency:
+  group: byetevinn-state
+  cancel-in-progress: false
+
+jobs:
+  collect-publish:
+    name: collect-publish
+    if: vars.BYETEVINN_AUTOMATION_ENABLED == 'true' && github.repository == 'byetevinn/byetevinn' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      # Entradas viajam por variáveis de ambiente e são validadas em shell: nunca interpoladas em `run`.
+      MODE_INPUT: ${{ github.event_name == 'schedule' && (github.event.schedule == '17 3 * * *' && 'reconcile' || 'sync') || inputs.mode }}
+      DRY_RUN_INPUT: ${{ github.event_name == 'schedule' && 'false' || inputs.dry_run }}
+      BUDGET_INPUT: ${{ github.event_name == 'schedule' && '500' || inputs.budget }}
+      FROM_INPUT: ${{ inputs.from_date }}
+    steps:
+      - name: Validar entradas
+        run: |
+          case "$MODE_INPUT" in sync|reconcile|backfill) ;; *) echo "modo inválido"; exit 64;; esac
+          case "$DRY_RUN_INPUT" in true|false) ;; *) echo "dry_run inválido"; exit 64;; esac
+          [[ "$BUDGET_INPUT" =~ ^[0-9]{1,4}$ ]] && [ "$BUDGET_INPUT" -ge 1 ] && [ "$BUDGET_INPUT" -le 5000 ] || { echo "orçamento inválido"; exit 64; }
+          if [ "$MODE_INPUT" = backfill ]; then
+            [[ "$FROM_INPUT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "backfill exige from_date"; exit 64; }
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      # Sem scripts de instalação: este job tem credenciais reais.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+
+      # Credencial B: estado privado (repositório privado separado; escrita só aqui).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.BYETEVINN_STATE_REPO }}
+          token: ${{ secrets.STATE_REPO_TOKEN }}
+          path: .private-state
+          persist-credentials: true
+
+      # Credencial A: leitura das fontes autorizadas (somente nesta etapa).
+      - name: Coletar
+        env:
+          GITHUB_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
+          BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
+        run: |
+          args=(--state-dir .private-state --budget "$BUDGET_INPUT" --anchor-file .private-state/anchor/publication.json)
+          [ "$DRY_RUN_INPUT" = true ] && args+=(--dry-run)
+          [ "$MODE_INPUT" = backfill ] && args+=(--from "$FROM_INPUT")
+          pnpm "metrics:$MODE_INPUT" "${args[@]}"
+
+      - name: Persistir estado privado (push condicional; rejeitado se o remoto mudou)
+        if: env.DRY_RUN_INPUT == 'false'
+        working-directory: .private-state
+        run: |
+          git config user.name "byetevinn-state"
+          git config user.email "byetevinn-state@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || { git commit -m "chore(state): atualizar estado privado" && git push; }
+
+      # Credencial C: publicação no repositório público, somente a branch `generated`.
+      - name: Preparar branch generated
+        if: env.DRY_RUN_INPUT == 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: generated
+          token: ${{ secrets.PUBLISH_TOKEN }}
+          path: .generated
+          persist-credentials: true
+      - name: Publicar snapshot aprovado
+        if: env.DRY_RUN_INPUT == 'false'
+        env:
+          BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
+          BYETEVINN_PUBLISH_ENABLED: '1'
+        run: pnpm publish:run --state .private-state --repo .generated
