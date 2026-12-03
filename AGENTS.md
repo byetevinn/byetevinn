@@ -51,7 +51,7 @@ Pequenos, objetivos, rastreáveis; mais de uma issue só se o escopo for diretam
 - Arquitetura modular, responsabilidades separadas, funções pequenas, sem duplicação, sem abstrações desnecessárias.
 - Código ≤ **300** linhas por arquivo; testes ≤ **400**. Exceções documentadas: arquivos gerados, lockfiles e formatos não modulares.
 - EditorConfig, Prettier e ESLint obrigatórios; testes automatizados para regras críticas.
-- **CI local obrigatória** (`pnpm check`) antes de abrir ou integrar PR. Enquanto o ambiente não existir (#5, #6), registrar explicitamente as validações de bootstrap executadas.
+- **CI local obrigatória** (`pnpm check`) antes de abrir ou integrar PR. `pnpm check` cobre formatação, lint, build real, verificação de artefatos, typecheck, testes, limites de linhas, contratos, privacidade e links.
 - Dependências somente quando justificadas; versões fixadas; decisões relevantes em ADRs (`docs/decisions/`). Sem novas linguagens, servidores dedicados, bancos externos ou infraestrutura paga.
 - Versionamento SemVer; alvo `v1.0.0`.
 
@@ -95,4 +95,40 @@ Não fechar porque o código foi escrito. Fechar somente após: critérios de ac
 
 ## 13. Progresso ponderado
 
-Pesos por onda: 20 / 40 / 27 / 8 / 5 (%). Dentro da onda, divididos igualmente entre issues de execução (epic #1 não conta). Só entregas integradas e homologadas contam. Ver `docs/roadmap.md`.
+Pesos por **frente** (fonte: roadmap mestre #1), cada frente dividido igualmente entre as suas issues de execução (#N = EP-(N−1); #2 = EP-05):
+
+| Frente                          | Peso | Issues         |
+| ------------------------------- | ---: | -------------- |
+| A — Viabilidade e fundação      |  10% | #3, #4, #5, #6 |
+| B — Governança e segurança      |  10% | #2, #7, #8, #9 |
+| C — Coleta e persistência       |  25% | #10–#15        |
+| D — Motor de métricas           |  15% | #16–#19        |
+| E — Identidade visual e READMEs |  12% | #20–#23        |
+| F — Dashboard interativo        |  15% | #24–#28        |
+| G — Automação e publicação      |   8% | #29–#31        |
+| H — Homologação e release       |   5% | #32–#33        |
+
+A epic #1 não conta. Só contam issues integradas, validadas e fechadas. Não arredondar valores intermediários; arredondar apenas o percentual final exibido. Ver `docs/roadmap.md`.
+
+## 14. Execução contínua (sem interrupções desnecessárias)
+
+- Não parar após cada finding, commit, PR ou merge; encadear as atividades pela ordem das dependências.
+- Não perguntar qual tarefa executar primeiro quando as dependências já determinam a ordem.
+- Não pedir aprovação rotineira de merge ou fechamento (seção 1).
+- Bloqueio isolado: registrar na issue (label `blocked`, o que já foi feito, o que depende do mantenedor, como resolver) e seguir com atividades independentes.
+- Resolver findings dentro do escopo da issue; criar issue complementar só quando fora do escopo.
+- Interromper apenas ao final do escopo da rodada solicitada (relatório consolidado) ou diante de bloqueio real que impeça **todas** as demais atividades.
+
+## 15. Política de dependências
+
+- Só adicionar dependência com justificativa; registrar em `docs/decisions/README.md` (tabela de dependências aprovadas). Versões estáveis e compatíveis com o runtime suportado (Node 22 e 24).
+- Dependabot semanal (npm e Actions). PRs de dependência **não** são integrados automaticamente: exigem `pnpm check` e CI verdes e compatibilidade verificada (ex.: TypeScript x typescript-eslint). Majors incompatíveis ficam ignorados em `.github/dependabot.yml`.
+- Actions de terceiros fixadas por SHA de commit.
+- SemVer: `v1.0.0` é o alvo; mudanças quebrantes do schema público incrementam o major de `schemaVersion`.
+
+## 16. CI remota e proteção da `main`
+
+- `.github/workflows/ci.yml` roda `pnpm check` em PRs e na `main` (Node 22 e 24), sem secrets e com permissões mínimas.
+- A `main` exige os checks `check (node 22)` e `check (node 24)` atualizados com a base, histórico linear e sem force push; sem exigir aprovação humana. Não desabilitar nem contornar essas regras (nem `--admin`).
+- Todo PR (inclusive documental) usa o template; validações não aplicáveis são justificadas, nunca marcadas como executadas.
+- Ambiente local recomendado: clone dentro do WSL (`docs/setup.md`); commits pelo git do WSL.

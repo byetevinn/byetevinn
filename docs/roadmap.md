@@ -1,23 +1,46 @@
 # Roadmap v1.0.0
 
-Fonte de verdade: issue #1 e issues vinculadas à milestone `v1.0.0`. Este arquivo espelha o progresso ponderado.
+Fonte de verdade: issue #1 e issues da milestone `v1.0.0`. Este arquivo espelha o progresso ponderado **pelas frentes do roadmap mestre** (não por onda).
 
 ## Metodologia
 
-- Peso por onda: 20 / 40 / 27 / 8 / 5 (%), dividido igualmente entre as issues de execução da onda. A epic #1 não conta.
-- Uma issue só conta como entregue quando integrada, validada e fechada (ver `AGENTS.md`, seção 11).
+- Peso por frente (A–H); cada frente divide o peso igualmente entre suas issues de execução (#N = EP-(N−1); #2 = EP-05).
+- A epic #1 não conta. Só conta issue integrada, validada e **fechada** (ver `AGENTS.md`, seções 11 e 13).
+- Valores intermediários sem arredondamento; só o total é arredondado para exibição.
 
-## Estado
+## Estado por frente
 
-| Onda                         | Peso | Issues  | Concluídas | Progresso ponderado |
-| ---------------------------- | ---: | ------- | ---------: | ------------------: |
-| 1 Fundação e governança      |  20% | #2–#9   |        3/8 |               7,50% |
-| 2 Engenharia de dados        |  40% | #10–#19 |       1/10 |               4,00% |
-| 3 Experiência e apresentação |  27% | #20–#28 |        0/9 |               0,00% |
-| 4 Automação e publicação     |   8% | #29–#31 |        0/3 |               0,00% |
-| 5 Homologação e lançamento   |   5% | #32–#33 |        0/2 |               0,00% |
-| **Total**                    | 100% | 32      |       4/32 |          **11,50%** |
+| Frente                          | Peso | Issues         | Concluídas       |                      Contribuição (exata) |
+| ------------------------------- | ---: | -------------- | ---------------- | ----------------------------------------: |
+| A — Viabilidade e fundação      |  10% | #3, #4, #5, #6 | #4, #5, #6 (3/4) |                                      7,5% |
+| B — Governança e segurança      |  10% | #2, #7, #8, #9 | #2, #8 (2/4)     |                                        5% |
+| C — Coleta e persistência       |  25% | #10–#15        | #10 (1/6)        |                            25/6 ≈ 4,1667% |
+| D — Motor de métricas           |  15% | #16–#19        | —                |                                        0% |
+| E — Identidade visual e READMEs |  12% | #20–#23        | —                |                                        0% |
+| F — Dashboard interativo        |  15% | #24–#28        | —                |                                        0% |
+| G — Automação e publicação      |   8% | #29–#31        | —                | 0% (CI remota básica antecipada, ver #31) |
+| H — Homologação e release       |   5% | #32–#33        | —                |                                        0% |
+| **Total**                       | 100% | 32             | 6/32             |                     **16,67%** (16,6666…) |
 
-## Bloqueios reais
+Por onda: 1 (A+B, 20%) = 12,5%; 2 (C+D, 40%) = 4,17%; demais 0%.
 
-Bloqueios do mantenedor: #7 (autorização de coleta/divulgação), #9 (licença). Concluídas: #2, #5, #8, #10. Parciais: #3, #4, #6.
+## Wave 01 — pendências
+
+| Issue | Estado             | Pendência                                                                         |
+| ----- | ------------------ | --------------------------------------------------------------------------------- |
+| #3    | parcial            | Amostra histórica **privada** e fechamento/reabertura com dados reais (exigem #7) |
+| #7    | parcial, `blocked` | Autorização explícita de coleta/divulgação e criação dos secrets (mantenedor)     |
+| #9    | parcial, `blocked` | Escolha/aprovação da licença (`docs/license-proposal.md`)                         |
+
+A meta de 24,17% só é atingível com a resolução dessas três pendências externas; o progresso real **não** é ajustado artificialmente.
+
+## Bloqueios do mantenedor
+
+1. Autorizar (ou não) coleta e divulgação agregada de fontes privadas e criar os secrets documentados em `docs/auth.md` (#7).
+2. Escolher a licença (#9).
+3. Fornecer um valor de referência privado para reprodução histórica (#3) — opcional enquanto não houver credencial.
+4. Confirmar cargos, competências e links (#20, Wave 03).
+
+## Parciais (Wave 02)
+
+#11, #12 e #13 têm modelo de eventos, política de fontes e contribuições oficiais; faltam coleta paginada em volume, persistência (#15) e cobertura.
