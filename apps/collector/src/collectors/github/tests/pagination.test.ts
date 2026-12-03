@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createGithubClient } from '@byetevinn/github-client';
 import { createBudget, budgetedTransport } from '@byetevinn/github-client';
-import { issuesCollector } from './issues.js';
-import { prCollectors } from './prs.js';
-import { fakeGithub, type FakeState } from './fake-github.js';
-import type { CollectRequest } from '../types.js';
+import { issuesCollector } from '../issues.js';
+import { prCollectors } from '../prs.js';
+import { fakeGithub, type FakeState } from '../../../../tests/helpers/fake-github.js';
+import type { CollectRequest } from '../../types.js';
 
 const who = { login: 'me', emails: [], excludedLogins: [] };
 const retry = { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 1 };

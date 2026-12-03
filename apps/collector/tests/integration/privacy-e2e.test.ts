@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGithubClient } from '@byetevinn/github-client';
 import { createMemoryFs } from '@byetevinn/storage';
-import { runPipeline } from '../pipeline.js';
-import { buildLiveConfig } from './runtime.js';
-import { commit, detail, fakeGithub, type FakeState } from './fake-github.js';
+import { runPipeline } from '../../src/pipeline/pipeline.js';
+import { buildLiveConfig } from '../../src/collectors/github/runtime.js';
+import { commit, detail, fakeGithub, type FakeState } from '../helpers/fake-github.js';
 
 /**
  * End-to-end privacy check of the local pipeline (issue #8): synthetic canaries are injected at every

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryFs, openStore } from '@byetevinn/storage';
-import { runPipeline } from './pipeline.js';
-import { mergeGaps, unresolvedAfter } from './runner.js';
-import { simulatedCollector } from './simulate.js';
-import { SRC, T0, approved, cfg } from './pipeline-testkit.js';
-import type { CollectRequest, CollectResult, Collector, Gap } from './types.js';
+import { runPipeline } from '../pipeline.js';
+import { mergeGaps, unresolvedAfter } from '../runner.js';
+import { simulatedCollector } from '../../collectors/simulation/simulate.js';
+import { SRC, T0, approved, cfg } from '../../../tests/helpers/pipeline-testkit.js';
+import type { CollectRequest, CollectResult, Collector, Gap } from '../../collectors/types.js';
 
 const ONE = {
   sources: [SRC[0]!],

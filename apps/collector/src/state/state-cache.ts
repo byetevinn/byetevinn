@@ -16,7 +16,7 @@ import {
   type Store,
   type StoredEvent,
 } from '@byetevinn/storage';
-import type { Authorization } from './types.js';
+import type { Authorization } from '../collectors/types.js';
 
 const CACHE = 'indexes/day-state.json';
 const LAYOUT = 2;

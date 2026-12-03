@@ -1,7 +1,7 @@
 import type { Checkpoint, Delta, Store } from '@byetevinn/storage';
 import { carryOver, errorCode, knownOf, mergeGaps, unresolvedAfter } from './runner-support.js';
 import { packCursor, unpackCursor } from './cursor.js';
-import type { Budget, CollectResult, Collector, Gap } from './types.js';
+import type { Budget, CollectResult, Collector, Gap } from '../collectors/types.js';
 
 export interface RunCtx {
   store: Store;

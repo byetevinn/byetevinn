@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryFs, openStore } from '@byetevinn/storage';
-import { runPipeline } from './pipeline.js';
-import { simulatedCollector } from './simulate.js';
-import type { CollectRequest, CollectResult, Collector } from './types.js';
-import { T0, SRC, ids, cfg, snapshot, approved, allEvents } from './pipeline-testkit.js';
+import { runPipeline } from '../pipeline.js';
+import { simulatedCollector } from '../../collectors/simulation/simulate.js';
+import type { CollectRequest, CollectResult, Collector } from '../../collectors/types.js';
+import {
+  T0,
+  SRC,
+  ids,
+  cfg,
+  snapshot,
+  approved,
+  allEvents,
+} from '../../../tests/helpers/pipeline-testkit.js';
 
 describe('sync pipeline', () => {
   it('collects, persists, publishes and is idempotent on re-run', async () => {

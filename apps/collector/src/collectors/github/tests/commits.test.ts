@@ -5,11 +5,16 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { budgetedTransport, createBudget, createGithubClient } from '@byetevinn/github-client';
 import type { NormalizedEvent } from '@byetevinn/collection';
-import { commitsCollector } from './commits.js';
-import { CODE_FILTER_VERSION } from './filters.js';
-import { createGitFallback, parseNumstatZ } from './git-fallback.js';
-import { commit, detail, fakeGithub, type FakeState } from './fake-github.js';
-import type { CollectRequest } from '../types.js';
+import { commitsCollector } from '../commits.js';
+import { CODE_FILTER_VERSION } from '../filters.js';
+import { createGitFallback, parseNumstatZ } from '../git-fallback.js';
+import {
+  commit,
+  detail,
+  fakeGithub,
+  type FakeState,
+} from '../../../../tests/helpers/fake-github.js';
+import type { CollectRequest } from '../../types.js';
 
 const who = { login: 'me', emails: [], excludedLogins: [] };
 const retry = { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 1 };

@@ -1,6 +1,6 @@
 import { createMemoryFs, openStore, type StateFs } from '@byetevinn/storage';
-import type { PipelineConfig } from './pipeline.js';
-import { simulatedCollector } from './simulate.js';
+import type { PipelineConfig } from '../../src/pipeline/pipeline.js';
+import { simulatedCollector } from '../../src/collectors/simulation/simulate.js';
 
 export const T0 = Date.parse('2026-03-10T15:00:00Z');
 export const SRC = [
@@ -27,7 +27,6 @@ export const cfg = (fs: StateFs, over: Partial<PipelineConfig> = {}): PipelineCo
 });
 export const snapshot = (fs: ReturnType<typeof createMemoryFs>): string =>
   JSON.stringify([...fs.files.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const approved = (fs: ReturnType<typeof createMemoryFs>): any =>
   JSON.parse(fs.files.get('published/approved.json') ?? 'null');
 export async function allEvents(fs: StateFs): Promise<string[]> {

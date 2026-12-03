@@ -1,6 +1,6 @@
 import { ymOf } from '@byetevinn/storage';
 import { carryOver, errorCode, knownOf, type Outcome, type RunCtx } from './runner.js';
-import type { CollectResult, Collector, Gap } from './types.js';
+import type { CollectResult, Collector, Gap } from '../collectors/types.js';
 
 export interface ReconcileTotals {
   late: number;

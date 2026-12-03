@@ -2,9 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createNodeFs } from '@byetevinn/storage';
 import { parseCli, USAGE, UsageError } from './args.js';
-import { runPipeline, type PipelineConfig, type RunReport } from './pipeline.js';
-import { buildLiveConfig } from './github/runtime.js';
-import { simulatedCollector } from './simulate.js';
+import { runPipeline, type PipelineConfig, type RunReport } from '../pipeline/pipeline.js';
+import { buildLiveConfig } from '../collectors/github/runtime.js';
+import { simulatedCollector } from '../collectors/simulation/simulate.js';
 
 const METHODOLOGY = 'm1';
 

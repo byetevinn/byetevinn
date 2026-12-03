@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryFs, type StateFs } from '@byetevinn/storage';
-import { runPipeline } from './pipeline.js';
-import { SRC, T0, approved, cfg, ids } from './pipeline-testkit.js';
+import { runPipeline } from '../../pipeline/pipeline.js';
+import { SRC, T0, approved, cfg, ids } from '../../../tests/helpers/pipeline-testkit.js';
 
 const PUB = ['published/approved.json', 'published/hashes.json', 'published/init.json'];
 const later = (h: number) => ({ now: () => T0 + h * 3_600_000 });
