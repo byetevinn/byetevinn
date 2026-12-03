@@ -13,8 +13,12 @@ export const PrNodeSchema = z.object({
   closedAt: z.iso.datetime().nullable(),
   author: Actor,
   mergedBy: Actor,
+  /** Reopening events of the PR (stable numeric id, time, actor). */
+  reopened: z
+    .array(z.object({ id: z.number(), createdAt: z.iso.datetime(), actor: Actor }))
+    .default([]),
 });
-export type PrNode = z.infer<typeof PrNodeSchema>;
+export type PrNode = z.input<typeof PrNodeSchema>;
 
 /** Splits authorship from action; excluded automations produce no events. */
 export function normalizePr(node: PrNode, sourceId: string, who: Identity): NormalizedEvent[] {
@@ -41,6 +45,13 @@ export function normalizePr(node: PrNode, sourceId: string, who: Identity): Norm
     events.push({ ...make('pr.merged.authored', node.mergedAt), cycleSeconds });
   }
   if (mergedByMe && node.mergedAt) events.push(make('pr.merged.by-me', node.mergedAt));
+  for (const r of node.reopened ?? []) {
+    if (isMe(who, r.actor?.login))
+      events.push({
+        ...make('pr.reopened.by-me', r.createdAt),
+        id: eventId('pr.reopened.by-me', sourceId, r.id),
+      });
+  }
   if (authorIsMe && node.closedAt && !node.mergedAt) {
     events.push(make('pr.closed-unmerged.authored', node.closedAt));
   }

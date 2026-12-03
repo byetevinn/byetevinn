@@ -35,7 +35,11 @@ export function initialMarks(
     const key = periodKey(rec.period);
     for (const [id, v] of definedMetrics(rec.metrics)) {
       const small =
-        METRICS[id] === 'count' && v.value !== null && v.value > 0 && v.value < policy.minCount;
+        !policy.publicOrigin &&
+        METRICS[id] === 'count' &&
+        v.value !== null &&
+        v.value > 0 &&
+        v.value < policy.minCount;
       if (small || v.status === 'suppressed') marks.add(mark(key, id));
     }
     // A derived figure whose sources are not published has an unverifiable sample size.
@@ -65,7 +69,7 @@ const strictlyInside = (b: Cell, a: Cell): boolean =>
   a.start <= b.start && b.end <= a.end && (a.start !== b.start || a.end !== b.end);
 
 /** One propagation pass; returns true when something was added. */
-export function propagate(data: PublicDataset, marks: Marks): boolean {
+export function propagate(data: PublicDataset, marks: Marks, policy: ResolvedPolicy): boolean {
   const before = marks.size;
   const cells = data.periods.map(cellsOf);
   data.periods.forEach((rec, i) => {
@@ -81,6 +85,7 @@ export function propagate(data: PublicDataset, marks: Marks): boolean {
         marks.add(mark(key, d.derived));
     }
   });
+  if (policy.publicOrigin) return marks.size !== before;
   // Totals and overlapping windows: any published cell that overlaps a hidden one (and is not
   // strictly inside it) could be differenced against its neighbours, so it is hidden too.
   data.periods.forEach((rec, i) => {

@@ -58,6 +58,14 @@ export interface PipelineConfig {
   /** Repository-language distribution and its coverage (category 1; never mixed with change languages). */
   /** Repository languages change slowly: refreshed at most this often (default 6 h), independent of syncs. */
   languagesTtlMs?: number;
+  /** Daily cells requested by the maintainer; published only when every disclosed source is public. */
+  dailyGranularity?: boolean;
+  /** Proven by the producer: every disclosed source is public (no private aggregates, no official calendar). */
+  publicOrigin?: boolean;
+  /** Scope restrictions that remain even when coverage is complete (e.g. default branch only). */
+  coverageLimits?: Partial<
+    Record<SourceId, Array<'default-branch-only' | 'official-scope-unverified'>>
+  >;
   languagesProvider?: () => Promise<{ items: PublicDataset['languages']; coverage: Coverage }>;
   policy?: SuppressionPolicy | undefined;
 }
@@ -188,13 +196,13 @@ async function execute(
     baseGeneration,
     deltas,
   );
-  let coverage = coverageFrom(
+  let coverage: Coverage[] = coverageFrom(
     SOURCE_KINDS,
     cfg.collectors,
     cfg.sources,
     cfg.authorization.disclose,
     checkpoints,
-  );
+  ).map((c) => ({ ...c, limits: cfg.coverageLimits?.[c.source] ?? [] }));
   let languages = cfg.languages ?? [];
   if (cfg.languagesProvider) {
     const l = await cachedLanguages(
@@ -224,7 +232,21 @@ async function execute(
       authorized: cfg.authorized,
       synthetic: cfg.synthetic,
       languages,
-      policy: cfg.policy,
+      policy: { minCount: 5, ...cfg.policy, publicOrigin: cfg.publicOrigin === true },
+      dataScope: cfg.synthetic
+        ? 'synthetic'
+        : cfg.publicOrigin
+          ? 'public-sources'
+          : 'private-aggregates',
+      granularity: {
+        day: !cfg.dailyGranularity
+          ? 'unavailable'
+          : cfg.publicOrigin
+            ? 'available'
+            : 'not-authorized',
+        month: 'available',
+        year: 'available',
+      },
       dryRun: cfg.dryRun,
       sync: {
         outcome:

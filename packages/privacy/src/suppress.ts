@@ -23,13 +23,14 @@ export function applySuppression(
   policy: ResolvedPolicy,
   previous?: PublicDataset,
 ): PublicDataset {
-  const held = previous
-    ? holdSmallChanges(input, previous, policy)
-    : { data: input, extra: new Set<string>() };
+  const held =
+    previous && !policy.publicOrigin
+      ? holdSmallChanges(input, previous, policy)
+      : { data: input, extra: new Set<string>() };
   const data = held.data;
   const marks = initialMarks(data, policy, previous);
   held.extra.forEach((m) => marks.add(m));
-  while (propagate(data, marks)) {
+  while (propagate(data, marks, policy)) {
     /* converges: marks only grow and are bounded by the cell count */
   }
   const periods = data.periods.map((rec) => {

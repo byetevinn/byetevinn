@@ -35,6 +35,7 @@ export function fakeGithub(state: FakeState): Transport {
         private: r.private ?? false,
         fork: r.fork ?? false,
         archived: false,
+        permissions: { admin: true, push: true, pull: true },
         owner: { type: 'User', login: r.full.split('/')[0] },
       }));
       return ok(repos.slice((page - 1) * 100, page * 100));
@@ -60,6 +61,27 @@ export function fakeGithub(state: FakeState): Transport {
                   totalContributions: 0,
                   weeks: [{ contributionDays: state.official ?? [] }],
                 },
+              },
+            },
+          },
+        });
+      }
+      if (query.includes('node(id')) {
+        const all = state.repos.flatMap((r) => [...(r.prs ?? []), ...(r.issues ?? [])]) as Array<
+          Record<string, unknown>
+        >;
+        const parent = all.find((x) => x['id'] === variables['id']);
+        const field = query.includes('reviews') ? 'reviews' : 'timelineItems';
+        const rest = (parent?.[field === 'reviews' ? 'reviewsRest' : 'timelineRest'] ??
+          []) as unknown[];
+        const start = variables['after'] ? Number(String(variables['after']).slice(1)) : 0;
+        const end = Math.min(rest.length, start + 100);
+        return ok({
+          data: {
+            node: {
+              [field]: {
+                pageInfo: { hasNextPage: end < rest.length, endCursor: `c${end}` },
+                nodes: rest.slice(start, end),
               },
             },
           },

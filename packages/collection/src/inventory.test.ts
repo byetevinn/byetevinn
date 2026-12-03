@@ -18,6 +18,7 @@ const entry = (id: number, over: Partial<InventoryEntry> = {}): InventoryEntry =
   fork: false,
   archived: false,
   disabled: false,
+  permission: 'read',
   ...over,
 });
 const allow = (collect: number[], disclose: number[]): Allowlist => ({
@@ -105,5 +106,20 @@ describe('disclosure is independent of collection and tied to the authorized fac
     const r = effectiveDisclosure(allow([1], [1]), [entry(1), entry(9)], base);
     expect([...r.disclose]).toEqual(['repo:1']);
     expect(r.suspended).toEqual([]);
+  });
+});
+
+describe('#11: effective permissions', () => {
+  it('maps the permission flags and gates collection (never the disclosure)', async () => {
+    const { permissionOf, canCollect } = await import('./inventory.js');
+    expect(permissionOf({ admin: true, push: true, pull: true })).toBe('admin');
+    expect(permissionOf({ admin: false, push: true, pull: true })).toBe('write');
+    expect(permissionOf({ pull: true })).toBe('read');
+    expect(permissionOf({ admin: false, push: false, pull: false })).toBe('none');
+    expect(permissionOf(undefined)).toBe('unknown');
+    expect(canCollect(entry(1, { permission: 'none' }))).toBe(false);
+    expect(canCollect(entry(1, { permission: 'unknown', private: true }))).toBe(false);
+    expect(canCollect(entry(1, { permission: 'unknown', private: false }))).toBe(true);
+    expect(canCollect(entry(1, { permission: 'read', private: true }))).toBe(true);
   });
 });

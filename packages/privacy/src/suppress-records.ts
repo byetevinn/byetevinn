@@ -55,7 +55,10 @@ export function suppressRecords(
   const bad = new Set(
     data.records
       .filter(
-        (r) => small(r, policy.minCount) || before.get(recordKey(r)) === 'suppressed' || exposes(r),
+        (r) =>
+          (!policy.publicOrigin && small(r, policy.minCount)) ||
+          before.get(recordKey(r)) === 'suppressed' ||
+          exposes(r),
       )
       .map((r) => recordKey(r)),
   );

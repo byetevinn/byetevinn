@@ -2,22 +2,31 @@ import { z } from 'zod';
 import { normalizePr, normalizeReview, type NormalizedEvent } from '@byetevinn/collection';
 import type { GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest, CollectResult, Collector, Gap } from '../types.js';
-import { splitName, type GithubRuntimeContext } from './common.js';
+import { splitName, stableNumber, type GithubRuntimeContext } from './common.js';
+import { PR_REVIEWS_MORE, restOfConnection } from './pagination.js';
 
 const QUERY = `query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequests(first: 50, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        databaseId createdAt updatedAt mergedAt closedAt
+        id databaseId createdAt updatedAt mergedAt closedAt
         author { login } mergedBy { login }
-        reviews(first: 100) { totalCount nodes { databaseId submittedAt author { login } } }
+        reviews(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { databaseId submittedAt state author { login } } }
+        timelineItems(first: 100, itemTypes: [REOPENED_EVENT]) { totalCount nodes { ... on ReopenedEvent { id createdAt actor { login } } } }
       }
     }
   }
 }`;
 
 const Actor = z.object({ login: z.string() }).nullable();
+const PageInfo = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() });
+const ReviewNode = z.object({
+  databaseId: z.number(),
+  submittedAt: z.iso.datetime().nullable(),
+  state: z.string().optional(),
+  author: Actor,
+});
 const Schema = z.object({
   repository: z
     .object({
@@ -25,6 +34,7 @@ const Schema = z.object({
         pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
         nodes: z.array(
           z.object({
+            id: z.string().optional(),
             databaseId: z.number(),
             createdAt: z.iso.datetime(),
             updatedAt: z.iso.datetime(),
@@ -34,14 +44,17 @@ const Schema = z.object({
             mergedBy: Actor,
             reviews: z.object({
               totalCount: z.number(),
-              nodes: z.array(
-                z.object({
-                  databaseId: z.number(),
-                  submittedAt: z.iso.datetime().nullable(),
-                  author: Actor,
-                }),
-              ),
+              pageInfo: PageInfo.default({ hasNextPage: false, endCursor: null }),
+              nodes: z.array(ReviewNode),
             }),
+            timelineItems: z
+              .object({
+                totalCount: z.number(),
+                nodes: z.array(
+                  z.object({ id: z.string(), createdAt: z.iso.datetime(), actor: Actor }),
+                ),
+              })
+              .default({ totalCount: 0, nodes: [] }),
           }),
         ),
       }),
@@ -100,13 +113,34 @@ export function prCollectors(
           reachedOlder = true;
           break;
         }
-        prs.push(...normalizePr(n, req.sourceId, ctx.who));
-        for (const r of n.reviews.nodes)
+        const reopened = n.timelineItems.nodes.map((t) => ({
+          id: stableNumber(t.id),
+          createdAt: t.createdAt,
+          actor: t.actor,
+        }));
+        if (n.timelineItems.totalCount > reopened.length)
+          gaps.push({ from: n.updatedAt, to: n.updatedAt, reason: 'prs-truncated' });
+        prs.push(...normalizePr({ ...n, reopened }, req.sourceId, ctx.who));
+        let revs = n.reviews.nodes;
+        if (n.reviews.pageInfo.hasNextPage) {
+          const rest = await restOfConnection(
+            client,
+            PR_REVIEWS_MORE,
+            n.id ?? String(n.databaseId),
+            n.reviews.pageInfo,
+            ReviewNode,
+            'reviews',
+            req.signal,
+          );
+          revs = [...revs, ...rest.nodes];
+        }
+        // Whatever the pagination managed, a count that does not add up is an explicit gap.
+        if (n.reviews.totalCount > revs.length)
+          gaps.push({ from: n.updatedAt, to: n.updatedAt, reason: 'reviews-truncated' });
+        for (const r of revs)
           reviews.push(
             ...normalizeReview({ ...r, pullRequestAuthor: n.author }, req.sourceId, ctx.who),
           );
-        if (n.reviews.totalCount > n.reviews.nodes.length)
-          gaps.push({ from: n.updatedAt, to: n.updatedAt, reason: 'reviews-truncated' });
       }
       const more = !reachedOlder && pageInfo.hasNextPage && pageInfo.endCursor !== null;
       return { prs, reviews, gaps, cursor: more ? pageInfo.endCursor : null };
