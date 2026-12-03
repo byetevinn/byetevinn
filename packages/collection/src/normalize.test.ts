@@ -151,3 +151,27 @@ describe('mergeEvents', () => {
     expect(mergeEvents(once, [old!, fresh!])).toEqual(once);
   });
 });
+
+describe('merge cohort fields', () => {
+  it('puts mergedAt on pr.created and the cycle on the merge event', () => {
+    const who = { login: 'me', emails: [], excludedLogins: [] };
+    const node = {
+      databaseId: 1,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-03T00:00:00Z',
+      mergedAt: '2026-01-02T00:00:00Z',
+      closedAt: '2026-01-02T00:00:00Z',
+      author: { login: 'me' },
+      mergedBy: { login: 'other' },
+    };
+    const events = normalizePr(node, 's1', who);
+    expect(events.find((e) => e.kind === 'pr.created')?.mergedAt).toBe('2026-01-02T00:00:00Z');
+    expect(events.find((e) => e.kind === 'pr.merged.authored')?.cycleSeconds).toBe(86400);
+    const open = normalizePr(
+      { ...node, mergedAt: null, closedAt: null, mergedBy: null },
+      's1',
+      who,
+    );
+    expect(open.find((e) => e.kind === 'pr.created')?.mergedAt).toBeUndefined();
+  });
+});

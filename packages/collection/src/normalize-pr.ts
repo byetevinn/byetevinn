@@ -29,8 +29,17 @@ export function normalizePr(node: PrNode, sourceId: string, who: Identity): Norm
   });
   if (isExcludedActor(who, node.author?.login)) return [];
   const events: NormalizedEvent[] = [];
-  if (authorIsMe) events.push(make('pr.created', node.createdAt));
-  if (authorIsMe && node.mergedAt) events.push(make('pr.merged.authored', node.mergedAt));
+  if (authorIsMe) {
+    const created = make('pr.created', node.createdAt);
+    events.push(node.mergedAt ? { ...created, mergedAt: node.mergedAt } : created);
+  }
+  if (authorIsMe && node.mergedAt) {
+    const cycleSeconds = Math.max(
+      0,
+      Math.round((Date.parse(node.mergedAt) - Date.parse(node.createdAt)) / 1000),
+    );
+    events.push({ ...make('pr.merged.authored', node.mergedAt), cycleSeconds });
+  }
   if (mergedByMe && node.mergedAt) events.push(make('pr.merged.by-me', node.mergedAt));
   if (authorIsMe && node.closedAt && !node.mergedAt) {
     events.push(make('pr.closed-unmerged.authored', node.closedAt));

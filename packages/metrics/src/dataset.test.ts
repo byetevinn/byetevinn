@@ -99,15 +99,11 @@ describe('dataset builder', () => {
 
   it('merge rate uses the creation cohort, not same-month merges', () => {
     const evs = [
-      ...Array.from({ length: 5 }, (_, i) => ev('pr.created', `2026-01-1${i}T15:00:00Z`)),
-      ev('pr.merged.authored', '2026-02-03T15:00:00Z', {
-        createdAt: '2026-01-10T15:00:00Z',
-        cycleSeconds: 100,
-      }),
-      ev('pr.merged.authored', '2026-02-04T15:00:00Z', {
-        createdAt: '2026-01-11T15:00:00Z',
-        cycleSeconds: 300,
-      }),
+      ev('pr.created', '2026-01-10T15:00:00Z', { mergedAt: '2026-02-03T15:00:00Z' }),
+      ev('pr.created', '2026-01-11T15:00:00Z', { mergedAt: '2026-02-04T15:00:00Z' }),
+      ...Array.from({ length: 3 }, (_, i) => ev('pr.created', `2026-01-1${i + 2}T15:00:00Z`)),
+      ev('pr.merged.authored', '2026-02-03T15:00:00Z', { cycleSeconds: 100 }),
+      ev('pr.merged.authored', '2026-02-04T15:00:00Z', { cycleSeconds: 300 }),
     ];
     const d = buildDataset(input(evs)).dataset;
     expect(cell(d, MONTH('2026-01'), 'mergeRate').value).toBe(40);

@@ -50,22 +50,18 @@ export const emptyBucket = (): DayBucket => ({
   active: false,
 });
 
-/** Days an event contributes to: its own day, plus the creation day of a merged PR (cohort). */
+/** The single day an event contributes to (the merge cohort lives on the creation day's event). */
 export function daysOf(e: EventLike): string[] {
-  const own =
-    e.kind === 'contribution.official' ? (e.day ?? spDay(e.occurredAt)) : spDay(e.occurredAt);
-  return e.kind === 'pr.merged.authored' && e.createdAt ? [own, spDay(e.createdAt)] : [own];
+  return [
+    e.kind === 'contribution.official' ? (e.day ?? spDay(e.occurredAt)) : spDay(e.occurredAt),
+  ];
 }
 
 /** Adds one event to the buckets it belongs to (creating them). Pure aside from `into`. */
 export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
-  const [own, created] = daysOf(e);
-  const bucket = (d: string): DayBucket => {
-    let b = into.get(d);
-    if (!b) into.set(d, (b = emptyBucket()));
-    return b;
-  };
-  const b = bucket(own!);
+  const [own] = daysOf(e);
+  let b = into.get(own!);
+  if (!b) into.set(own!, (b = emptyBucket()));
   switch (e.kind) {
     case 'contribution.official':
       b.official += e.count ?? 0;
@@ -80,11 +76,11 @@ export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
       break;
     case 'pr.created':
       b.prsCreated++;
+      if (e.mergedAt) b.cohortMerged++;
       break;
     case 'pr.merged.authored':
       b.prsMergedAuthored++;
       if (e.cycleSeconds !== undefined) b.cycles.push(e.cycleSeconds);
-      if (created !== undefined) bucket(created).cohortMerged++;
       break;
     case 'pr.merged.by-me':
       b.prsMergedByMe++;

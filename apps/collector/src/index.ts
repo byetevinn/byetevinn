@@ -1,4 +1,8 @@
-import { LINE_LIMITS } from '@byetevinn/core';
-
-// Placeholder entrypoint; the real collector arrives with issues #10+.
-export const collectorReady = LINE_LIMITS.code > 0;
+export * from './types.js';
+export * from './pipeline.js';
+export * from './runner.js';
+export * from './reconcile.js';
+export * from './coverage.js';
+export * from './simulate.js';
+export * from './args.js';
+export { main, buildConfig } from './cli.js';

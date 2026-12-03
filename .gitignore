@@ -6,3 +6,6 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+
+# Estado privado local do motor de métricas (nunca versionar)
+.private-state/

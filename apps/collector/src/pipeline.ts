@@ -1,0 +1,251 @@
+import type { PublicDataset, SourceId } from '@byetevinn/contracts';
+import {
+  createMemoryFs,
+  openStore,
+  stateFiles,
+  type Checkpoint,
+  type Delta,
+  type StateFs,
+} from '@byetevinn/storage';
+import type { SuppressionPolicy } from '@byetevinn/privacy';
+import { coverageFrom } from './coverage.js';
+import { approveAndStore } from './publish.js';
+import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
+import { reconcileSource, type ReconcileTotals } from './reconcile.js';
+import { authFingerprint, loadDayState } from './state-cache.js';
+import {
+  createBudget,
+  type Authorization,
+  type Collector,
+  type Gap,
+  type PipelineSource,
+} from './types.js';
+
+export type Mode = 'sync' | 'backfill' | 'reconcile';
+export const SOURCE_KINDS: readonly SourceId[] = [
+  'official',
+  'commits',
+  'prs',
+  'issues',
+  'reviews',
+  'languages',
+];
+
+export interface PipelineConfig {
+  mode: Mode;
+  fs: StateFs;
+  now: () => number;
+  owner: string;
+  methodologyVersion: string;
+  collectors: readonly Collector[];
+  sources: readonly PipelineSource[];
+  authorization: Authorization;
+  /** Maintainer authorization for aggregated disclosure (fail-closed at the privacy gate). */
+  authorized: boolean;
+  synthetic: boolean;
+  budget: number;
+  dryRun: boolean;
+  range?: { from: string; to: string };
+  reconcileDays?: number;
+  initialDays?: number;
+  overlapHours?: number;
+  languages?: PublicDataset['languages'];
+  policy?: SuppressionPolicy | undefined;
+}
+
+export interface RunReport {
+  mode: Mode;
+  dryRun: boolean;
+  /** 0 complete, 2 partial, 3 blocked, 1 error. */
+  exitCode: 0 | 1 | 2 | 3;
+  requests: number;
+  changes: { added: number; updated: number; removed: number };
+  byCollector: Record<string, { complete: number; partial: number; failed: number }>;
+  codes: string[];
+  gaps: number;
+  coverage: Array<{ source: SourceId; status: string }>;
+  publish?: { change: string; written: boolean };
+  stateRebuilt?: boolean;
+  reconcile?: ReconcileTotals;
+  blocked?: string;
+}
+
+async function cloneToMemory(from: StateFs): Promise<StateFs> {
+  const mem = createMemoryFs();
+  for (const f of [
+    ...(await stateFiles(from)),
+    'indexes/day-state.json',
+    'published/approved.json',
+    'published/hashes.json',
+  ]) {
+    const d = await from.read(f);
+    if (d !== null) await mem.writeAtomic(f, d);
+  }
+  return mem;
+}
+
+function summarize(delta: readonly Delta[]) {
+  return {
+    added: delta.filter((d) => d.before === null && d.after !== null).length,
+    updated: delta.filter((d) => d.before !== null && d.after !== null).length,
+    removed: delta.filter((d) => d.after === null).length,
+  };
+}
+
+const blocked = (cfg: PipelineConfig, why: string): RunReport => ({
+  mode: cfg.mode,
+  dryRun: cfg.dryRun,
+  exitCode: 3,
+  requests: 0,
+  changes: { added: 0, updated: 0, removed: 0 },
+  byCollector: {},
+  codes: [],
+  gaps: 0,
+  coverage: [],
+  blocked: why,
+});
+
+/** The whole local flow: eligible sources -> collect -> persist + checkpoint -> affected days -> dataset -> gate. */
+export async function runPipeline(cfg: PipelineConfig): Promise<RunReport> {
+  if (!cfg.authorized) return blocked(cfg, 'disclosure-not-authorized');
+  if (cfg.collectors.length === 0) return blocked(cfg, 'no-collectors');
+  if (cfg.mode === 'backfill' && !cfg.range) return blocked(cfg, 'range-required');
+  const fs = cfg.dryRun ? await cloneToMemory(cfg.fs) : cfg.fs;
+  let store;
+  try {
+    store = await openStore(fs, {
+      owner: cfg.owner,
+      methodologyVersion: cfg.methodologyVersion,
+      now: cfg.now,
+    });
+  } catch (e) {
+    return blocked(cfg, `state-${errorCode(e)}`);
+  }
+  try {
+    return await execute(cfg, fs, store);
+  } finally {
+    await store.close();
+  }
+}
+
+async function execute(
+  cfg: PipelineConfig,
+  fs: StateFs,
+  store: Awaited<ReturnType<typeof openStore>>,
+): Promise<RunReport> {
+  const budget = createBudget(cfg.budget);
+  const ctx: RunCtx = { store, budget, now: cfg.now, methodologyVersion: cfg.methodologyVersion };
+  const baseGeneration = store.manifest().generation;
+  const eligible = cfg.sources.filter((s) => cfg.authorization.collect.has(s.id));
+  const deltas: Delta[] = [];
+  const outcomes: Array<{ collector: string; out: Outcome }> = [];
+  const gaps: Gap[] = [];
+  let reconcile: ReconcileTotals | undefined;
+  const nowIso = new Date(cfg.now()).toISOString();
+  for (const c of cfg.collectors) {
+    for (const s of eligible.filter((x) => x.kinds.includes(c.kind))) {
+      let out: Outcome;
+      if (cfg.mode === 'backfill') out = await backfillSource(ctx, c, s.id, cfg.range!);
+      else if (cfg.mode === 'reconcile') {
+        const r = await reconcileSource(ctx, c, s.id, cfg.reconcileDays ?? 14);
+        reconcile = merge(reconcile, r.totals);
+        out = r.outcome;
+      } else
+        out = await syncSource(ctx, c, s.id, {
+          initialDays: cfg.initialDays ?? 30,
+          overlapMs: (cfg.overlapHours ?? 24) * 3_600_000,
+        });
+      outcomes.push({ collector: c.name, out });
+      deltas.push(...out.delta);
+      gaps.push(...out.gaps);
+    }
+  }
+  const checkpoints: Checkpoint[] = [];
+  for (const c of cfg.collectors) {
+    for (const s of cfg.sources.filter((x) => x.kinds.includes(c.kind))) {
+      for (const n of [c.name, `${c.name}:backfill`]) {
+        const cp = await store.loadCheckpoint(n, s.id);
+        if (cp) checkpoints.push(cp);
+      }
+    }
+  }
+  const fingerprint = authFingerprint(cfg.authorization, cfg.authorized);
+  const { state, rebuilt } = await loadDayState(
+    fs,
+    store,
+    cfg.authorization.disclose,
+    fingerprint,
+    cfg.methodologyVersion,
+    baseGeneration,
+    deltas,
+  );
+  const coverage = coverageFrom(
+    SOURCE_KINDS,
+    cfg.collectors,
+    cfg.sources,
+    cfg.authorization.disclose,
+    checkpoints,
+  );
+  const okCount = outcomes.filter((o) => o.out.status === 'complete').length;
+  const allClean =
+    outcomes.length > 0 && outcomes.every((o) => o.out.status === 'complete') && gaps.length === 0;
+  let published: { change: string; written: boolean } | undefined;
+  let block: string | undefined;
+  try {
+    const r = await approveAndStore({
+      fs,
+      state,
+      coverage,
+      nowIso,
+      methodologyVersion: cfg.methodologyVersion,
+      fingerprint,
+      authorized: cfg.authorized,
+      synthetic: cfg.synthetic,
+      languages: cfg.languages ?? [],
+      policy: cfg.policy,
+      dryRun: cfg.dryRun,
+      sync: {
+        state: allClean ? 'ok' : okCount > 0 ? 'degraded' : 'failed',
+        lastSuccessfulSyncAt: okCount > 0 ? nowIso : null,
+        lastReconcileAt: cfg.mode === 'reconcile' && okCount > 0 ? nowIso : null,
+      },
+    });
+    published = { change: r.change, written: r.written };
+  } catch (e) {
+    block = `publication-blocked:${(e as { code?: string }).code ?? 'invalid'}`;
+  }
+  const byCollector: RunReport['byCollector'] = {};
+  for (const { collector, out } of outcomes) {
+    const b = (byCollector[collector] ??= { complete: 0, partial: 0, failed: 0 });
+    b[out.status]++;
+  }
+  const codes = [...new Set(outcomes.flatMap((o) => (o.out.code ? [o.out.code] : [])))];
+  const incomplete = !allClean || coverage.some((c) => c.status === 'partial');
+  return {
+    mode: cfg.mode,
+    dryRun: cfg.dryRun,
+    exitCode: block ? 3 : incomplete ? 2 : 0,
+    requests: cfg.budget - budget.remaining(),
+    changes: summarize(deltas),
+    byCollector,
+    codes,
+    gaps: gaps.length,
+    coverage: coverage.map((c) => ({ source: c.source, status: c.status })),
+    ...(published && { publish: published }),
+    stateRebuilt: rebuilt,
+    ...(reconcile && { reconcile }),
+    ...(block && { blocked: block }),
+  };
+}
+
+function merge(a: ReconcileTotals | undefined, b: ReconcileTotals): ReconcileTotals {
+  return a
+    ? {
+        late: a.late + b.late,
+        changed: a.changed + b.changed,
+        removed: a.removed + b.removed,
+        unchanged: a.unchanged + b.unchanged,
+        skippedRemoval: a.skippedRemoval + b.skippedRemoval,
+      }
+    : b;
+}

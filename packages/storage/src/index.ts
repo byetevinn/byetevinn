@@ -6,3 +6,4 @@ export * from './backup.js';
 export * from './retention.js';
 export { canonical } from './canon.js';
 export { ymOf } from './partitions.js';
+export type { Delta } from './partitions.js';

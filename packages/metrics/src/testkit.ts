@@ -66,7 +66,9 @@ export function synthetic(
     if (kind === 'pr.merged.authored') {
       const cycle = Math.floor(r() * 3 * 86_400);
       extra.cycleSeconds = cycle;
-      extra.createdAt = new Date(at.getTime() - cycle * 1000)
+    }
+    if (kind === 'pr.created' && r() < 0.5) {
+      extra.mergedAt = new Date(at.getTime() + Math.floor(r() * 3 * 86_400_000))
         .toISOString()
         .replace(/\.\d{3}Z$/, 'Z');
     }

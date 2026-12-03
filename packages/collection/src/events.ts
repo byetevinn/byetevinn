@@ -39,8 +39,8 @@ export const EventSchema = z
       .optional(),
     /** Official contributions on `day`; only `contribution.official`. */
     count: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
-    /** Creation time of the pull request behind a merge event (cohort of the merge rate). */
-    createdAt: z.iso.datetime().optional(),
+    /** On `pr.created`: merge time once merged. Keeps the merge-rate cohort local to the creation day. */
+    mergedAt: z.iso.datetime().optional(),
     /** Seconds from creation to merge, only on merge events. */
     cycleSeconds: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
     /** Line statistics of a commit: raw and after generated-file exclusions (methodology filters). */
