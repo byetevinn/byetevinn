@@ -4,6 +4,8 @@ import type { StateFs } from '@byetevinn/storage';
 import { z } from 'zod';
 
 export const LANGUAGES_TTL_MS = 6 * 3_600_000;
+/** A partial distribution is retried sooner than a complete one (never frozen for 6 h). */
+export const LANGUAGES_PARTIAL_TTL_MS = 30 * 60_000;
 const LANG_CACHE = 'indexes/languages.json';
 
 export type LangResult = { items: PublicDataset['languages']; coverage: Coverage };
@@ -39,6 +41,8 @@ const LangCacheSchema = z.object({
   authFingerprint: z.string().min(1),
   methodologyVersion: z.string().min(1),
   scope: z.string().min(1),
+  /** Effective lifetime of THIS entry (shorter than the default when coverage was partial). */
+  ttl: z.number().positive().optional(),
   value: z.object({
     items: PublicDatasetSchema.shape.languages,
     coverage: CoverageSchema,
@@ -77,7 +81,7 @@ export async function cachedLanguages(
       parsed.data.scope === ctx.scope
     ) {
       const age = ctx.now - parsed.data.at;
-      if (age >= 0 && age < ctx.ttl) {
+      if (age >= 0 && age < Math.min(ctx.ttl, parsed.data.ttl ?? ctx.ttl)) {
         const cov = parsed.data.value.coverage;
         return {
           status: 'cache-hit',
@@ -101,6 +105,14 @@ export async function cachedLanguages(
   }
   try {
     const value = await provider();
+    // A provider that answers "nothing could be read" did not refresh anything: it is a failed
+    // refresh (never cached as a success, retried on the next run, stale data never reused).
+    if (value.coverage.status === 'unavailable')
+      return {
+        status: invalidated ? 'invalidated-refresh-failed' : 'refresh-failed',
+        value: null,
+        invalidated,
+      };
     await fs.writeAtomic(
       LANG_CACHE,
       JSON.stringify({
@@ -109,6 +121,9 @@ export async function cachedLanguages(
         authFingerprint: ctx.authFingerprint,
         methodologyVersion: ctx.methodologyVersion,
         scope: ctx.scope,
+        ...(value.coverage.status === 'partial' && {
+          ttl: Math.min(ctx.ttl, LANGUAGES_PARTIAL_TTL_MS),
+        }),
         value,
       }),
     );
