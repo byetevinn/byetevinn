@@ -15,6 +15,7 @@
     "test": "vitest run",
     "build": "pnpm -r --if-present build",
     "check:lines": "tsx scripts/check-lines.ts",
+    "doctor": "tsx scripts/doctor.ts",
     "check": "tsx scripts/check.ts",
     "prepare": "husky"
   },
@@ -29,5 +30,9 @@
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@byetevinn/github-client": "workspace:*",
+    "zod": "^4.6.7"
   }
 }
