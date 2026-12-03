@@ -9,6 +9,7 @@ import {
   languageScope,
   type LangCacheStatus,
 } from './languages-cache.js';
+import type { AnchorStore } from '../publication/anchor.js';
 import { approveAndStore, PublishStateError } from '../publication/publish.js';
 import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
 import { mergeReconcileTotals, summarizeDelta } from './runner-support.js';
@@ -51,6 +52,9 @@ export interface PipelineConfig {
   dryRun: boolean;
   /** Trusted-boundary key sealing the approved snapshot (>= 32 chars). Never logged or persisted. */
   sealKey?: string;
+  /** Maintainer-authorized first publication (see publish.ts); synthetic/fixture runs set it. */
+  bootstrap?: boolean;
+  anchor?: AnchorStore;
   range?: { from: string; to: string };
   reconcileDays?: number;
   initialDays?: number;
@@ -242,6 +246,8 @@ async function execute(
         year: 'available',
       },
       ...(cfg.sealKey !== undefined && { sealKey: cfg.sealKey }),
+      bootstrap: cfg.bootstrap === true,
+      anchor: cfg.anchor,
       dryRun: cfg.dryRun,
       sync: {
         outcome:

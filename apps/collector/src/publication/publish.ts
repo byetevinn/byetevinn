@@ -1,4 +1,4 @@
-import { PublicDatasetSchema, type PublicDataset } from '@byetevinn/contracts';
+import { type PublicDataset } from '@byetevinn/contracts';
 import {
   buildFrom,
   classifyChange,
@@ -16,42 +16,19 @@ import {
   type SuppressionPolicy,
 } from '@byetevinn/privacy';
 import { canonical, commitFiles, sha256, type StateFs } from '@byetevinn/storage';
-import { z } from 'zod';
-
-const APPROVED = 'published/approved.json';
-const HASHES = 'published/hashes.json';
-/** Provenance seal (HMAC under a key of the trusted boundary); written only when a key is given. */
-const SEAL = 'published/seal.json';
-/** Written with the first publication: its presence makes a missing snapshot a loss, not a beginning. */
-const MARKER = 'published/init.json';
-
-const HexHash = z.string().regex(/^[0-9a-f]{64}$/);
-const ContentHashesSchema = z.object({
-  metrics: HexHash,
-  coverage: HexHash,
-  methodology: HexHash,
-  authorization: HexHash,
-  content: HexHash,
-});
-const InitMarkerSchema = z.object({
-  version: z.literal(1),
-  initializedAt: z.iso.datetime(),
-  owner: z.string().min(1),
-  methodologyVersion: z.string().min(1),
-  authorizationHash: HexHash,
-  snapshotHash: HexHash,
-  lastPublishedAt: z.iso.datetime(),
-});
-type InitMarker = z.infer<typeof InitMarkerSchema>;
-
-export class PublishStateError extends Error {
-  constructor(
-    readonly code: 'previous-state-lost' | 'previous-state-invalid' | 'previous-state-inconsistent',
-  ) {
-    super(`publish state error [${code}]`);
-    this.name = 'PublishStateError';
-  }
-}
+import { randomBytes } from 'node:crypto';
+import type { AnchorStore } from './anchor.js';
+import {
+  APPROVED,
+  HASHES,
+  MARKER,
+  SEAL,
+  checkContinuity,
+  readAnchor,
+  readPrevious,
+  type InitMarker,
+} from './state.js';
+export { PublishStateError } from './state.js';
 
 export interface PublishInput {
   fs: StateFs;
@@ -79,6 +56,13 @@ export interface PublishInput {
   policy?: SuppressionPolicy | undefined;
   /** Trusted-boundary key (>= 32 chars) used to seal the approved snapshot; never persisted. */
   sealKey?: string | undefined;
+  /**
+   * Explicitly authorized first publication. Absence of the published files never authorizes one:
+   * without this flag an empty state blocks (it may be a loss, a bad restore or a wrong path).
+   */
+  bootstrap?: boolean | undefined;
+  /** Durable reference outside the state directory (see anchor.ts). */
+  anchor?: AnchorStore | undefined;
   dryRun: boolean;
 }
 
@@ -87,56 +71,6 @@ export interface PublishResult {
   change: ChangeKind;
   written: boolean;
   hashes: ContentHashes;
-}
-
-async function readRaw(fs: StateFs, path: string): Promise<string | null> {
-  return fs.read(path);
-}
-
-function parseJson(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    throw new PublishStateError('previous-state-invalid');
-  }
-}
-
-/**
- * First publication is legitimate only when nothing was ever published (no snapshot, hashes or
- * marker). A marker or hashes without a readable snapshot is a loss; a snapshot whose hashes do not
- * match its content, or without its marker, is inconsistent. Both block: they are never "first".
- */
-async function readPrevious(
-  fs: StateFs,
-): Promise<{ dataset: PublicDataset; hashes: ContentHashes; marker: InitMarker } | null> {
-  const [raw, hashesRaw, markerRaw] = await Promise.all([
-    readRaw(fs, APPROVED),
-    readRaw(fs, HASHES),
-    readRaw(fs, MARKER),
-  ]);
-  if (raw === null && hashesRaw === null && markerRaw === null) return null;
-  if (raw === null) throw new PublishStateError('previous-state-lost');
-  if (hashesRaw === null || markerRaw === null)
-    throw new PublishStateError('previous-state-inconsistent');
-  const parsed = PublicDatasetSchema.safeParse(parseJson(raw));
-  if (!parsed.success) throw new PublishStateError('previous-state-invalid');
-  const hashesParsed = ContentHashesSchema.safeParse(parseJson(hashesRaw));
-  if (!hashesParsed.success) throw new PublishStateError('previous-state-invalid');
-  const markerParsed = InitMarkerSchema.safeParse(parseJson(markerRaw));
-  if (!markerParsed.success) throw new PublishStateError('previous-state-invalid');
-  const hashes = hashesParsed.data;
-  const marker = markerParsed.data;
-  const again = contentHashes(parsed.data, '-');
-  if (
-    hashes.metrics !== again.metrics ||
-    hashes.coverage !== again.coverage ||
-    hashes.methodology !== again.methodology ||
-    marker.methodologyVersion !== parsed.data.methodologyVersion ||
-    marker.authorizationHash !== hashes.authorization ||
-    marker.snapshotHash !== sha256(canonical(parsed.data))
-  )
-    throw new PublishStateError('previous-state-inconsistent');
-  return { dataset: parsed.data, hashes, marker };
 }
 
 /**
@@ -149,6 +83,8 @@ async function readPrevious(
  */
 export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   const prior = await readPrevious(i.fs);
+  const anchor = await readAnchor(i.anchor);
+  checkContinuity(prior, anchor, i.bootstrap === true);
   const previous = prior?.dataset ?? null;
   const prevHashes = prior?.hashes ?? null;
   const authChanged =
@@ -233,6 +169,7 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
       authorizationHash: hashes.authorization,
       snapshotHash: sha256(canonical(approved)),
       lastPublishedAt: i.nowIso,
+      sequence: (prior?.marker.sequence ?? 0) + 1,
     };
     const files: Array<[string, string]> = [
       [APPROVED, canonical(approved)],
@@ -242,6 +179,16 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
     if (i.sealKey)
       files.push([SEAL, canonical(sealApproved(approved as ApprovedDataset, i.sealKey))]);
     await commitFiles(i.fs, files);
+    // State first, anchor second: a crash in between leaves the anchor one step behind (accepted).
+    await i.anchor?.write({
+      version: 1,
+      installationId: anchor?.installationId ?? randomBytes(16).toString('hex'),
+      sequence: marker.sequence,
+      snapshotHash: marker.snapshotHash,
+      authorizationHash: marker.authorizationHash,
+      methodologyVersion: marker.methodologyVersion,
+      publishedAt: i.nowIso,
+    });
   }
   return { approved, change, written, hashes };
 }

@@ -1,7 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createNodeFs } from '@byetevinn/storage';
-import { parseCli, USAGE, UsageError } from './args.js';
+import { parseCli, USAGE, UsageError, type CliArgs } from './args.js';
+import { createFileAnchor } from '../publication/anchor.js';
 import { runPipeline, type PipelineConfig, type RunReport } from '../pipeline/pipeline.js';
 import { buildLiveConfig } from '../collectors/github/runtime.js';
 import { simulatedCollector } from '../collectors/simulation/simulate.js';
@@ -61,7 +62,8 @@ export async function buildConfig(
         ...(a.days && { reconcileDays: a.days }),
       },
     });
-    return live.config ?? { blocked: live.blocked ?? 'blocked' };
+    if (!live.config) return { blocked: live.blocked ?? 'blocked' };
+    return withContinuity(live.config, a);
   }
   const sources = [
     { id: 'sim:1', kinds: ['commits', 'prs', 'issues', 'reviews'] as const },
@@ -79,6 +81,8 @@ export async function buildConfig(
     authorization: { collect: ids, disclose: ids },
     authorized: true,
     synthetic: true,
+    bootstrap: true, // fixtures are never a real publication
+    ...(a.anchorFile && { anchor: createFileAnchor(a.anchorFile) }),
     budget: a.budget,
     dryRun: a.dryRun,
     ...(a.from && {
@@ -88,6 +92,15 @@ export async function buildConfig(
       },
     }),
     ...(a.days && { reconcileDays: a.days }),
+  };
+}
+
+/** Real runs: the first publication needs an explicit `--bootstrap`; the anchor is optional but advised. */
+function withContinuity(config: PipelineConfig, a: CliArgs): PipelineConfig {
+  return {
+    ...config,
+    bootstrap: a.bootstrap,
+    ...(a.anchorFile && { anchor: createFileAnchor(a.anchorFile) }),
   };
 }
 

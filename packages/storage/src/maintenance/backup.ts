@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { StateFs } from '../filesystem/fs.js';
 import { migrateManifest } from './migrate.js';
 import { safeJson } from '../persistence/partitions.js';
@@ -23,22 +24,55 @@ export async function stateFiles(fs: StateFs): Promise<string[]> {
   return files.sort();
 }
 
+const META = 'backup-meta.json';
+
+/**
+ * Backups are complete only when `backup-meta.json` exists: it is written LAST and lists every file
+ * with its hash, so an interrupted or partial backup can never be restored as if it were valid.
+ */
 export async function createBackup(fs: StateFs, label: string): Promise<number> {
   if (!/^[a-z0-9-]+$/i.test(label)) throw new StateError('INVALID_INPUT', 'backup label');
   const files = await stateFiles(fs);
+  const hashes: Record<string, string> = {};
   for (const f of files) {
     const data = await fs.read(f);
-    if (data !== null) await fs.writeAtomic(`backups/${label}/${f}`, data);
+    if (data === null) continue;
+    await fs.writeAtomic(`backups/${label}/${f}`, data);
+    hashes[f] = sha256(data);
   }
-  return files.length;
+  await fs.writeAtomic(`backups/${label}/${META}`, JSON.stringify({ version: 1, files: hashes }));
+  return Object.keys(hashes).length;
 }
 
-function publishedTimestamp(raw: string | null): string | null {
+async function verifyBackupComplete(fs: StateFs, label: string): Promise<void> {
+  const raw = await fs.read(`backups/${label}/${META}`);
+  if (raw === null) throw new StateError('INTEGRITY', 'backup incomplete');
+  const meta = z
+    .object({ version: z.literal(1), files: z.record(z.string(), z.string()) })
+    .safeParse(safeJson(raw));
+  if (!meta.success) throw new StateError('INTEGRITY', 'backup incomplete');
+  for (const [path, hash] of Object.entries(meta.data.files)) {
+    const data = await fs.read(`backups/${label}/${path}`);
+    if (data === null || sha256(data) !== hash)
+      throw new StateError('INTEGRITY', 'backup incomplete');
+  }
+  for (const path of await walkBackup(fs, label)) {
+    if (path !== META && !(path in meta.data.files))
+      throw new StateError('INTEGRITY', 'backup has unlisted files');
+  }
+}
+
+/**
+ * Monotonic publication sequence from `published/init.json` (legacy markers count as 1). Ordering
+ * never relies on timestamps; unreadable or absent metadata yields `null`.
+ */
+function publishedSequence(raw: string | null): number | null {
   if (raw === null) return null;
   try {
-    const o = JSON.parse(raw) as { generatedAt?: unknown; lastPublishedAt?: unknown };
-    if (typeof o.lastPublishedAt === 'string') return o.lastPublishedAt;
-    if (typeof o.generatedAt === 'string') return o.generatedAt;
+    const o = JSON.parse(raw) as { lastPublishedAt?: unknown; sequence?: unknown };
+    if (typeof o.sequence === 'number' && Number.isInteger(o.sequence) && o.sequence >= 1)
+      return o.sequence;
+    if (typeof o.lastPublishedAt === 'string') return 1;
   } catch {
     /* ignore unreadable metadata */
   }
@@ -53,6 +87,7 @@ function publishedTimestamp(raw: string | null): string | null {
 export async function restoreBackup(fs: StateFs, label: string): Promise<void> {
   const raw = await fs.read(`backups/${label}/manifest.json`);
   if (raw === null) throw new StateError('INVALID_INPUT', 'backup not found');
+  await verifyBackupComplete(fs, label);
   const manifest = ManifestSchema.safeParse(migrateManifest(safeJson(raw)).manifest);
   if (!manifest.success) throw new StateError('MANIFEST_INVALID');
   const txn: TxnFiles = [];
@@ -62,18 +97,18 @@ export async function restoreBackup(fs: StateFs, label: string): Promise<void> {
     if (data === null || sha256(data) !== meta.sha256)
       throw new StateError('INTEGRITY', 'backup partition mismatch');
   }
-  const curPubTs =
-    publishedTimestamp(await fs.read('published/init.json')) ??
-    publishedTimestamp(await fs.read('published/approved.json'));
-  const bakPubTs =
-    publishedTimestamp(await fs.read(`backups/${label}/published/init.json`)) ??
-    publishedTimestamp(await fs.read(`backups/${label}/published/approved.json`));
-  const preservePublished = curPubTs !== null && (bakPubTs === null || curPubTs > bakPubTs);
+  // Current published state is kept unless the backup is provably at least as new (by sequence);
+  // an old restore never erases knowledge of a more recent disclosure.
+  const curSeq = publishedSequence(await fs.read('published/init.json'));
+  const bakSeq = publishedSequence(await fs.read(`backups/${label}/published/init.json`));
+  const curHasPublished = (await fs.read('published/approved.json')) !== null || curSeq !== null;
+  const preservePublished =
+    curHasPublished && (bakSeq === null || curSeq === null || curSeq >= bakSeq);
   const keep = new Set<string>();
   for (const f of await walkBackup(fs, label)) {
     if (preservePublished && f.startsWith('published/')) continue;
     const data = await fs.read(`backups/${label}/${f}`);
-    if (data !== null && f !== 'manifest.json') {
+    if (data !== null && f !== 'manifest.json' && f !== META) {
       keep.add(f);
       txn.push([f, data]);
     }

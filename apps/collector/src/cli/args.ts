@@ -13,6 +13,8 @@ export interface CliArgs {
   to: string | null;
   days: number | null;
   budget: number;
+  bootstrap: boolean;
+  anchorFile: string | null;
   help: boolean;
 }
 
@@ -25,6 +27,8 @@ export const USAGE = `Usage: pnpm metrics:<sync|backfill|reconcile> [options]
   --from YYYY-MM-DD / --to YYYY-MM-DD   range (backfill)
   --days N          window in days (reconcile, default 14)
   --budget N        API request budget for the run (default 500)
+  --bootstrap       authorize the FIRST publication (an empty published state otherwise blocks)
+  --anchor-file F   durable publication anchor kept outside the state dir (detects loss/rollback)
   --json            machine-readable report
   --help            show this help
 
@@ -50,6 +54,8 @@ export function parseCli(argv: string[]): CliArgs {
         to: { type: 'string' },
         days: { type: 'string' },
         budget: { type: 'string', default: '500' },
+        bootstrap: { type: 'boolean', default: false },
+        'anchor-file': { type: 'string' },
         help: { type: 'boolean', short: 'h', default: false },
       },
     });
@@ -70,6 +76,8 @@ export function parseCli(argv: string[]): CliArgs {
       to: null,
       days: null,
       budget: 0,
+      bootstrap: false,
+      anchorFile: null,
       help: true,
     };
   if (command !== 'sync' && command !== 'backfill' && command !== 'reconcile')
@@ -97,6 +105,8 @@ export function parseCli(argv: string[]): CliArgs {
     to: values.to ?? null,
     days,
     budget,
+    bootstrap: values.bootstrap,
+    anchorFile: values['anchor-file'] ?? null,
     help: false,
   };
 }
