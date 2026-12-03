@@ -1,68 +1,233 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createGithubClient, searchPartitioned, splitRange, type Transport } from './index.js';
+import {
+  createGithubClient,
+  searchPartitioned,
+  SearchInterruptedError,
+  splitTimeRange,
+  type SearchOptions,
+  type Transport,
+  type TransportRequest,
+  type TransportResponse,
+} from './index.js';
 
-describe('splitRange', () => {
-  it('halves a range without gaps or overlap', () => {
-    expect(splitRange({ from: '2026-01-01', to: '2026-01-04' })).toEqual([
-      { from: '2026-01-01', to: '2026-01-02' },
-      { from: '2026-01-03', to: '2026-01-04' },
-    ]);
-  });
-  it('returns null for a single day', () => {
-    expect(splitRange({ from: '2026-01-01', to: '2026-01-01' })).toBeNull();
-  });
-});
+interface Item {
+  id: number;
+  t: number;
+  repo: string;
+}
+const item = z.object({ id: z.number(), t: z.number(), repo: z.string() });
+const keyOf = (i: Item): string => String(i.id);
+const DAY = Date.parse('2026-01-01T00:00:00Z');
+const retry = { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 1 };
+const env = { sleep: async () => {}, random: () => 0, now: () => 0 };
 
-describe('searchPartitioned', () => {
-  // Synthetic world: 1200 items on 2026-01-01..2026-01-02, 600 per day.
-  const transport: Transport = async (req) => {
+interface Hooks {
+  incomplete?: (req: number) => boolean;
+  fail?: (q: string, req: number) => TransportResponse | null;
+  mutate?: (items: Item[], req: number) => Item[];
+  totalDrift?: (page: number) => number;
+}
+
+function fakeSearch(
+  all: Item[],
+  hooks: Hooks = {},
+): { transport: Transport; requests: () => number; queries: string[] } {
+  let n = 0;
+  const queries: string[] = [];
+  const transport: Transport = async (req: TransportRequest) => {
+    n++;
     const q = String(req.params?.['q']);
+    queries.push(q);
+    const failure = hooks.fail?.(q, n);
+    if (failure) return failure;
     const [, from, to] = /created:(\S+)\.\.(\S+)/.exec(q) ?? [];
-    const days = from === to ? 1 : 2;
-    const total = days * 600;
+    const repo = /repo:(\S+)/.exec(q)?.[1];
+    const a = Date.parse(from ?? '');
+    const b = Date.parse(to ?? '');
+    let hits = all
+      .filter((i) => i.t >= a && i.t <= b && (!repo || i.repo === repo))
+      .sort((x, y) => x.id - y.id);
+    if (hooks.mutate) hits = hooks.mutate(hits, n);
     const page = req.params?.['page'] as number;
-    const start = (page - 1) * 100;
-    const n = Math.max(0, Math.min(100, Math.min(total, 1000) - start));
+    const slice = hits.slice(0, 1000).slice((page - 1) * 100, page * 100);
+    const drift = hooks.totalDrift?.(page) ?? 0;
     return {
       status: 200,
       headers: {},
-      data: { total_count: total, items: Array(n).fill({ id: 1 }) },
+      data: {
+        total_count: hits.length + drift,
+        incomplete_results: hooks.incomplete?.(n) ?? false,
+        items: slice,
+      },
     };
   };
-  const item = z.object({ id: z.number() });
+  return { transport, requests: () => n, queries };
+}
 
-  it('splits ranges above the 1000 cap to keep coverage complete', async () => {
-    const c = createGithubClient({ transport });
-    const res = await searchPartitioned(
-      c,
-      '/search/issues',
-      'author:x',
-      { from: '2026-01-01', to: '2026-01-02' },
-      item,
-    );
-    expect(res.items).toHaveLength(1200);
-    expect(res.truncatedDays).toEqual([]);
+const mk = (count: number, tOf: (i: number) => number, repo = 'a'): Item[] =>
+  Array.from({ length: count }, (_, i) => ({ id: i + 1, t: tOf(i), repo }));
+
+const run = (all: Item[], hooks?: Hooks, extra: Partial<SearchOptions<Item>> = {}) => {
+  const fake = fakeSearch(all, hooks);
+  const client = createGithubClient({ transport: fake.transport, retry, env });
+  const p = searchPartitioned(
+    client,
+    '/search/issues',
+    'author:x',
+    { from: '2026-01-01', to: '2026-01-03' },
+    item,
+    {
+      keyOf,
+      ...extra,
+    },
+  );
+  return { p, fake };
+};
+
+describe('splitTimeRange', () => {
+  it('halves without gaps or overlap and stops at one second', () => {
+    const r = splitTimeRange({ fromMs: DAY, toMs: DAY + 9000 })!;
+    expect(r[1].fromMs - r[0].toMs).toBe(1000);
+    expect(r[0].fromMs).toBe(DAY);
+    expect(r[1].toMs).toBe(DAY + 9000);
+    expect(splitTimeRange({ fromMs: DAY, toMs: DAY + 500 })).toBeNull();
+  });
+});
+
+describe('searchPartitioned coverage', () => {
+  it('collects everything above 1000 results and reports a complete result', async () => {
+    const all = mk(2500, (i) => DAY + i * 90_000); // spread over ~2.6 days
+    const { p } = run(all);
+    const res = await p;
+    expect(res.items).toHaveLength(2500);
+    expect(res.complete).toBe(true);
+    expect(res.gaps).toEqual([]);
   });
 
-  it('reports truncation when a single day exceeds the cap', async () => {
-    const big: Transport = async (req) => {
-      const page = req.params?.['page'] as number;
-      return {
-        status: 200,
-        headers: {},
-        data: { total_count: 1500, items: Array(page <= 10 ? 100 : 0).fill({ id: 1 }) },
-      };
-    };
-    const c = createGithubClient({ transport: big });
-    const res = await searchPartitioned(
-      c,
-      '/s',
-      'q',
-      { from: '2026-01-01', to: '2026-01-01' },
-      item,
-    );
-    expect(res.items).toHaveLength(1000);
-    expect(res.truncatedDays).toEqual(['2026-01-01']);
+  it('handles more than 1000 results inside a single day by sub-day partitioning', async () => {
+    const all = mk(1800, (i) => DAY + i * 40_000); // all within day 1 (20 h)
+    const res = await run(all).p;
+    expect(res.items).toHaveLength(1800);
+    expect(res.complete).toBe(true);
+  });
+
+  it('flags cap-exceeded when one second holds more than the cap and no fallback exists', async () => {
+    const all = mk(1500, () => DAY + 5000);
+    const res = await run(all).p;
+    expect(res.complete).toBe(false);
+    expect(res.gaps.map((g) => g.reason)).toContain('cap-exceeded');
+    expect(res.items.length).toBeLessThanOrEqual(1000);
+  });
+
+  it('uses source fallback partitions when available', async () => {
+    const all = [
+      ...mk(750, () => DAY + 5000, 'a'),
+      ...mk(750, () => DAY + 5000, 'b').map((i) => ({ ...i, id: i.id + 10_000 })),
+    ];
+    const res = await run(all, undefined, { fallbackQualifiers: ['repo:a', 'repo:b'] }).p;
+    expect(res.items).toHaveLength(1500);
+    expect(res.complete).toBe(true);
+  });
+
+  it('retries incomplete_results and recovers', async () => {
+    const all = mk(50, (i) => DAY + i * 1000);
+    const { p, fake } = run(all, { incomplete: (n) => n === 1 });
+    const res = await p;
+    expect(res.complete).toBe(true);
+    expect(fake.requests()).toBe(2);
+  });
+
+  it('declares a gap when incomplete_results persists (bounded retries)', async () => {
+    const all = mk(50, (i) => DAY + i * 1000);
+    const { p, fake } = run(all, { incomplete: () => true }, { incompleteRetries: 2 });
+    const res = await p;
+    expect(res.gaps.map((g) => g.reason)).toContain('incomplete-results');
+    expect(res.complete).toBe(false);
+    expect(res.items).toHaveLength(50);
+    expect(fake.requests()).toBe(3);
+  });
+
+  it('deduplicates items repeated across partitions', async () => {
+    const all = mk(1200, (i) => DAY + i * 100_000);
+    const res = await run(all, { mutate: (hits) => [...hits, ...hits.slice(0, 5)] }).p;
+    expect(new Set(res.items.map((i) => i.id)).size).toBe(res.items.length);
+    expect(res.items).toHaveLength(1200);
+  });
+
+  it('flags results that changed during pagination', async () => {
+    const all = mk(250, (i) => DAY + i * 1000);
+    const res = await run(all, { totalDrift: (page) => (page >= 2 ? 3 : 0) }).p;
+    expect(res.gaps.map((g) => g.reason)).toContain('changed-during-pagination');
+    expect(res.complete).toBe(false);
+  });
+
+  it('flags short pages before the expected end', async () => {
+    const all = mk(250, (i) => DAY + i * 1000);
+    const res = await run(all, { mutate: (hits, n) => (n === 2 ? hits.slice(0, 100 + 40) : hits) })
+      .p;
+    expect(res.gaps.map((g) => g.reason)).toContain('pagination-short');
+    expect(res.complete).toBe(false);
+  });
+});
+
+describe('searchPartitioned failures and bounds', () => {
+  it('records a partial failure as a gap and keeps collecting', async () => {
+    const all = mk(1500, (i) => DAY + i * 150_000);
+    let failed = false;
+    const res = await run(all, {
+      fail: (q, n) => {
+        if (n > 1 && !failed && q.includes('T') && n === 3) {
+          failed = true;
+          return { status: 502, headers: {}, data: null };
+        }
+        return null;
+      },
+    }).p;
+    expect(res.gaps.map((g) => g.reason)).toContain('partial-failure');
+    expect(res.complete).toBe(false);
+    expect(res.items.length).toBeGreaterThan(0);
+  });
+
+  it('interrupts on rate limit with the partial result attached', async () => {
+    const all = mk(1500, (i) => DAY + i * 150_000);
+    const { p } = run(all, {
+      fail: (_q, n) =>
+        n === 4 ? { status: 403, headers: { 'retry-after': '60' }, data: null } : null,
+    });
+    const err = await p.catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SearchInterruptedError);
+    const partial = (err as SearchInterruptedError<Item>).partial;
+    expect((err as SearchInterruptedError<Item>).kind).toBe('rate-limited');
+    expect(partial.items.length).toBeGreaterThan(0);
+    expect(partial.complete).toBe(false);
+    expect(partial.gaps.map((g) => g.reason)).toContain('partial-failure');
+  });
+
+  it('is bounded by a request budget and reports what was skipped', async () => {
+    const all = mk(5000, (i) => DAY + i * 50_000);
+    const { p, fake } = run(all, undefined, { maxRequests: 12 });
+    const res = await p;
+    expect(fake.requests()).toBeLessThanOrEqual(12 + 1);
+    expect(res.gaps.map((g) => g.reason)).toContain('budget-exhausted');
+    expect(res.complete).toBe(false);
+  });
+
+  it('rejects invalid ranges', async () => {
+    const fake = fakeSearch([]);
+    const client = createGithubClient({ transport: fake.transport, retry, env });
+    await expect(
+      searchPartitioned(client, '/s', 'q', { from: '2026-02-01', to: '2026-01-01' }, item, {
+        keyOf,
+      }),
+    ).rejects.toThrow(RangeError);
+    await expect(
+      searchPartitioned(client, '/s', 'q', { from: 'nope', to: '2026-01-01' }, item, { keyOf }),
+    ).rejects.toThrow(RangeError);
+  });
+
+  it('empty result is complete', async () => {
+    const res = await run([]).p;
+    expect(res).toEqual({ items: [], gaps: [], complete: true });
   });
 });
