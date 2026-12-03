@@ -270,3 +270,56 @@ describe('content hash', () => {
     ).toBe(true);
   });
 });
+
+describe('languages of authored changes (observed-changes)', () => {
+  const lang = (ds: PublicDataset) => ds.languages.filter((l) => l.basis === 'observed-changes');
+  const c = (at: string, code?: object) =>
+    ev(
+      'commit.authored',
+      at,
+      code
+        ? { code: { rawAdded: 10, rawRemoved: 0, adjAdded: 10, adjRemoved: 0, ...code } as never }
+        : {},
+    );
+  it('computes shares of adjusted changed lines with an honest denominator and its own basis', () => {
+    const evs = [
+      c('2025-05-10T15:00:00Z', {
+        languages: { TypeScript: 60, Python: 20, Cobol: 10 },
+        unclassifiedLines: 10,
+      }),
+      c('2025-05-11T15:00:00Z', { languages: { TypeScript: 40 } }),
+    ];
+    const { dataset } = buildDataset(
+      input(evs, { languages: [{ basis: 'repository-bytes', language: 'Python', percent: 5 }] }),
+    );
+    expect(lang(dataset)).toEqual([
+      { basis: 'observed-changes', language: 'TypeScript', percent: 71.4 },
+      { basis: 'observed-changes', language: 'Python', percent: 14.2 },
+    ]); // 100 of 140 lines; Cobol (not publishable) and unclassified stay in the denominator
+    expect(dataset.languages.filter((l) => l.basis === 'repository-bytes')).toHaveLength(1); // never merged
+  });
+  it('is not published while any commit lacks statistics, and never exceeds 100', () => {
+    const withStats = c('2025-05-10T15:00:00Z', { languages: { TypeScript: 10 } });
+    expect(lang(buildDataset(input([withStats, c('2025-05-11T15:00:00Z')])).dataset)).toEqual([]);
+    const many = c('2025-05-10T15:00:00Z', {
+      languages: Object.fromEntries(
+        [
+          'TypeScript',
+          'JavaScript',
+          'Python',
+          'HTML',
+          'CSS',
+          'Shell',
+          'SQL',
+          'Markdown',
+          'JSON',
+          'YAML',
+          'Dockerfile',
+        ].map((l) => [l, 3]),
+      ),
+    });
+    expect(
+      lang(buildDataset(input([many])).dataset).reduce((a, l) => a + l.percent, 0),
+    ).toBeLessThanOrEqual(100);
+  });
+});

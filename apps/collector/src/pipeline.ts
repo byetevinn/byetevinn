@@ -10,6 +10,7 @@ import {
 import type { SuppressionPolicy } from '@byetevinn/privacy';
 import type { Coverage } from '@byetevinn/metrics';
 import { coverageFrom } from './coverage.js';
+import { cachedLanguages, LANGUAGES_TTL_MS } from './languages-cache.js';
 import { approveAndStore, PublishStateError } from './publish.js';
 import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
 import { reconcileSource, type ReconcileTotals } from './reconcile.js';
@@ -55,6 +56,8 @@ export interface PipelineConfig {
   overlapHours?: number;
   languages?: PublicDataset['languages'];
   /** Repository-language distribution and its coverage (category 1; never mixed with change languages). */
+  /** Repository languages change slowly: refreshed at most this often (default 6 h), independent of syncs. */
+  languagesTtlMs?: number;
   languagesProvider?: () => Promise<{ items: PublicDataset['languages']; coverage: Coverage }>;
   policy?: SuppressionPolicy | undefined;
 }
@@ -194,12 +197,15 @@ async function execute(
   );
   let languages = cfg.languages ?? [];
   if (cfg.languagesProvider) {
-    try {
-      const l = await cfg.languagesProvider();
+    const l = await cachedLanguages(
+      fs,
+      cfg.languagesProvider,
+      cfg.now(),
+      cfg.languagesTtlMs ?? LANGUAGES_TTL_MS,
+    );
+    if (l) {
       languages = l.items;
       coverage = coverage.map((c) => (c.source === 'languages' ? l.coverage : c));
-    } catch {
-      /* languages stay unavailable; an optional category never fails the run */
     }
   }
   const okCount = outcomes.filter((o) => o.out.status === 'complete').length;

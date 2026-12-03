@@ -123,6 +123,8 @@ function emptySum(): DayBucket {
     cohortMerged: 0,
     cycles: [],
     issueCycles: [],
+    langLines: {},
+    unclassifiedLines: 0,
     active: false,
   };
 }

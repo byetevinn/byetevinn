@@ -48,3 +48,7 @@ Não implementado: tempo mediano de resolução de issues e comparação com o p
 - **Cobertura**: `limits` registra restrições que persistem mesmo com cobertura `complete` (`default-branch-only`, `official-scope-unverified`).
 - **Linguagens**: cada entrada tem `basis`: `repository-bytes` (bytes presentes nos repositórios) ou `observed-changes` (participação das alterações autorais); unidades diferentes, nunca somadas ou comparadas.
 - **Métricas novas**: `medianIssueResolutionSeconds` (mediana criação→fechamento das issues autorais fechadas no período).
+
+### Linguagens das alterações (`observed-changes`)
+
+Participação das linhas alteradas **ajustadas** (adições + remoções, após filtros) por linguagem do arquivo, no histórico coletado. Linguagem por nome exato e extensão (tabela determinística em `languages-map.ts`; extensões ambíguas ficam sem classificação, nunca adivinhadas). O denominador inclui arquivos sem linguagem e linguagens fora do catálogo publicável. Não é publicada enquanto algum commit não tiver estatísticas. Unidade (linhas) diferente de `repository-bytes`; nunca somadas nem comparadas; não indicam proficiência.

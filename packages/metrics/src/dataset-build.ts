@@ -10,6 +10,7 @@ import { fullAggregate, type DayState } from './aggregate.js';
 import { parseEvents, type EventLike } from './buckets.js';
 import { makeCtx, metricValue, sumRange, type Ctx } from './cells.js';
 import type { Coverage } from './coverage.js';
+import { changeLanguages } from './languages-changes.js';
 import { intervalOf, periodState, standardPeriods } from './periods.js';
 import { buildRecords } from './records-build.js';
 import { spDay } from './time.js';
@@ -102,7 +103,10 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
       { kind: 'history' },
       ...years.map((year) => ({ kind: 'year' as const, year })),
     ]),
-    languages: input.languages,
+    languages: [
+      ...input.languages.filter((l) => l.basis !== 'observed-changes'),
+      ...changeLanguages(state),
+    ],
   };
   return { dataset: assertValid(dataset), state, ctx };
 }

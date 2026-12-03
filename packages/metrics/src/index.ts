@@ -8,3 +8,4 @@ export * from './periods.js';
 export * from './records-build.js';
 export * from './streaks.js';
 export * from './time.js';
+export * from './languages-changes.js';

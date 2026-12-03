@@ -195,3 +195,46 @@ describe('reconcile', () => {
     expect(await allEvents(fs)).toEqual(before);
   });
 });
+
+describe('language refresh policy (6 h)', () => {
+  const provider = (counter: { n: number }) => async () => {
+    counter.n++;
+    return {
+      items: [
+        { basis: 'repository-bytes' as const, language: 'TypeScript' as const, percent: 100 },
+      ],
+      coverage: {
+        source: 'languages' as const,
+        status: 'complete' as const,
+        from: '2026-03-10',
+        to: '2026-03-10',
+      },
+    };
+  };
+  it('refreshes at most every six hours, independently of how often sync runs', async () => {
+    const fs = createMemoryFs();
+    const c = { n: 0 };
+    const at = (h: number) => ({ now: () => T0 + h * 3_600_000, languagesProvider: provider(c) });
+    await runPipeline(cfg(fs, at(0)));
+    await runPipeline(cfg(fs, at(1)));
+    await runPipeline(cfg(fs, at(5.9)));
+    expect(c.n).toBe(1);
+    await runPipeline(cfg(fs, at(6.1)));
+    expect(c.n).toBe(2);
+    expect(approved(fs).languages).toEqual([
+      { basis: 'repository-bytes', language: 'TypeScript', percent: 100 },
+    ]);
+  });
+  it('a failing provider leaves languages unavailable without failing the run', async () => {
+    const fs = createMemoryFs();
+    const r = await runPipeline(
+      cfg(fs, {
+        languagesProvider: async () => {
+          throw new Error('x');
+        },
+      }),
+    );
+    expect(r.exitCode).not.toBe(3);
+    expect(approved(fs).languages).toEqual([]);
+  });
+});

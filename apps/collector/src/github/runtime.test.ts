@@ -92,8 +92,32 @@ describe('live runtime (fake GitHub)', () => {
     expect(march.metrics.officialContributions.value).toBe(3);
     expect(dataset.languages).toEqual([
       { basis: 'repository-bytes', language: 'TypeScript', percent: 100 },
+      { basis: 'observed-changes', language: 'TypeScript', percent: 100 },
     ]);
     expect(w.calls.some((c) => c.includes('not-authorized'))).toBe(false);
+  });
+
+  it('meters discovery, collectors, retries and languages in ONE budget per kind and never exceeds it', async () => {
+    for (const limit of [3, 6, 10, 40]) {
+      const fs = createMemoryFs();
+      fs.files.set('authorization.json', authFile());
+      const w = world();
+      const live = await buildLiveConfig({
+        fs,
+        env: { GITHUB_TOKEN: 'x' },
+        now: () => NOW,
+        transport: fakeGithub(w),
+        base: { mode: 'sync', owner: 't', methodologyVersion: 'm1', budget: limit, dryRun: false },
+      });
+      const calls = () => ({
+        rest: w.calls.filter((c) => c.startsWith('GET')).length,
+        graphql: w.calls.filter((c) => c.includes('graphql')).length,
+      });
+      if (live.config !== null)
+        await runPipeline({ ...live.config, initialDays: 20, policy: { minCount: 2 } });
+      expect(calls().rest, `rest ${limit}`).toBeLessThanOrEqual(limit);
+      expect(calls().graphql, `graphql ${limit}`).toBeLessThanOrEqual(limit);
+    }
   });
 
   it('suspends disclosure after a visibility change until re-authorized', async () => {
