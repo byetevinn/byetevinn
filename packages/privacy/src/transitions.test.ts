@@ -91,3 +91,43 @@ describe('F21: an invalidated previous snapshot never constrains nor feeds the n
     });
   });
 });
+
+describe('F25: public origin relaxes only the small-count/overlap rules', () => {
+  const withDay = () => {
+    const d = base();
+    d.granularity.day = 'available';
+    d.periods = [
+      {
+        period: { granularity: 'day', date: '2026-01-10' },
+        state: 'complete',
+        metrics: { prsCreated: { status: 'observed', value: 2 } },
+      },
+      {
+        period: { granularity: 'month', month: '2026-01' },
+        state: 'complete',
+        metrics: { prsCreated: { status: 'observed', value: 40 } },
+      },
+    ];
+    return d;
+  };
+  const publish = (d: unknown, policy: object) =>
+    publishDataset(d, AUTH, { previous: 'first-publication', policy: policy as never });
+  it('private aggregates: the small day and its month are hidden; public origin: both stay visible', () => {
+    const hidden = publish(withDay(), { minCount: 5 });
+    expect(hidden.periods.map((p) => (p.metrics as any).prsCreated.status)).toEqual([
+      'suppressed',
+      'suppressed',
+    ]);
+    const open = publish(withDay(), { minCount: 5, publicOrigin: true });
+    expect(open.periods.map((p) => (p.metrics as any).prsCreated.value)).toEqual([2, 40]);
+  });
+  it('does not relax structural protections: explicit suppression and relations still hold', () => {
+    const d = withDay();
+    (d.periods[0].metrics as any).linesAdded = { status: 'suppressed', value: null };
+    (d.periods[0].metrics as any).linesRemoved = { status: 'observed', value: 50 };
+    (d.periods[0].metrics as any).linesModified = { status: 'observed', value: 50 };
+    const out = publish(d, { minCount: 5, publicOrigin: true });
+    expect((out.periods[0]!.metrics as any).linesRemoved.status).toBe('suppressed'); // relation group
+    expect(() => publish(d, { minCount: 5, publicOrigin: 'yes' })).toThrow(/POLICY_INVALID/);
+  });
+});

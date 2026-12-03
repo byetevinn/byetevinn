@@ -8,6 +8,7 @@ import {
   type Transport,
 } from '@byetevinn/github-client';
 import {
+  canCollect,
   diffInventory,
   discoverInventory,
   effectiveDisclosure,
@@ -42,6 +43,8 @@ export const AuthorizationFileSchema = z
     ),
     /** Optional authorized local clones (absolute paths) used as the diff fallback; never published. */
     gitPaths: z.record(z.string(), z.string()).default({}),
+    /** Daily cells are published only if requested here AND every disclosed source is public. */
+    dailyGranularity: z.boolean().default(false),
     /** Extra authorized branches read besides the default one. */
     branches: z.array(z.string().regex(/^[A-Za-z0-9._\/-]{1,100}$/)).default([]),
   })
@@ -124,7 +127,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   const collect = new Set([
     ...repoKeys(allow.collect).filter((k) => {
       const e = byKey.get(k);
-      return e !== undefined && !e.disabled && !e.fork;
+      return e !== undefined && !e.disabled && !e.fork && canCollect(e);
     }),
     ...(allow.collect.has(official) ? [official] : []),
   ]);
@@ -164,6 +167,17 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     sources,
     authorization: { collect, disclose },
     sharedBudget: budget,
+    dailyGranularity: auth.dailyGranularity,
+    // Public only when every disclosed repository is public and the (possibly private-including)
+    // official calendar is not disclosed.
+    publicOrigin:
+      disclose.size > 0 &&
+      !disclose.has(official) &&
+      [...disclose].every((k) => byKey.get(k)?.private === false),
+    coverageLimits: {
+      official: ['official-scope-unverified'],
+      commits: auth.branches.length === 0 ? ['default-branch-only'] : [],
+    },
     authorized: auth.authorized,
     synthetic: false,
     languagesProvider: () => repositoryLanguages(client, ctx, repoKeys(disclose), today),

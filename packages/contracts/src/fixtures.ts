@@ -216,6 +216,10 @@ export function syntheticFixtures(): Record<string, PublicDataset> {
     },
   );
   return {
+    dailyAuthorized,
+    dailySuppressed,
+    dailyUnavailable,
+    calendarPartial,
     full,
     empty,
     partial,

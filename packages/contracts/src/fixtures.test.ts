@@ -7,6 +7,10 @@ describe('synthetic fixtures', () => {
   it('are valid, deterministic and explicitly synthetic', () => {
     expect(Object.keys(fixtures).sort()).toEqual(
       [
+        'calendarPartial',
+        'dailyAuthorized',
+        'dailySuppressed',
+        'dailyUnavailable',
         'empty',
         'extreme',
         'failure',

@@ -35,6 +35,7 @@ export function fakeGithub(state: FakeState): Transport {
         private: r.private ?? false,
         fork: r.fork ?? false,
         archived: false,
+        permissions: { admin: true, push: true, pull: true },
         owner: { type: 'User', login: r.full.split('/')[0] },
       }));
       return ok(repos.slice((page - 1) * 100, page * 100));

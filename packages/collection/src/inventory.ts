@@ -9,6 +9,10 @@ const InventoryRepo = z.object({
   fork: z.boolean(),
   archived: z.boolean(),
   disabled: z.boolean().optional(),
+  permissions: z
+    .object({ admin: z.boolean(), push: z.boolean(), pull: z.boolean() })
+    .partial()
+    .optional(),
   owner: z.object({ type: z.string(), login: z.string() }),
 });
 
@@ -22,7 +26,28 @@ export interface InventoryEntry {
   fork: boolean;
   archived: boolean;
   disabled: boolean;
+  /** Effective permission of the credential on this repository (`unknown` when the API did not say). */
+  permission: 'admin' | 'write' | 'read' | 'none' | 'unknown';
 }
+
+export function permissionOf(
+  p:
+    | { admin?: boolean | undefined; push?: boolean | undefined; pull?: boolean | undefined }
+    | undefined,
+): InventoryEntry['permission'] {
+  if (!p) return 'unknown';
+  if (p.admin) return 'admin';
+  if (p.push) return 'write';
+  if (p.pull) return 'read';
+  return 'none';
+}
+
+/**
+ * Technical access is not an authorization: this only says whether collection is even possible.
+ * An unknown permission is accepted for public repositories only (never assumed for private ones).
+ */
+export const canCollect = (e: InventoryEntry): boolean =>
+  e.permission !== 'none' && (e.permission !== 'unknown' || !e.private);
 
 /** Paginated, deduplicated and deterministically ordered inventory of accessible repositories. */
 export async function discoverInventory(client: GithubClient): Promise<InventoryEntry[]> {
@@ -43,6 +68,7 @@ export async function discoverInventory(client: GithubClient): Promise<Inventory
       fork: r.fork,
       archived: r.archived,
       disabled: r.disabled ?? false,
+      permission: permissionOf(r.permissions),
     });
   }
   return [...unique.values()].sort((a, b) => a.key.localeCompare(b.key));

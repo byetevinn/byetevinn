@@ -238,3 +238,43 @@ describe('language refresh policy (6 h)', () => {
     expect(approved(fs).languages).toEqual([]);
   });
 });
+
+describe('F25: daily granularity policy', () => {
+  const daily = (over = {}) => cfg(createMemoryFs(), { dailyGranularity: true, ...over });
+  const run = async (over = {}) => {
+    const c = daily(over);
+    await runPipeline(c);
+    return approved(c.fs as ReturnType<typeof createMemoryFs>);
+  };
+  it('is unavailable when not requested and not-authorized when requested for non-public origin', async () => {
+    const off = await run({ dailyGranularity: false });
+    expect(off.granularity.day).toBe('unavailable');
+    expect(
+      off.periods.some((p: { period: { granularity: string } }) => p.period.granularity === 'day'),
+    ).toBe(false);
+    const priv = await run({ publicOrigin: false });
+    expect(priv.granularity.day).toBe('not-authorized');
+    expect(
+      priv.periods.some((p: { period: { granularity: string } }) => p.period.granularity === 'day'),
+    ).toBe(false);
+  });
+  it('publishes daily cells only for proven public origin, with small counts left visible', async () => {
+    const d = await run({ publicOrigin: true, synthetic: true });
+    expect(d.granularity.day).toBe('available');
+    const days = d.periods.filter(
+      (p: { period: { granularity: string } }) => p.period.granularity === 'day',
+    );
+    expect(days.length).toBeGreaterThan(20);
+    // Small counts are not suppressed in public origin, and no suppression is invented.
+    const small = days
+      .flatMap((p: { metrics: Record<string, { status: string; value: number | null }> }) =>
+        Object.values(p.metrics),
+      )
+      .filter(
+        (v: { status: string; value: number | null }) =>
+          v.status === 'observed' && (v.value ?? 99) < 5,
+      );
+    expect(small.length).toBeGreaterThan(0);
+    expect(d.dataScope).toBe('synthetic');
+  });
+});
