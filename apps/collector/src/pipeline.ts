@@ -8,6 +8,7 @@ import {
   type StateFs,
 } from '@byetevinn/storage';
 import type { SuppressionPolicy } from '@byetevinn/privacy';
+import type { Coverage } from '@byetevinn/metrics';
 import { coverageFrom } from './coverage.js';
 import { approveAndStore } from './publish.js';
 import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
@@ -50,6 +51,8 @@ export interface PipelineConfig {
   initialDays?: number;
   overlapHours?: number;
   languages?: PublicDataset['languages'];
+  /** Repository-language distribution and its coverage (category 1; never mixed with change languages). */
+  languagesProvider?: () => Promise<{ items: PublicDataset['languages']; coverage: Coverage }>;
   policy?: SuppressionPolicy | undefined;
 }
 
@@ -179,13 +182,23 @@ async function execute(
     baseGeneration,
     deltas,
   );
-  const coverage = coverageFrom(
+  let coverage = coverageFrom(
     SOURCE_KINDS,
     cfg.collectors,
     cfg.sources,
     cfg.authorization.disclose,
     checkpoints,
   );
+  let languages = cfg.languages ?? [];
+  if (cfg.languagesProvider) {
+    try {
+      const l = await cfg.languagesProvider();
+      languages = l.items;
+      coverage = coverage.map((c) => (c.source === 'languages' ? l.coverage : c));
+    } catch {
+      /* languages stay unavailable; an optional category never fails the run */
+    }
+  }
   const okCount = outcomes.filter((o) => o.out.status === 'complete').length;
   const allClean =
     outcomes.length > 0 && outcomes.every((o) => o.out.status === 'complete') && gaps.length === 0;
@@ -201,7 +214,7 @@ async function execute(
       fingerprint,
       authorized: cfg.authorized,
       synthetic: cfg.synthetic,
-      languages: cfg.languages ?? [],
+      languages,
       policy: cfg.policy,
       dryRun: cfg.dryRun,
       sync: {

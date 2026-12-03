@@ -49,9 +49,10 @@ describe('cli', () => {
     expect(await main(['bogus'], {})).toBe(64);
     expect(out.join('\n')).toContain('Exit codes');
   });
-  it('reports live mode as blocked while collectors/credentials are not configured', async () => {
+  it('reports live mode as blocked without the maintainer authorization file', async () => {
     const out = quiet();
-    expect(await main(['sync'], {})).toBe(3);
+    dir = await mkdtemp(join(tmpdir(), 'byetevinn-cli-'));
+    expect(await main(['sync', '--state-dir', dir], {})).toBe(3);
     expect(out.join('\n')).toContain('BLOCKED');
   });
   it('dry-run leaves the state directory untouched; a real run writes state and the dataset', async () => {

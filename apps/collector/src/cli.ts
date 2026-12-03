@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { createNodeFs } from '@byetevinn/storage';
 import { parseCli, USAGE, UsageError } from './args.js';
 import { runPipeline, type PipelineConfig, type RunReport } from './pipeline.js';
+import { buildLiveConfig } from './github/runtime.js';
 import { simulatedCollector } from './simulate.js';
 
 const METHODOLOGY = 'm1';
@@ -32,20 +33,35 @@ function formatReport(r: RunReport): string {
   return lines.join('\n');
 }
 
-/** Live collectors need the GitHub wiring and credentials; until configured the run is reported as blocked. */
-export function buildConfig(
+/** Live mode needs the maintainer's private `authorization.json` and a token; otherwise the run is reported as blocked. */
+export async function buildConfig(
   argv: string[],
   env: NodeJS.ProcessEnv,
   now: () => number = Date.now,
-): PipelineConfig | { blocked: string } {
+): Promise<PipelineConfig | { blocked: string }> {
   const a = parseCli(argv);
   if (a.help) throw new UsageError('help');
   if (!a.fixtures) {
-    void env;
-    return {
-      blocked:
-        'live-collectors-not-configured (use --fixtures for simulation; see docs/operations.md)',
-    };
+    const live = await buildLiveConfig({
+      fs: createNodeFs(a.stateDir),
+      env,
+      now,
+      base: {
+        mode: a.command,
+        owner: `cli-${a.command}`,
+        methodologyVersion: METHODOLOGY,
+        budget: a.budget,
+        dryRun: a.dryRun,
+        ...(a.from && {
+          range: {
+            from: `${a.from}T00:00:00Z`,
+            to: `${a.to ?? new Date(now()).toISOString().slice(0, 10)}T23:59:59Z`,
+          },
+        }),
+        ...(a.days && { reconcileDays: a.days }),
+      },
+    });
+    return live.config ?? { blocked: live.blocked ?? 'blocked' };
   }
   const sources = [
     { id: 'sim:1', kinds: ['commits', 'prs', 'issues', 'reviews'] as const },
@@ -83,7 +99,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
       console.log(USAGE);
       return 0;
     }
-    const cfg = buildConfig(argv, env);
+    const cfg = await buildConfig(argv, env);
     if ('blocked' in cfg) {
       console.error(`BLOCKED: ${cfg.blocked}`);
       return 3;

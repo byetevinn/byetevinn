@@ -50,6 +50,8 @@ export const EventSchema = z
         rawRemoved: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
         adjAdded: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
         adjRemoved: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+        /** Version of the generated-file exclusion rules used for `adj*`. */
+        filterVersion: z.string().max(16).optional(),
       })
       .strict()
       .refine(

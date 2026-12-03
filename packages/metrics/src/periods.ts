@@ -1,5 +1,5 @@
 import { periodInterval, type Period } from '@byetevinn/contracts';
-import { addDays, eachDay, lastDayOfMonth, monthOf } from './time.js';
+import { addDays, lastDayOfMonth, monthOf } from './time.js';
 
 export type PeriodState = 'complete' | 'partial' | 'future';
 
@@ -16,7 +16,12 @@ export function intervalOf(p: Period, today: string): { start: string; end: stri
   return p.granularity === 'history' ? { start: p.from ?? today, end: today } : i;
 }
 
-/** History, every year with data, the last 25 months, the last 31 days and the 30/365-day windows. */
+/**
+ * History, every year with data, the last 25 months and the 30/365-day windows. Daily cells are
+ * deliberately not published by default: a visible total next to hidden small days could be
+ * differenced, so day-level figures would force their totals to be suppressed (daily extremes are
+ * available as records instead).
+ */
 export function standardPeriods(today: string, firstDay: string | null): Period[] {
   const periods: Period[] = [{ granularity: 'history', from: firstDay }];
   const firstYear = Number((firstDay ?? today).slice(0, 4));
@@ -29,8 +34,6 @@ export function standardPeriods(today: string, firstDay: string | null): Period[
     month = monthOf(addDays(`${month}-01`, -1));
   }
   for (const m of months.reverse()) periods.push({ granularity: 'month', month: m });
-  for (const d of eachDay(addDays(today, -30), today))
-    periods.push({ granularity: 'day', date: d });
   periods.push(
     { granularity: 'rolling', days: 30, asOf: today },
     { granularity: 'rolling', days: 365, asOf: today },
