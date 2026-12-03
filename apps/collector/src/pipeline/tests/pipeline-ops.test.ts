@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryFs, openStore } from '@byetevinn/storage';
-import { runPipeline } from './pipeline.js';
-import { simulatedCollector } from './simulate.js';
-import type { Collector } from './types.js';
-import { T0, SRC, cfg, approved, allEvents } from './pipeline-testkit.js';
+import { runPipeline } from '../pipeline.js';
+import { simulatedCollector } from '../../collectors/simulation/simulate.js';
+import type { Collector } from '../../collectors/types.js';
+import { T0, SRC, cfg, approved, allEvents } from '../../../tests/helpers/pipeline-testkit.js';
 
 describe('enrichment is never erased by a poorer re-observation', () => {
   const code = { rawAdded: 9, rawRemoved: 1, adjAdded: 9, adjRemoved: 1 };

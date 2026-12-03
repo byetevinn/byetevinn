@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createGithubClient } from '@byetevinn/github-client';
 import { createMemoryFs } from '@byetevinn/storage';
-import { runPipeline } from '../pipeline.js';
-import { buildLiveConfig } from './runtime.js';
-import { commit, detail, fakeGithub, type FakeState } from './fake-github.js';
+import { runPipeline } from '../../../pipeline/pipeline.js';
+import { buildLiveConfig } from '../runtime.js';
+import {
+  commit,
+  detail,
+  fakeGithub,
+  type FakeState,
+} from '../../../../tests/helpers/fake-github.js';
 
 const NOW = Date.parse('2026-03-10T15:00:00Z');
 const PRIVATE_NAME = 'acme/internal-billing-repo';

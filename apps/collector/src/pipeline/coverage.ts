@@ -1,7 +1,7 @@
 import type { SourceId } from '@byetevinn/contracts';
 import { spDay, type Coverage } from '@byetevinn/metrics';
 import type { Checkpoint } from '@byetevinn/storage';
-import type { Collector, PipelineSource } from './types.js';
+import type { Collector, PipelineSource } from '../collectors/types.js';
 
 interface Interval {
   from: string;

@@ -11,10 +11,10 @@ import type { SuppressionPolicy } from '@byetevinn/privacy';
 import type { Coverage } from '@byetevinn/metrics';
 import { coverageFrom } from './coverage.js';
 import { cachedLanguages, LANGUAGES_TTL_MS } from './languages-cache.js';
-import { approveAndStore, PublishStateError } from './publish.js';
+import { approveAndStore, PublishStateError } from '../publication/publish.js';
 import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
 import { reconcileSource, type ReconcileTotals } from './reconcile.js';
-import { authFingerprint, loadDayState } from './state-cache.js';
+import { authFingerprint, loadDayState } from '../state/state-cache.js';
 import {
   createBudget,
   type Budget,
@@ -22,7 +22,7 @@ import {
   type Collector,
   type Gap,
   type PipelineSource,
-} from './types.js';
+} from '../collectors/types.js';
 
 export type Mode = 'sync' | 'backfill' | 'reconcile';
 export const SOURCE_KINDS: readonly SourceId[] = [

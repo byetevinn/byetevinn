@@ -2,8 +2,8 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseCli, UsageError } from './args.js';
-import { main } from './cli.js';
+import { parseCli, UsageError } from '../args.js';
+import { main } from '../cli.js';
 
 let dir = '';
 afterEach(async () => {

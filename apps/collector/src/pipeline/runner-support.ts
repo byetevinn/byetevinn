@@ -1,5 +1,5 @@
 import type { Store } from '@byetevinn/storage';
-import type { CollectRequest, Gap } from './types.js';
+import type { CollectRequest, Gap } from '../collectors/types.js';
 
 /**
  * A re-collected event without line statistics (budget stop, truncated diff) must never erase

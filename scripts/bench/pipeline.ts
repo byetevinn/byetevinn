@@ -12,7 +12,7 @@ import {
   type Coverage,
 } from '@byetevinn/metrics';
 import { createNodeFs, openStore } from '@byetevinn/storage';
-import { simulatedDay } from '../../apps/collector/src/simulate.js';
+import { simulatedDay } from '../../apps/collector/src/collectors/simulation/simulate.js';
 
 /**
  * Synthetic, local-only benchmark of the real engine (storage, aggregation, dataset, privacy gate).

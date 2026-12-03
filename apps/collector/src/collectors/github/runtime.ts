@@ -17,7 +17,7 @@ import {
 } from '@byetevinn/collection';
 import { spDay } from '@byetevinn/metrics';
 import type { StateFs } from '@byetevinn/storage';
-import type { PipelineConfig } from '../pipeline.js';
+import type { PipelineConfig } from '../../pipeline/pipeline.js';
 import type { Collector, PipelineSource } from '../types.js';
 import { commitsCollector } from './commits.js';
 import { createGitFallback } from './git-fallback.js';

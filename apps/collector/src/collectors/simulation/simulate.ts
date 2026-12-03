@@ -1,5 +1,5 @@
 import type { EventKind, NormalizedEvent } from '@byetevinn/collection';
-import type { CollectRequest, CollectResult, Collector } from './types.js';
+import type { CollectRequest, CollectResult, Collector } from '../types.js';
 
 const DAY_MS = 86_400_000;
 const PAGE = 100;

@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createGithubClient } from '@byetevinn/github-client';
-import { codeStats, CODE_FILTER_VERSION, isExcluded } from './filters.js';
-import { commitsCollector } from './commits.js';
-import { issuesCollector } from './issues.js';
-import { officialCollector } from './official.js';
-import { prCollectors } from './prs.js';
-import { repositoryLanguages } from './languages.js';
-import { createBudget, type CollectRequest, type Collector } from '../types.js';
-import { commit, detail, fakeGithub, type FakeState } from './fake-github.js';
+import { codeStats, CODE_FILTER_VERSION, isExcluded } from '../filters.js';
+import { commitsCollector } from '../commits.js';
+import { issuesCollector } from '../issues.js';
+import { officialCollector } from '../official.js';
+import { prCollectors } from '../prs.js';
+import { repositoryLanguages } from '../languages.js';
+import { createBudget, type CollectRequest, type Collector } from '../../types.js';
+import {
+  commit,
+  detail,
+  fakeGithub,
+  type FakeState,
+} from '../../../../tests/helpers/fake-github.js';
 
 const who = { login: 'me', emails: ['me@example.test'], excludedLogins: ['metrics-bot'] };
 const state = (over: Partial<FakeState> = {}): FakeState => ({
