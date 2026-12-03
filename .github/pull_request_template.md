@@ -1,0 +1,56 @@
+## Objetivo
+
+<!-- Finalidade objetiva do PR. -->
+
+## Issues relacionadas
+
+<!-- `Closes #N` somente se a issue for integralmente atendida; caso contrário `Refs #N`. -->
+
+## Alterações realizadas
+
+- 
+
+## Critérios de aceite
+
+<!-- Copie os critérios específicos das issues. Marque somente o comprovado. -->
+- [ ] 
+
+## Validações executadas
+
+<!-- Informe comandos e resultados. Não marque o que não foi executado. -->
+- [ ] Formatação
+- [ ] Lint
+- [ ] Typecheck
+- [ ] Testes unitários
+- [ ] Testes de integração aplicáveis
+- [ ] Build
+- [ ] `pnpm check`
+- [ ] Validações específicas da issue
+
+## Segurança e privacidade
+
+- [ ] Nenhuma credencial exposta
+- [ ] Nenhum dado privado divulgado indevidamente
+- [ ] Permissões mínimas respeitadas
+- [ ] Logs e evidências sanitizados
+
+## Qualidade e governança
+
+- [ ] Arquitetura respeitada
+- [ ] Modularização validada
+- [ ] Limites de linhas respeitados (300 código / 400 testes)
+- [ ] Commits padronizados
+- [ ] Documentação atualizada
+- [ ] Roadmap atualizado
+
+## Evidências
+
+<!-- Resultados de testes, screenshots (alterações visuais). Sanitizados. -->
+
+## Pendências e limitações
+
+<!-- O que não foi concluído/validado e bloqueios. Justifique itens não aplicáveis. -->
+
+## Riscos e rollback
+
+<!-- Quando aplicável. -->
