@@ -28,3 +28,10 @@ Criar os secrets em _Settings → Secrets and variables → Actions_ com os nome
 
 - [ ] Autorização explícita de coleta/divulgação (bloqueio do mantenedor).
 - [ ] Validação com permissões insuficientes/expiração/revogação (precisa do cliente de #10).
+
+## Identidade-alvo x identidade autenticada
+
+- A **identidade-alvo** (`byetevinn` por padrão, configurável) define de quem são as métricas. A **identidade autenticada** é só a dona da credencial e nunca substitui a alvo: se o usuário-alvo não existir ou divergir, a coleta falha (`IdentityError`) em vez de usar `viewer`.
+- Credencial do próprio alvo (`accessMode: self`): contagem restrita anônima disponível. Credencial de outra identidade (`other`): somente dados públicos do alvo; a contagem restrita fica **indisponível** (`null`, nunca zero).
+- A API GraphQL exige credencial: sem token (modo público) as contribuições oficiais ficam indisponíveis e a cobertura registra isso. A coleta REST pública segue possível.
+- Um token fine-grained não herda acesso a organizações sem aprovação; fontes bloqueadas aparecem como lacuna de cobertura, não como zero.
