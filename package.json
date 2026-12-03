@@ -11,12 +11,16 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck && tsc -p tsconfig.json",
+    "verify:build": "tsx scripts/verify-build.ts",
     "test": "vitest run",
-    "build": "pnpm -r --if-present build",
     "check:lines": "tsx scripts/check-lines.ts",
-    "doctor": "tsx scripts/doctor.ts",
+    "check:contracts": "tsx scripts/check-contracts.ts",
+    "check:privacy": "tsx scripts/check-privacy.ts",
+    "check:links": "tsx scripts/check-links.ts",
     "check": "tsx scripts/check.ts",
+    "doctor": "tsx scripts/doctor.ts",
     "prepare": "husky"
   },
   "devDependencies": {
@@ -32,7 +36,9 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@byetevinn/contracts": "workspace:*",
     "@byetevinn/github-client": "workspace:*",
+    "@byetevinn/privacy": "workspace:*",
     "zod": "^4.6.7"
   }
 }

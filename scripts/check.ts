@@ -1,12 +1,17 @@
 import { spawnSync } from 'node:child_process';
 
+/** Order matters: build before typecheck (workspace types resolve to dist). */
 const STEPS: Array<[string, string[]]> = [
   ['format', ['format:check']],
   ['lint', ['lint']],
+  ['build', ['build']],
+  ['verify-build', ['verify:build']],
   ['typecheck', ['typecheck']],
   ['test', ['test']],
   ['lines', ['check:lines']],
-  ['build', ['build']],
+  ['contracts', ['check:contracts']],
+  ['privacy', ['check:privacy']],
+  ['links', ['check:links']],
 ];
 
 for (const [name, args] of STEPS) {
