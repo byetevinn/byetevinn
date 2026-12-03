@@ -43,3 +43,7 @@ Sem adaptador de repositório privado (apenas o contrato `StateFs`); Actions Cac
 - Um PR ou uma issue reaberta pode deixar um evento antigo (ex.: fechado sem merge) no estado até a reconciliação; `pnpm metrics:reconcile` o remove quando a enumeração da janela é completa.
 - Orçamento esgotado, falha de coletor ou lacuna resultam em saída 2 e checkpoint retomável; nenhum backfill com lacunas é dado como completo.
 - Backup e retenção: `createBackup`/`restoreBackup` (verificados por hash) e `applyRetention` (remove partições mensais antigas e registra `retainedFrom`) são operações do pacote `storage`, executadas sob demanda; não há retenção automática. Backups ficam em `backups/` dentro do estado privado.
+
+## Armazenamento remoto (preparado, não ativado)
+
+`packages/storage` define o contrato `ObjectStore` (get/put condicional/delete/list) e o adaptador `createRemoteFs`, que mapeia o estado privado para qualquer backend com escrita condicional (por exemplo, um repositório privado). Foi validado apenas com um backend em memória com semântica de compare-and-swap (commit, reabertura, escritor único, recuperação após queda em cada passo). **Nenhum repositório privado foi criado** e nenhum backend real está implementado: isso exige autorização, credenciais e a Wave 04. Actions Cache/artefatos expirantes não são fonte permanente.
