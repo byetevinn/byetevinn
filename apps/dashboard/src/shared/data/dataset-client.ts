@@ -1,4 +1,5 @@
 import { PublicDatasetSchema, type PublicDataset } from '@byetevinn/contracts';
+import { verifySnapshot } from './snapshot-verify.js';
 
 export type DatasetStatus = 'loading' | 'ready' | 'empty' | 'error' | 'blocked';
 
@@ -23,6 +24,13 @@ export interface LoadOptions {
    * `{ "invalidated": true }` blocks the dataset regardless of HTTP status.
    */
   invalidationUrl?: string;
+  /**
+   * Public manifest/status of the snapshot. When set, the dataset bytes must match the manifest and
+   * the status (one consistent snapshot); a mixture is never rendered. A first mismatch is retried
+   * once under a content-addressed URL (`?v=<sha256>`) to defeat stale CDN/browser caches.
+   */
+  manifestUrl?: string;
+  statusUrl?: string;
 }
 
 /** HTTP statuses that mean "access revoked / gone": the previous snapshot must NOT be reused. */
@@ -55,12 +63,42 @@ async function isInvalidated(
       body !== null &&
       (body as { invalidated?: unknown }).invalidated === true
     );
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') throw e; // timeout/supersede: not "not invalidated"
     return false;
   }
 }
 
-const DEFAULT_URL = `${import.meta.env.BASE_URL ?? '/'}data/approved.json`;
+/**
+ * Where the data is read from. Production reads the `generated` branch independently of the app
+ * build (VITE_DATA_BASE_URL, ending in `/`), so publishing metrics never requires a new deploy.
+ */
+export const DATA_BASE: string =
+  (import.meta.env.VITE_DATA_BASE_URL as string | undefined) ?? import.meta.env.BASE_URL ?? '/';
+const DEFAULT_URL = `${DATA_BASE}data/approved.json`;
+
+export const defaultSnapshotUrls = (): {
+  manifestUrl: string;
+  statusUrl: string;
+} => ({ manifestUrl: `${DATA_BASE}data/manifest.json`, statusUrl: `${DATA_BASE}data/status.json` });
+
+async function fetchJsonNoStore(
+  url: string,
+  fetchFn: typeof fetch,
+  signal: AbortSignal,
+): Promise<unknown | undefined> {
+  try {
+    const res = await fetchFn(url, {
+      signal,
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    return res.ok ? ((await res.json()) as unknown) : undefined;
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') throw e;
+    return undefined;
+  }
+}
 
 /**
  * Loads and validates the public approved dataset. Never falls back to synthetic fixtures in
@@ -85,7 +123,8 @@ export async function loadPublicDataset(
   const onExternalAbort = () => ctrl.abort();
   opts.signal?.addEventListener('abort', onExternalAbort);
   try {
-    if (opts.invalidationUrl && (await isInvalidated(opts.invalidationUrl, fetchFn, ctrl.signal))) {
+    const invalidationUrl = opts.statusUrl ?? opts.invalidationUrl;
+    if (invalidationUrl && (await isInvalidated(invalidationUrl, fetchFn, ctrl.signal))) {
       return blocked('INVALIDATED');
     }
     const res = await fetchFn(opts.url ?? DEFAULT_URL, {
@@ -107,7 +146,42 @@ export async function loadPublicDataset(
         errorCode: `HTTP_${res.status}`,
       };
     }
-    const raw: unknown = await res.json();
+    let text = await res.text();
+    if (opts.manifestUrl) {
+      const manifest = await fetchJsonNoStore(opts.manifestUrl, fetchFn, ctrl.signal);
+      const status = opts.statusUrl
+        ? await fetchJsonNoStore(opts.statusUrl, fetchFn, ctrl.signal)
+        : undefined;
+      let verdict = await verifySnapshot(text, manifest, status);
+      if (!verdict.ok && verdict.code === 'SNAPSHOT_MISMATCH') {
+        const sha = (manifest as { snapshotSha256?: string } | undefined)?.snapshotSha256;
+        if (sha && /^[0-9a-f]{64}$/.test(sha)) {
+          const retry = await fetchFn(`${opts.url ?? DEFAULT_URL}?v=${sha}`, {
+            signal: ctrl.signal,
+            headers: { Accept: 'application/json' },
+            cache: 'no-store',
+          });
+          if (retry.ok) {
+            text = await retry.text();
+            verdict = await verifySnapshot(text, manifest, status);
+          }
+        }
+      }
+      if (!verdict.ok) {
+        return {
+          status: previousValid ? 'ready' : 'error',
+          dataset: previousValid,
+          stale: previousValid !== null,
+          errorCode: verdict.code,
+        };
+      }
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return { status: 'error', dataset: null, stale: false, errorCode: 'SCHEMA_INVALID' };
+    }
     const parsed = PublicDatasetSchema.safeParse(raw);
     if (!parsed.success) {
       return { status: 'error', dataset: null, stale: false, errorCode: 'SCHEMA_INVALID' };
