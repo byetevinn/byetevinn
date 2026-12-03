@@ -10,3 +10,7 @@ export const DateString = z.string().refine((s) => {
 export const MonthString = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
 export const UtcTimestamp = z.iso.datetime();
+
+/** Brazil has had no DST since 2019: America/Sao_Paulo is a fixed UTC-03:00 offset for "today". */
+export const localDate = (utcTimestamp: string): string =>
+  new Date(Date.parse(utcTimestamp) - 3 * 3_600_000).toISOString().slice(0, 10);

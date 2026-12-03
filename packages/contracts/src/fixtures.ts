@@ -4,15 +4,15 @@ import { SCHEMA_VERSION, type PublicDataset } from './dataset.js';
 export function syntheticDataset(): PublicDataset {
   return {
     schemaVersion: SCHEMA_VERSION,
-    generatedAt: '2026-01-31T12:00:00Z',
+    generatedAt: '2026-02-05T12:00:00Z',
     displayTimezone: 'America/Sao_Paulo',
     sync: {
       state: 'ok',
-      lastSuccessfulSyncAt: '2026-01-31T11:58:00Z',
-      lastChangeAt: '2026-01-31T11:00:00Z',
+      lastSuccessfulSyncAt: '2026-02-05T11:58:00Z',
+      lastChangeAt: '2026-02-05T11:00:00Z',
       lastReconcileAt: null,
     },
-    coverage: [{ source: 'prs', status: 'complete', from: '2025-01-01', to: '2026-01-31' }],
+    coverage: [{ source: 'prs', status: 'complete', from: '2025-01-01', to: '2026-02-04' }],
     periods: [
       {
         period: { granularity: 'month', month: '2026-01' },
@@ -31,13 +31,22 @@ export function syntheticDataset(): PublicDataset {
         },
       },
       {
-        period: { granularity: 'month', month: '2026-02' },
+        period: { granularity: 'month', month: '2026-03' },
         state: 'future',
         metrics: { prsCreated: { status: 'future', value: null } },
       },
     ],
     records: [
-      { metric: 'prsCreated', scope: 'day', value: 4, date: '2026-01-15', month: null, year: null },
+      {
+        metric: 'prsCreated',
+        window: { kind: 'history' },
+        granularity: 'day',
+        status: 'observed',
+        value: 4,
+        periods: ['2026-01-15'],
+        tieCount: 1,
+        coverage: { from: '2025-01-01', to: '2026-02-04', complete: true },
+      },
     ],
     languages: [{ language: 'TypeScript', percent: 70.5 }],
   };
