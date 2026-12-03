@@ -40,3 +40,24 @@ Reproduzir: `pnpm exec tsx scripts/bench/pipeline.ts 3 10000 100000 500000`. Dad
 ## Limitações
 
 Não prova a frequência de 5 minutos em produção (sem API real, sem GitHub Actions, sem concorrência de escritores real); amostras em máquina única e cache de disco quente; a carga inicial de 500 mil eventos é um limite superior irreal para um perfil individual. O cache de dias (`indexes/day-state.json`) acompanha o número de dias, não de eventos.
+
+# Custo da execução a cada 5 minutos (estimativa, não medição)
+
+Fontes consultadas em 2026-12-03 (verificar antes de decidir; valores mudam): [Preço dos runners do Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing), [Cobrança do Actions](https://docs.github.com/billing/managing-billing-for-github-actions/about-billing-for-github-actions), [Anúncio de preços 2026](https://github.blog/changelog/2025-12-16-coming-soon-simpler-pricing-and-a-better-experience-for-github-actions/). Premissas: runner Linux 2 núcleos hospedado a **US$ 0,006/min**; cobrança por job **arredondada para cima ao minuto** em repositórios privados (confirmada apenas por documentação antiga e discussão da comunidade); cota gratuita do plano Free de ~2.000 min/mês (≈ US$ 12). Runners padrão são **gratuitos em repositórios públicos**. A cobrança extra de runners _self-hosted_ anunciada para 2026 foi adiada: não presuma execução privada ilimitada e gratuita.
+
+Execuções nominais: 288/dia ≈ **8.640/mês** (30 dias). Duração por execução (checkout + `pnpm install` com cache + build + coleta + persistência + publicação) **não foi medida em produção**; a computação local do motor é < 2 s (tabela acima), o resto é _bootstrap_ do runner. Cenários:
+
+| Minutos cobrados por execução | Minutos/mês | Custo bruto/mês | Após ~2.000 min gratuitos |
+| ----------------------------: | ----------: | --------------: | ------------------------: |
+|                     1 (ótimo) |       8.640 |       US$ 51,84 |                 US$ 39,84 |
+|                             2 |      17.280 |      US$ 103,68 |                 US$ 91,68 |
+|                             3 |      25.920 |      US$ 155,52 |                US$ 143,52 |
+
+Repositório **público** (workflow e `generated` públicos, estado em repositório privado acessado por token): US$ 0 em minutos de runner padrão, mas **logs públicos** (só registrar dados sanitizados) e agendamentos de repositórios públicos podem ser desativados por inatividade (verificar a regra vigente).
+
+## Leitura e alternativas (a decisão é do mantenedor)
+
+- Com 5 min nominais, o custo em repositório privado hospedado é provavelmente **inviável sem orçamento**; em repositório público é **viável em custo**, sujeito a atrasos, descartes de execuções agendadas e à necessidade de logs 100 % sanitizados.
+- Alternativas documentadas: (a) executar o workflow no repositório público com estado privado; (b) frequência de 15 ou 30 min (2.880 ou 1.440 execuções/mês); (c) `workflow_dispatch`/execução local para atualizações sob demanda; (d) _runner_ próprio (custos e manutenção do mantenedor).
+- A frequência-alvo aprovada **não** foi alterada e a automação **não** foi ativada.
+- Latência real da API, limites secundários e duração do runner só serão conhecidos após a ativação autorizada.

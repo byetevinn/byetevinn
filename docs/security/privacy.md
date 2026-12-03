@@ -52,3 +52,9 @@ Política conservadora e documentada; **não** há garantia formal de privacidad
 - **Invalidação**: se a autorização ou a metodologia mudam, o snapshot anterior vira `invalidated` para o gate: não segura valores (divulgação adiada) nem é republicado. Não é tratado como ausente.
 - **Transições de status**: observed, partial, incomplete (limite inferior) e zero formam uma família numérica; variações menores que `minCount` entre snapshots são seguradas mesmo com mudança de status, inclusive em recordes, relações, derivados e linguagens (variação < 2 pontos).
 - **Limite**: conteúdo já divulgado publicamente (histórico Git, caches, cópias) **não pode ser recolhido** por esta ferramenta; a invalidação só impede novas publicações. Não se alega privacidade diferencial formal.
+
+## Procedência, continuidade e agregado oficial (F38–F40)
+
+- Um dataset só é "aprovado" enquanto seu conteúdo coincide com o digest registrado no gate; persistido, só volta a ser aprovado com selo HMAC verificado por chave da fronteira confiável (ADR 0007). Hash informado pelo chamador não autoriza nada.
+- A primeira publicação exige bootstrap explícito e uma âncora privada detecta perda/_rollback_ do estado publicado.
+- O calendário oficial agrega fontes cuja origem a API não delimita: só é divulgado com `officialAggregate: "acknowledged"` no `authorization.json`; por padrão fica retido. Commits são atribuídos localmente (autor, aliases, `Co-authored-by`); não há filtro remoto de autor.

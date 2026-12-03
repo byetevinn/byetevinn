@@ -6,6 +6,7 @@
 - [0004 — Tempo, eventos e schema público](0004-tempo-eventos-e-schema-publico.md)
 - [0005 — CI x execução privilegiada](0005-ci-e-execucao-privilegiada.md)
 - [0006 — Frequências e fallback](0006-frequencias-e-fallback.md)
+- [0007 — Procedência, publicação consistente e retenção](0007-procedencia-publicacao-e-retencao.md)
 
 Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar novas (Zod, Octokit, React, Vite, Tailwind, Recharts, i18next, Playwright conforme as issues correspondentes).
 
