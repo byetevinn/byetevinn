@@ -59,7 +59,7 @@ export async function reconcileSource(
     }
     cursor = res.cursor;
   }
-  const complete = status === 'complete' && gaps.length === 0;
+  const complete0 = status === 'complete' && gaps.length === 0;
   const stored = (
     await ctx.store.loadEvents({ fromYm: ymOf(window.from), toYm: ymOf(window.to) })
   ).filter(
@@ -70,6 +70,14 @@ export async function reconcileSource(
       e.occurredAt <= window.to,
   );
   const missing = stored.filter((e) => !seen.has(e.id));
+  // An enumeration that returns nothing while many events are stored is more likely broken than true.
+  const suspicious = complete0 && stored.length >= 5 && seen.size === 0;
+  if (suspicious) gaps.push({ from: window.from, to: window.to, reason: 'suspicious-empty' });
+  const complete = complete0 && !suspicious;
+  if (suspicious) {
+    status = 'partial';
+    code = 'suspicious-empty';
+  }
   const remove = complete ? missing.map((e) => ({ id: e.id, occurredAt: e.occurredAt })) : [];
   const nowIso = iso(now);
   const prev = await ctx.store.loadCheckpoint(`${c.name}:reconcile`, sourceId);
