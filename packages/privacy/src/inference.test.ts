@@ -298,3 +298,16 @@ describe('F13 languages and bypass attempts', () => {
     expect(codeOf(() => publish(y))).toBe('SCHEMA_INVALID');
   });
 });
+
+describe('synthetic fixtures through the gate', () => {
+  it('every named fixture is approved in preview mode and blocked as real publication', async () => {
+    const { syntheticFixtures } = await import('@byetevinn/contracts/fixtures');
+    for (const [name, d] of Object.entries(syntheticFixtures())) {
+      expect(() => publish(d), name).not.toThrow();
+      expect(
+        codeOf(() => publishDataset(d, { authorized: true }, { previous: 'first-publication' })),
+        name,
+      ).toBe('SYNTHETIC_MISMATCH');
+    }
+  });
+});
