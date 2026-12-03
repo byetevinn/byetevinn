@@ -120,7 +120,13 @@ export function fakeGithub(state: FakeState): Transport {
         const listed = d.files.slice(0, state.fileCap ?? Number.POSITIVE_INFINITY);
         return ok({ ...d, files: listed.slice((page - 1) * per, page * per) });
       }
-      return ok((repo.commits ?? []).slice(0, 100));
+      // Like the real API, an `author` filter keeps only commits whose AUTHOR login matches
+      // (trailer co-authors and aliases are not matched remotely).
+      const author = req.params?.['author'] as string | undefined;
+      const all = (repo.commits ?? []) as Array<{ author: { login: string } | null }>;
+      return ok(
+        all.filter((c) => author === undefined || c.author?.login === author).slice(0, 100),
+      );
     }
     return { status: 404, headers: {}, data: null };
   };

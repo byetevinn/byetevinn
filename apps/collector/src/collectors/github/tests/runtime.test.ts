@@ -44,6 +44,7 @@ const authFile = (over: object = {}) =>
     emails: [],
     excludedLogins: ['metrics-bot'],
     authorized: true,
+    officialAggregate: 'acknowledged',
     collect: ['repo:1', 'repo:2', 'official:me'],
     disclose: ['repo:1', 'official:me'],
     baselines: {
@@ -199,5 +200,17 @@ describe('live runtime (fake GitHub)', () => {
     });
     await runPipeline({ ...config!, bootstrap: true, initialDays: 20, policy: { minCount: 2 } });
     expect([...fs.files.keys()]).toEqual(['authorization.json']);
+  });
+
+  it('never discloses the official aggregate only because official:<login> is allowlisted', async () => {
+    const fs = createMemoryFs();
+    fs.files.set('authorization.json', authFile({ officialAggregate: undefined }));
+    const { config } = await live(fs, world());
+    expect(config!.authorization.disclose.has('official:me')).toBe(false);
+    expect(config!.authorization.collect.has('official:me')).toBe(true);
+    await runPipeline({ ...config!, bootstrap: true, initialDays: 20, policy: { minCount: 2 } });
+    const dataset = JSON.parse(fs.files.get('published/approved.json')!);
+    const march = dataset.periods.find((p: any) => p.period.month === '2026-03');
+    expect(march.metrics.officialContributions?.value ?? null).not.toBe(3);
   });
 });
