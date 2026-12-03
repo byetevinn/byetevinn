@@ -1,15 +1,14 @@
+import { localDate } from '@byetevinn/contracts';
 /**
- * Day semantics: timestamps are UTC; a "day" is the America/Sao_Paulo calendar day (fixed UTC-03:00,
- * no DST since 2019), i.e. [00:00 -03:00, 24:00 -03:00) = [03:00Z, 03:00Z next day). The official
+ * Day semantics: timestamps stay UTC; a "day" is the America/Sao_Paulo calendar day under the real
+ * IANA rules (historical DST included), so a day may last 23 or 25 hours on transition days. The official
  * GitHub calendar already provides plain dates and is used verbatim, never reinterpreted as UTC.
  * Day boundaries are inclusive dates; a month/year spans its first to last day; the current day is
  * open (partial) until it ends; future periods hold no data.
  */
-const SP_OFFSET_MS = 3 * 3_600_000;
 const DAY_MS = 86_400_000;
 
-export const spDay = (utcIso: string): string =>
-  new Date(Date.parse(utcIso) - SP_OFFSET_MS).toISOString().slice(0, 10);
+export const spDay = (utcIso: string): string => localDate(utcIso);
 
 export const addDays = (date: string, n: number): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);

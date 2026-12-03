@@ -27,7 +27,7 @@ Métricas de código não medem qualidade, produtividade humana nem esforço ind
 
 ## Cálculo (implementado em `packages/metrics`)
 
-- **Dia**: dia civil de `America/Sao_Paulo` (UTC−03:00 fixo; antes de 2019 havia horário de verão, então eventos históricos entre 00:00 e 01:00 locais podem cair no dia vizinho). O calendário oficial do GitHub usa a data fornecida pela API, sem reinterpretar como UTC. Mês/ano vão do primeiro ao último dia; o dia corrente é aberto (`partial`); períodos futuros não têm dados.
+- **Dia**: dia civil na zona IANA real `America/Sao_Paulo` (horário de verão histórico incluído; um dia pode ter 23 ou 25 horas nos dias de transição). Os timestamps originais permanecem em UTC. O calendário oficial do GitHub usa a data fornecida pela API, sem reinterpretar como UTC. Mês/ano vão do primeiro ao último dia; o dia corrente é aberto (`partial`); períodos futuros não têm dados.
 - **Períodos**: histórico (coletado), anos, últimos 25 meses, janelas de 30 e 365 dias; personalizados via contrato. Dias não são publicados por padrão (inferência por diferença).
 - **Status**: cobertura desconhecida → `unavailable`; cobertura parcial ou diff ausente → `incomplete` (limite inferior); período aberto → `partial`; zero só quando observado com cobertura completa.
 - **Agregação incremental**: o balde diário é a unidade; ao mudar um evento só os dias afetados são reconstruídos e o resultado é igual ao integral (testado: lotes, fora de ordem, atrasados, corrigidos, removidos).
