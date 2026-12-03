@@ -3,9 +3,9 @@ export {
   type GithubClient,
   type ClientOptions,
   type RestResult,
-} from './client.js';
-export { GithubError, type GithubErrorKind } from './errors.js';
-export { paginate } from './paginate.js';
+} from './requests/client.js';
+export { GithubError, type GithubErrorKind } from './diagnostics/errors.js';
+export { paginate } from './pagination/paginate.js';
 export {
   searchPartitioned,
   SearchInterruptedError,
@@ -15,9 +15,14 @@ export {
   type SearchResult,
   type SearchOptions,
   type DayRange,
-} from './search.js';
-export { splitTimeRange, type TimeRange } from './search-range.js';
-export { createOctokitTransport } from './octokit-transport.js';
-export { createMemoryEtagStore, type EtagStore } from './etag.js';
-export type { Transport, TransportRequest, TransportResponse, Telemetry } from './types.js';
-export { createBudget, budgetedTransport, type Budget } from './budget.js';
+} from './pagination/search.js';
+export { splitTimeRange, type TimeRange } from './pagination/search-range.js';
+export { createOctokitTransport } from './transport/octokit-transport.js';
+export { createMemoryEtagStore, type EtagStore } from './requests/etag.js';
+export type {
+  Transport,
+  TransportRequest,
+  TransportResponse,
+  Telemetry,
+} from './transport/types.js';
+export { createBudget, budgetedTransport, type Budget } from './requests/budget.js';
