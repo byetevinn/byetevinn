@@ -124,7 +124,11 @@ export function createGithubClient(options: ClientOptions): GithubClient {
       );
       if (res.status === 304 && cached) {
         tel.value.notModified++;
-        return { data: schema.parse(cached.data), headers: res.headers, notModified: true };
+        const fromCache = schema.safeParse(cached.data);
+        if (!fromCache.success) {
+          throw new GithubError('invalid-response', 304, 'Unexpected cached response shape');
+        }
+        return { data: fromCache.data, headers: res.headers, notModified: true };
       }
       const parsed = schema.safeParse(res.data);
       if (!parsed.success)
