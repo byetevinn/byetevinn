@@ -3,7 +3,7 @@ import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import * as api from './index.js';
 import { PrivacyError, publishDataset, type ApprovedDataset } from './index.js';
 
-const AUTH = { authorized: true };
+const AUTH = { authorized: true, allowSynthetic: true };
 const base = (): any => structuredClone(syntheticDataset());
 
 // Synthetic canaries (not real credentials).
@@ -40,7 +40,7 @@ const surface = (e: PrivacyError): string =>
 
 describe('publishDataset: fail-closed basics', () => {
   it('publishes a valid authorized dataset', () => {
-    expect(publish(base()).schemaVersion).toBe('2.0.0');
+    expect(publish(base()).schemaVersion).toBe('2.1.0');
   });
   it('blocks when not authorized', () => {
     expect(() =>
@@ -67,6 +67,20 @@ describe('publishDataset: fail-closed basics', () => {
     expect(blocked({ ...base(), extra: 1 }).code).toBe('SCHEMA_INVALID');
     expect(blocked({}).code).toBe('SCHEMA_INVALID');
     expect(blocked('nope').code).toBe('SCHEMA_INVALID');
+  });
+});
+
+describe('synthetic fixtures are never published as real metrics', () => {
+  it('rejects synthetic data in a real publication and real data in a preview', () => {
+    expect(() =>
+      publishDataset(base(), { authorized: true }, { previous: 'first-publication' }),
+    ).toThrow(/SYNTHETIC_MISMATCH/);
+    const real = base();
+    real.synthetic = false;
+    expect(blocked(real).code).toBe('SYNTHETIC_MISMATCH');
+    expect(() =>
+      publishDataset(real, { authorized: true }, { previous: 'first-publication' }),
+    ).not.toThrow();
   });
 });
 

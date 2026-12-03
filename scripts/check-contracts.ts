@@ -8,7 +8,11 @@ export function checkContracts(): string[] {
   if (!PublicDatasetSchema.safeParse(syntheticDataset()).success)
     problems.push('synthetic fixture invalid');
   try {
-    publishDataset(syntheticDataset(), { authorized: true }, { previous: 'first-publication' });
+    publishDataset(
+      syntheticDataset(),
+      { authorized: true, allowSynthetic: true },
+      { previous: 'first-publication' },
+    );
   } catch {
     problems.push('synthetic fixture rejected by the gate');
   }

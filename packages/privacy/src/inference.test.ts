@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import { PrivacyError, publishDataset, type ApprovedDataset } from './index.js';
 
-const AUTH = { authorized: true };
+const AUTH = { authorized: true, allowSynthetic: true };
 const base = (): any => structuredClone(syntheticDataset());
 const obs = (value: number) => ({ status: 'observed', value });
 const part = (value: number) => ({ status: 'partial', value });
@@ -296,5 +296,18 @@ describe('F13 languages and bypass attempts', () => {
     const y = base();
     y.records = [record({ periods: ['acme-internal-billing-repo'] })];
     expect(codeOf(() => publish(y))).toBe('SCHEMA_INVALID');
+  });
+});
+
+describe('synthetic fixtures through the gate', () => {
+  it('every named fixture is approved in preview mode and blocked as real publication', async () => {
+    const { syntheticFixtures } = await import('@byetevinn/contracts/fixtures');
+    for (const [name, d] of Object.entries(syntheticFixtures())) {
+      expect(() => publish(d), name).not.toThrow();
+      expect(
+        codeOf(() => publishDataset(d, { authorized: true }, { previous: 'first-publication' })),
+        name,
+      ).toBe('SYNTHETIC_MISMATCH');
+    }
   });
 });

@@ -6,10 +6,16 @@ import { PeriodRecordSchema } from './period-record.js';
 import { RecordSchema } from './records.js';
 
 export { PeriodRecordSchema, definedMetrics, type PeriodRecord } from './period-record.js';
-export { RecordSchema, recordSpan, recordKey, type PublicRecord } from './records.js';
+export {
+  RecordSchema,
+  MAX_TIE_PERIODS,
+  recordSpan,
+  recordKey,
+  type PublicRecord,
+} from './records.js';
 
 /** Bump MAJOR on breaking changes; consumers must reject other majors. */
-export const SCHEMA_VERSION = '2.0.0';
+export const SCHEMA_VERSION = '2.1.0';
 export const SCHEMA_MAJOR = 2;
 
 const CoverageSchema = z
@@ -39,6 +45,10 @@ export const PublicDatasetSchema = z
   .object({
     schemaVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
     generatedAt: UtcTimestamp,
+    /** Version of the calculation methodology (docs/metrics.md) the figures follow. */
+    methodologyVersion: z.string().regex(/^[A-Za-z0-9._-]{1,32}$/),
+    /** True only for deterministic fixtures: never publishable as the maintainer's real metrics. */
+    synthetic: z.boolean(),
     displayTimezone: z.literal('America/Sao_Paulo'),
     sync: SyncSchema,
     coverage: z.array(CoverageSchema),

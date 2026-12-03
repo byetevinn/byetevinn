@@ -1,0 +1,114 @@
+import {
+  METRIC_IDS,
+  PublicDatasetSchema,
+  SCHEMA_VERSION,
+  type MetricId,
+  type Period,
+  type PublicDataset,
+} from '@byetevinn/contracts';
+import { fullAggregate, type DayState } from './aggregate.js';
+import { parseEvents, type EventLike } from './buckets.js';
+import { makeCtx, metricValue, sumRange, type Ctx } from './cells.js';
+import type { Coverage } from './coverage.js';
+import { intervalOf, periodState, standardPeriods } from './periods.js';
+import { buildRecords } from './records-build.js';
+import { spDay } from './time.js';
+
+export interface BuildInput {
+  /** Normalized events; validated here. */
+  events: readonly unknown[];
+  /** Source ids authorized for DISCLOSURE. Events from any other source never reach a public figure. */
+  disclosed: ReadonlySet<string>;
+  /** Coverage of the disclosed sources only, by source kind. */
+  coverage: readonly Coverage[];
+  generatedAt: string;
+  methodologyVersion: string;
+  sync: PublicDataset['sync'];
+  languages: PublicDataset['languages'];
+  periods?: Period[];
+  synthetic?: boolean;
+}
+
+/** Authorization first: collection-only events are dropped before any aggregation. */
+export function selectDisclosable(
+  events: readonly EventLike[],
+  disclosed: ReadonlySet<string>,
+): EventLike[] {
+  return events.filter((e) => disclosed.has(e.sourceId));
+}
+
+export interface Built {
+  dataset: PublicDataset;
+  state: DayState;
+  ctx: Ctx;
+}
+
+/** Builds the candidate dataset (not yet approved: it must go through the privacy gate). */
+export function buildFrom(input: BuildInput, state: DayState): Built {
+  const today = spDay(input.generatedAt);
+  const ctx = makeCtx(state, input.coverage, today);
+  const from =
+    input.coverage
+      .filter((c) => c.from)
+      .map((c) => c.from!)
+      .sort()[0] ?? null;
+  const periods = input.periods ?? standardPeriods(today, from);
+  const years = [
+    ...new Set(
+      periods.filter((p) => p.granularity === 'year').map((p) => (p as { year: number }).year),
+    ),
+  ];
+  const dataset: PublicDataset = {
+    schemaVersion: SCHEMA_VERSION,
+    generatedAt: input.generatedAt,
+    methodologyVersion: input.methodologyVersion,
+    synthetic: input.synthetic ?? false,
+    displayTimezone: 'America/Sao_Paulo',
+    sync: input.sync,
+    coverage: input.coverage.map((c) => ({
+      source: c.source,
+      status: c.status,
+      from: c.from,
+      to: c.to,
+    })),
+    periods: periods.map((period) => {
+      const st = periodState(period, today);
+      const { start, end } = intervalOf(period, today);
+      const open = st === 'partial';
+      const agg = st === 'future' ? null : sumRange(ctx, start, end);
+      const metrics = Object.fromEntries(
+        METRIC_IDS.map((id: MetricId) => [
+          id,
+          agg === null
+            ? { status: 'future' as const, value: null }
+            : metricValue(id, ctx, start, end, open, agg),
+        ]),
+      );
+      return { period, state: st, metrics };
+    }),
+    records: buildRecords(ctx, [
+      { kind: 'history' },
+      ...years.map((year) => ({ kind: 'year' as const, year })),
+    ]),
+    languages: input.languages,
+  };
+  return { dataset: assertValid(dataset), state, ctx };
+}
+
+/** Full (reference) build. Incremental callers pass their own state to `buildFrom`. */
+export function buildDataset(input: BuildInput): Built {
+  const events = selectDisclosable(parseEvents([...input.events]), input.disclosed);
+  return buildFrom(input, fullAggregate(events));
+}
+
+function assertValid(d: PublicDataset): PublicDataset {
+  const parsed = PublicDatasetSchema.safeParse(d);
+  // Codes only: never echo candidate values.
+  if (!parsed.success) {
+    const codes = [
+      ...new Set(parsed.error.issues.map((i) => (i.code === 'custom' ? i.message : i.code))),
+    ];
+    throw new Error(`candidate dataset invalid: ${codes.join(',')}`);
+  }
+  return parsed.data;
+}

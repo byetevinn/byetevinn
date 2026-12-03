@@ -1,0 +1,258 @@
+import { describe, expect, it } from 'vitest';
+import { publishDataset } from '@byetevinn/privacy';
+import { PublicDatasetSchema, type PublicDataset } from '@byetevinn/contracts';
+import {
+  buildDataset,
+  classifyChange,
+  contentHashes,
+  canonicalJson,
+  invalidatesPrevious,
+  type BuildInput,
+  type Coverage,
+} from './index.js';
+import { ev, synthetic } from './testkit.js';
+
+const GEN = '2026-03-10T15:00:00Z';
+const ALL: Coverage[] = (
+  ['official', 'commits', 'prs', 'issues', 'reviews', 'languages'] as const
+).map((source) => ({
+  source,
+  status: 'complete',
+  from: '2025-01-01',
+  to: '2026-03-10',
+}));
+const SYNC = {
+  state: 'ok',
+  lastSuccessfulSyncAt: '2026-03-10T14:58:00Z',
+  lastChangeAt: '2026-03-10T14:00:00Z',
+  lastReconcileAt: null,
+} as const;
+
+const input = (events: unknown[], over: Partial<BuildInput> = {}): BuildInput => ({
+  events,
+  disclosed: new Set(['s1']),
+  coverage: ALL,
+  generatedAt: GEN,
+  methodologyVersion: 'm1',
+  sync: SYNC,
+  languages: [{ language: 'TypeScript', percent: 80 }],
+  synthetic: true,
+  ...over,
+});
+const cell = (d: PublicDataset, p: object, id: string) =>
+  (d.periods.find((x) => JSON.stringify(x.period) === JSON.stringify(p))!.metrics as any)[id];
+const MONTH = (m: string) => ({ granularity: 'month', month: m });
+
+describe('dataset builder', () => {
+  const events = synthetic(2000, 11, Date.parse('2025-06-01T00:00:00Z'), 270);
+  const { dataset } = buildDataset(input(events));
+
+  it('produces a valid contract with metadata and coverage', () => {
+    expect(PublicDatasetSchema.safeParse(dataset).success).toBe(true);
+    expect(dataset.methodologyVersion).toBe('m1');
+    expect(dataset.synthetic).toBe(true);
+    expect(dataset.coverage).toHaveLength(6);
+  });
+
+  it('only counts disclosed sources (collection-only events never influence the result)', () => {
+    const mixed = [
+      ...events,
+      ...synthetic(500, 99, Date.parse('2025-06-01T00:00:00Z'), 270, 'private-source'),
+    ];
+    expect(buildDataset(input(mixed)).dataset).toEqual(dataset);
+    const more = buildDataset(
+      input(mixed, { disclosed: new Set(['s1', 'private-source']) }),
+    ).dataset;
+    expect(more).not.toEqual(dataset);
+  });
+
+  it('keeps unavailable, zero, partial and future distinct', () => {
+    const noReviews = buildDataset(
+      input(events, { coverage: ALL.filter((c) => c.source !== 'reviews') }),
+    ).dataset;
+    expect(cell(noReviews, MONTH('2025-08'), 'reviewsSubmitted')).toEqual({
+      status: 'unavailable',
+      value: null,
+    });
+    expect(cell(dataset, MONTH('2026-03'), 'prsCreated').status).toBe('partial'); // open month
+    const empty = buildDataset(input([])).dataset;
+    expect(cell(empty, MONTH('2025-08'), 'prsCreated')).toEqual({ status: 'zero', value: 0 });
+    const partialCov = buildDataset(
+      input(events, { coverage: ALL.map((c) => ({ ...c, from: '2025-08-15' })) }),
+    ).dataset;
+    expect(cell(partialCov, MONTH('2025-08'), 'prsCreated').status).toBe('incomplete');
+    expect(cell(partialCov, MONTH('2025-06'), 'prsCreated')).toEqual({
+      status: 'unavailable',
+      value: null,
+    });
+  });
+
+  it('code metrics satisfy the arithmetic relations; missing diffs are incomplete, not zero', () => {
+    const m = (id: string) => cell(dataset, MONTH('2025-08'), id).value;
+    expect(m('linesModified')).toBe(m('linesAdded') + m('linesRemoved'));
+    expect(m('netGrowth')).toBe(m('linesAdded') - m('linesRemoved'));
+    expect(m('excludedVolume')).toBe(m('rawVolume') - m('adjustedVolume'));
+    const noCode = events.map((e: any) => (e.code ? { ...e, code: undefined } : e));
+    const d = buildDataset(input(noCode)).dataset;
+    expect(cell(d, MONTH('2025-08'), 'linesAdded').status).toBe('incomplete');
+  });
+
+  it('merge rate uses the creation cohort, not same-month merges', () => {
+    const evs = [
+      ...Array.from({ length: 5 }, (_, i) => ev('pr.created', `2026-01-1${i}T15:00:00Z`)),
+      ev('pr.merged.authored', '2026-02-03T15:00:00Z', {
+        createdAt: '2026-01-10T15:00:00Z',
+        cycleSeconds: 100,
+      }),
+      ev('pr.merged.authored', '2026-02-04T15:00:00Z', {
+        createdAt: '2026-01-11T15:00:00Z',
+        cycleSeconds: 300,
+      }),
+    ];
+    const d = buildDataset(input(evs)).dataset;
+    expect(cell(d, MONTH('2026-01'), 'mergeRate').value).toBe(40);
+    expect(cell(d, MONTH('2026-01'), 'prsMergedAuthored').status).toBe('zero');
+    expect(cell(d, MONTH('2026-02'), 'prsMergedAuthored').value).toBe(2);
+    expect(cell(d, MONTH('2026-02'), 'mergeRate').status).toBe('unavailable'); // no cohort, never divides by zero
+    expect(cell(d, MONTH('2026-02'), 'medianPrCycleSeconds').value).toBe(200);
+  });
+
+  it('records: windows, granularity, ties, positivity and recomputation after removal', () => {
+    const evs = [
+      ev('commit.authored', '2025-05-10T15:00:00Z'),
+      ev('commit.authored', '2025-05-10T16:00:00Z'),
+      ev('commit.authored', '2025-07-04T15:00:00Z'),
+      ev('commit.authored', '2025-07-04T16:00:00Z'),
+      ev('commit.authored', '2026-02-01T15:00:00Z'),
+    ];
+    const rec = (d: PublicDataset, window: object, granularity: string) =>
+      d.records.find(
+        (r) =>
+          r.metric === 'commitsObserved' &&
+          r.granularity === granularity &&
+          JSON.stringify(r.window) === JSON.stringify(window),
+      );
+    const d = buildDataset(input(evs)).dataset;
+    expect(rec(d, { kind: 'history' }, 'day')).toMatchObject({
+      value: 2,
+      periods: ['2025-05-10', '2025-07-04'],
+      tieCount: 2,
+      status: 'observed',
+    });
+    expect(rec(d, { kind: 'year', year: 2026 }, 'day')).toMatchObject({
+      value: 1,
+      periods: ['2026-02-01'],
+    });
+    expect(rec(d, { kind: 'history' }, 'year')).toMatchObject({ value: 4, periods: ['2025'] });
+    expect(rec(d, { kind: 'year', year: 2025 }, 'year')).toBeUndefined();
+    expect(
+      d.records.some((r) => r.value !== null && r.value <= 0 && r.metric !== 'netGrowth'),
+    ).toBe(false);
+    const after = buildDataset(input(evs.slice(2))).dataset;
+    expect(rec(after, { kind: 'history' }, 'day')).toMatchObject({
+      value: 2,
+      periods: ['2025-07-04'],
+    });
+    expect(rec(buildDataset(input([evs[4]!])).dataset, { kind: 'history' }, 'day')?.value).toBe(1);
+  });
+
+  it('never claims complete records for partial coverage', () => {
+    const partial = ALL.map((c) => ({ ...c, from: '2025-09-01', status: 'partial' as const }));
+    const find = (ds: PublicDataset) =>
+      ds.records.find(
+        (x) =>
+          x.metric === 'commitsObserved' && x.granularity === 'day' && x.window.kind === 'history',
+      )!;
+    const d = buildDataset(input(events, { coverage: partial })).dataset;
+    expect(find(d).status).toBe('incomplete');
+    expect(find(d).coverage).toMatchObject({ complete: false, from: '2025-09-01' });
+    // "History" means the collected history: the declared coverage range is always explicit.
+    const bounded = ALL.map((c) => ({ ...c, from: '2025-09-01' }));
+    expect(find(buildDataset(input(events, { coverage: bounded })).dataset).coverage.from).toBe(
+      '2025-09-01',
+    );
+  });
+
+  it('streaks: longest run and an open day does not break the current streak', () => {
+    const evs = [8, 9, 10].map((n) =>
+      ev('commit.authored', `2026-03-0${n === 10 ? '' : ''}${n === 10 ? '10' : n}T15:00:00Z`),
+    );
+    const d = buildDataset(
+      input(evs.slice(0, 2).concat([ev('commit.authored', '2026-03-09T18:00:00Z')])),
+    ).dataset;
+    expect(cell(d, { granularity: 'history', from: '2025-01-01' }, 'longestStreak').value).toBe(2);
+    expect(cell(d, { granularity: 'history', from: '2025-01-01' }, 'currentStreak').value).toBe(2); // today (03-10) still open
+  });
+});
+
+describe('end to end through the privacy gate', () => {
+  it('approves the candidate and leaks no canaries', () => {
+    const canary = 'acme-internal-billing-repo';
+    const evs = synthetic(800, 5, Date.parse('2025-06-01T00:00:00Z'), 270, canary);
+    const { dataset } = buildDataset(input(evs, { disclosed: new Set([canary]) }));
+    const approved = publishDataset(
+      dataset,
+      { authorized: true, allowSynthetic: true },
+      { previous: 'first-publication' },
+    );
+    expect(JSON.stringify(approved)).not.toContain(canary);
+    const again = publishDataset(
+      approved,
+      { authorized: true, allowSynthetic: true },
+      { previous: approved },
+    );
+    expect(canonicalJson(again)).toBe(canonicalJson(approved));
+    expect(() =>
+      publishDataset(dataset, { authorized: true }, { previous: 'first-publication' }),
+    ).toThrow(/SYNTHETIC_MISMATCH/);
+  });
+  it('rejects malformed events without echoing them', () => {
+    const secret = 'ghp_' + 'a'.repeat(36);
+    const err = (() => {
+      try {
+        buildDataset(input([{ id: secret, kind: 'commit.authored', occurredAt: secret }]));
+      } catch (e) {
+        return e as Error;
+      }
+    })();
+    expect(err?.message).not.toContain(secret);
+  });
+});
+
+describe('content hash', () => {
+  const base = buildDataset(
+    input(synthetic(300, 2, Date.parse('2025-06-01T00:00:00Z'), 270)),
+  ).dataset;
+  const hashes = (d: PublicDataset, auth = 'a1') => contentHashes(d, auth);
+
+  it('ignores volatile timestamps and key order', () => {
+    const touched = {
+      ...base,
+      generatedAt: '2026-03-10T15:05:00Z',
+      sync: { ...base.sync, lastSuccessfulSyncAt: '2026-03-10T15:04:00Z' },
+    };
+    expect(hashes(touched)).toEqual(hashes(base));
+    expect(canonicalJson({ b: 1, a: { d: 1, c: 2 } })).toBe(
+      canonicalJson({ a: { c: 2, d: 1 }, b: 1 }),
+    );
+  });
+  it('classifies the kind of change', () => {
+    const h = hashes(base);
+    const s = (d: PublicDataset) => d.sync.state;
+    expect(classifyChange(null, h, 'ok', 'ok')).toBe('metrics');
+    expect(classifyChange(h, hashes(base), 'ok', 'ok')).toBe('none');
+    expect(classifyChange(h, hashes(base), 'ok', 'stale')).toBe('status-only');
+    expect(classifyChange(h, hashes(base, 'a2'), 'ok', s(base))).toBe('authorization');
+    expect(classifyChange(h, hashes({ ...base, methodologyVersion: 'm2' }), 'ok', 'ok')).toBe(
+      'methodology',
+    );
+    expect(classifyChange(h, hashes({ ...base, coverage: [] }), 'ok', 'ok')).toBe('coverage');
+    const changed = { ...base, languages: [{ language: 'Python' as const, percent: 5 }] };
+    expect(classifyChange(h, hashes(changed), 'ok', 'ok')).toBe('metrics');
+    expect(
+      invalidatesPrevious('authorization') &&
+        invalidatesPrevious('methodology') &&
+        !invalidatesPrevious('metrics'),
+    ).toBe(true);
+  });
+});
