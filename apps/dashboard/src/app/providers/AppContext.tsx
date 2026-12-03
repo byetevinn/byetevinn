@@ -35,7 +35,8 @@ const LangSchema = z.enum(['en', 'pt-BR']);
 const DEFAULTS: UrlFilterState = {
   area: 'overview',
   metric: 'commitsObserved',
-  range: '30d',
+  // Monthly cells never fit inside a 30-day window: the default must show data, not an empty chart.
+  range: 'history',
   granularity: 'month',
   chart: 'bar',
   compare: 'none',
