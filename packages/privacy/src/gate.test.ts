@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import * as api from './index.js';
-import { PrivacyError, publishDataset } from './index.js';
+import { PrivacyError, publishDataset, type ApprovedDataset } from './index.js';
 
 const AUTH = { authorized: true };
 const base = (): any => structuredClone(syntheticDataset());
@@ -20,9 +20,13 @@ const CANARIES = {
   privateId: 'acme-internal-billing-repo',
 };
 
-function blocked(input: unknown, options?: Parameters<typeof publishDataset>[2]): PrivacyError {
+type Opts = Partial<Parameters<typeof publishDataset>[2]>;
+const publish = (input: unknown, options: Opts = {}): ApprovedDataset =>
+  publishDataset(input, AUTH, { previous: 'first-publication', ...options });
+
+function blocked(input: unknown, options?: Opts): PrivacyError {
   try {
-    publishDataset(input, AUTH, options);
+    publish(input, options);
   } catch (e) {
     expect(e).toBeInstanceOf(PrivacyError);
     return e as PrivacyError;
@@ -36,10 +40,12 @@ const surface = (e: PrivacyError): string =>
 
 describe('publishDataset: fail-closed basics', () => {
   it('publishes a valid authorized dataset', () => {
-    expect(publishDataset(base(), AUTH).schemaVersion).toBe('2.0.0');
+    expect(publish(base()).schemaVersion).toBe('2.0.0');
   });
   it('blocks when not authorized', () => {
-    expect(() => publishDataset(base(), { authorized: false })).toThrow(/NOT_AUTHORIZED/);
+    expect(() =>
+      publishDataset(base(), { authorized: false }, { previous: 'first-publication' }),
+    ).toThrow(/NOT_AUTHORIZED/);
   });
   it('only exposes the gate: suppression cannot be bypassed through the package API', () => {
     expect(Object.keys(api).sort()).toEqual(
@@ -122,14 +128,14 @@ describe('F07: mandatory suppression', () => {
   it('hides small non-zero counts, keeps zero and large values, distinguishes suppressed from zero', () => {
     const d = base();
     metrics(d).prsCreated = { status: 'observed', value: 3 };
-    const out = publishDataset(d, AUTH).periods[0]!.metrics;
+    const out = publish(d).periods[0]!.metrics;
     expect(out.prsCreated).toEqual({ status: 'suppressed', value: null });
     expect(out.issuesCreated).toEqual({ status: 'zero', value: 0 });
     expect(out.linesAdded?.value).toBe(900);
   });
 
   it('is always applied and honours a stricter policy', () => {
-    const out = publishDataset(base(), AUTH, { policy: { minCount: 20 } }).periods[0]!.metrics;
+    const out = publish(base(), { policy: { minCount: 20 } }).periods[0]!.metrics;
     expect(out.prsCreated?.status).toBe('suppressed');
   });
 
@@ -147,7 +153,7 @@ describe('F07: mandatory suppression', () => {
     metrics(d).linesRemoved = { status: 'observed', value: 3 };
     metrics(d).linesModified = { status: 'observed', value: 903 };
     metrics(d).netGrowth = { status: 'observed', value: 897 };
-    const out = publishDataset(d, AUTH).periods[0]!.metrics;
+    const out = publish(d).periods[0]!.metrics;
     for (const id of ['linesRemoved', 'linesModified', 'netGrowth', 'linesAdded'] as const) {
       expect(out[id]?.status).toBe('suppressed');
     }
@@ -165,7 +171,7 @@ describe('F07: mandatory suppression', () => {
       state: 'partial',
       metrics: { prsCreated: { status: 'partial', value: 400 } },
     });
-    const out = publishDataset(d, AUTH);
+    const out = publish(d);
     const status = (i: number) => out.periods[i]!.metrics.prsCreated?.status;
     expect([status(0), status(2), status(3)]).toEqual(['suppressed', 'suppressed', 'suppressed']);
   });
@@ -173,26 +179,26 @@ describe('F07: mandatory suppression', () => {
   it('keeps cells hidden in the previous snapshot hidden (anti snapshot diff)', () => {
     const first = base();
     metrics(first).prsCreated = { status: 'observed', value: 2 };
-    const prev = publishDataset(first, AUTH);
+    const prev = publish(first);
     const second = base();
     metrics(second).prsCreated = { status: 'observed', value: 40 };
-    const out = publishDataset(second, AUTH, { previous: prev });
+    const out = publish(second, { previous: prev });
     expect(out.periods[0]!.metrics.prsCreated?.status).toBe('suppressed');
-    expect(publishDataset(second, AUTH).periods[0]!.metrics.prsCreated?.value).toBe(40);
+    expect(publish(second).periods[0]!.metrics.prsCreated?.value).toBe(40);
   });
 
   it('is idempotent', () => {
     const d = base();
     metrics(d).prsCreated = { status: 'observed', value: 3 };
-    const once = publishDataset(d, AUTH);
-    expect(publishDataset(once, AUTH)).toEqual(once);
+    const once = publish(d);
+    expect(publish(once)).toEqual(once);
   });
 
   it('does not mutate its input', () => {
     const d = base();
     metrics(d).prsCreated = { status: 'observed', value: 3 };
     const copy = structuredClone(d);
-    publishDataset(d, AUTH);
+    publish(d);
     expect(d).toEqual(copy);
   });
 });

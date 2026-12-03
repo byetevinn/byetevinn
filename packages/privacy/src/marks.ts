@@ -1,0 +1,114 @@
+import {
+  DERIVATIONS,
+  METRICS,
+  RELATIONS,
+  periodInterval,
+  periodKey,
+  definedMetrics,
+  type MetricId,
+  type PublicDataset,
+} from '@byetevinn/contracts';
+import type { ResolvedPolicy } from './policy.js';
+
+export type Marks = Set<string>;
+export const mark = (period: string, id: MetricId): string => `${period}|${id}`;
+
+type Rec = PublicDataset['periods'][number];
+interface Cell {
+  key: string;
+  start: string;
+  end: string;
+}
+
+/**
+ * Initial hidden cells: small non-zero counts, cells already suppressed in the input, and (for
+ * closed periods) cells hidden in the previous snapshot. Open periods are re-evaluated on every
+ * snapshot so a live period is not hidden forever by one early small value.
+ */
+export function initialMarks(
+  data: PublicDataset,
+  policy: ResolvedPolicy,
+  previous?: PublicDataset,
+): Marks {
+  const marks: Marks = new Set();
+  for (const rec of data.periods) {
+    const key = periodKey(rec.period);
+    for (const [id, v] of definedMetrics(rec.metrics)) {
+      const small =
+        METRICS[id] === 'count' && v.value !== null && v.value > 0 && v.value < policy.minCount;
+      if (small || v.status === 'suppressed') marks.add(mark(key, id));
+    }
+    // A derived figure whose sources are not published has an unverifiable sample size.
+    for (const d of DERIVATIONS) {
+      if (
+        rec.metrics[d.derived] !== undefined &&
+        d.from.some((id) => rec.metrics[id] === undefined)
+      )
+        marks.add(mark(key, d.derived));
+    }
+  }
+  const state = new Map(data.periods.map((r) => [periodKey(r.period), r.state]));
+  for (const rec of previous?.periods ?? []) {
+    const key = periodKey(rec.period);
+    if (state.get(key) === 'partial' || state.get(key) === undefined) continue;
+    for (const [id, v] of definedMetrics(rec.metrics)) {
+      if (v.status === 'suppressed') marks.add(mark(key, id));
+    }
+  }
+  return marks;
+}
+
+const cellsOf = (rec: Rec): Cell => ({ key: periodKey(rec.period), ...periodInterval(rec.period) });
+
+const overlaps = (a: Cell, b: Cell): boolean => a.start <= b.end && b.start <= a.end;
+const strictlyInside = (b: Cell, a: Cell): boolean =>
+  a.start <= b.start && b.end <= a.end && (a.start !== b.start || a.end !== b.end);
+
+/** One propagation pass; returns true when something was added. */
+export function propagate(data: PublicDataset, marks: Marks): boolean {
+  const before = marks.size;
+  const cells = data.periods.map(cellsOf);
+  data.periods.forEach((rec, i) => {
+    const key = cells[i]!.key;
+    for (const rel of RELATIONS) {
+      if (rel.some((id) => marks.has(mark(key, id)))) {
+        for (const id of rel) if (rec.metrics[id] !== undefined) marks.add(mark(key, id));
+      }
+    }
+    // A derived figure (average, rate, median) recovers its hidden sources.
+    for (const d of DERIVATIONS) {
+      if (rec.metrics[d.derived] !== undefined && d.from.some((id) => marks.has(mark(key, id))))
+        marks.add(mark(key, d.derived));
+    }
+  });
+  // Totals and overlapping windows: any published cell that overlaps a hidden one (and is not
+  // strictly inside it) could be differenced against its neighbours, so it is hidden too.
+  data.periods.forEach((rec, i) => {
+    for (const id of Object.keys(rec.metrics) as MetricId[]) {
+      if (rec.metrics[id] === undefined || marks.has(mark(cells[i]!.key, id))) continue;
+      const exposed = data.periods.some((other, j) => {
+        return (
+          j !== i &&
+          other.metrics[id] !== undefined &&
+          marks.has(mark(cells[j]!.key, id)) &&
+          overlaps(cells[i]!, cells[j]!) &&
+          !strictlyInside(cells[i]!, cells[j]!)
+        );
+      });
+      if (exposed) marks.add(mark(cells[i]!.key, id));
+    }
+  });
+  return marks.size !== before;
+}
+
+export function hiddenCells(data: PublicDataset, marks: Marks): Map<string, Cell[]> {
+  const byMetric = new Map<string, Cell[]>();
+  for (const rec of data.periods) {
+    const cell = cellsOf(rec);
+    for (const id of Object.keys(rec.metrics)) {
+      if (!marks.has(mark(cell.key, id as MetricId))) continue;
+      byMetric.set(id, [...(byMetric.get(id) ?? []), cell]);
+    }
+  }
+  return byMetric;
+}

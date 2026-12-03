@@ -6,7 +6,7 @@ import { periodInterval } from './period-interval.js';
 /** Ties beyond this are counted (`tieCount`) but not listed: the earliest ones are kept. */
 export const MAX_TIE_PERIODS = 10;
 
-function recordSpan(p: string): { start: string; end: string } {
+export function recordSpan(p: string): { start: string; end: string } {
   if (p.includes('..')) {
     const [start, end] = p.split('..') as [string, string];
     return { start, end };

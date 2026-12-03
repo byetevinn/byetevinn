@@ -6,7 +6,7 @@ import { PeriodRecordSchema } from './period-record.js';
 import { RecordSchema } from './records.js';
 
 export { PeriodRecordSchema, definedMetrics, type PeriodRecord } from './period-record.js';
-export { RecordSchema, type PublicRecord } from './records.js';
+export { RecordSchema, recordSpan, recordKey, type PublicRecord } from './records.js';
 
 /** Bump MAJOR on breaking changes; consumers must reject other majors. */
 export const SCHEMA_VERSION = '2.0.0';
