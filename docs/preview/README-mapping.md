@@ -16,7 +16,7 @@ Os quatro documentos bilíngues da Wave 03 foram preparados em `docs/preview/` p
 Para gerar os assets SVG de preview localmente antes da inspeção:
 
 ```bash
-pnpm render -- --preview --out docs/preview/svg
+pnpm render --preview
 ```
 
-(Os SVGs de preview não são versionados no repositório público para evitar confusão com métricas reais.)
+(A saída padrão é `generated/preview/svg/`, exatamente o caminho referenciado pelos READMEs de preview; o diretório `generated/` é ignorado pelo Git. Os SVGs de preview não são versionados no repositório público para evitar confusão com métricas reais.)
