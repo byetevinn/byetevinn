@@ -10,6 +10,7 @@ export const EVENT_KINDS = [
   'pr.merged.authored',
   'pr.merged.by-me',
   'pr.closed-unmerged.authored',
+  'pr.reopened.by-me',
   'issue.created',
   'issue.closed.authored',
   'issue.closed.by-me',

@@ -66,6 +66,27 @@ export function fakeGithub(state: FakeState): Transport {
           },
         });
       }
+      if (query.includes('node(id')) {
+        const all = state.repos.flatMap((r) => [...(r.prs ?? []), ...(r.issues ?? [])]) as Array<
+          Record<string, unknown>
+        >;
+        const parent = all.find((x) => x['id'] === variables['id']);
+        const field = query.includes('reviews') ? 'reviews' : 'timelineItems';
+        const rest = (parent?.[field === 'reviews' ? 'reviewsRest' : 'timelineRest'] ??
+          []) as unknown[];
+        const start = variables['after'] ? Number(String(variables['after']).slice(1)) : 0;
+        const end = Math.min(rest.length, start + 100);
+        return ok({
+          data: {
+            node: {
+              [field]: {
+                pageInfo: { hasNextPage: end < rest.length, endCursor: `c${end}` },
+                nodes: rest.slice(start, end),
+              },
+            },
+          },
+        });
+      }
       const repo = state.repos.find((r) => r.full === `${variables['owner']}/${variables['name']}`);
       const key = query.includes('pullRequests') ? 'pullRequests' : 'issues';
       const nodes = (key === 'pullRequests' ? repo?.prs : repo?.issues) ?? [];

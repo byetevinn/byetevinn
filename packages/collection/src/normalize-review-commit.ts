@@ -5,6 +5,8 @@ import { coAuthorEmails, isExcludedActor, isMe, isMyEmail, type Identity } from 
 export const ReviewNodeSchema = z.object({
   databaseId: z.number(),
   submittedAt: z.iso.datetime().nullable(),
+  /** PENDING reviews were never submitted. DISMISSED ones were submitted and still count (documented). */
+  state: z.string().optional(),
   author: z.object({ login: z.string() }).nullable(),
   pullRequestAuthor: z.object({ login: z.string() }).nullable(),
 });
@@ -16,7 +18,7 @@ export function normalizeReview(
   sourceId: string,
   who: Identity,
 ): NormalizedEvent[] {
-  if (!node.submittedAt || !isMe(who, node.author?.login)) return [];
+  if (!node.submittedAt || node.state === 'PENDING' || !isMe(who, node.author?.login)) return [];
   if (isMe(who, node.pullRequestAuthor?.login)) return [];
   return [
     {

@@ -3,15 +3,16 @@ import { normalizeIssue } from '@byetevinn/collection';
 import type { GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest, CollectResult, Collector, Gap } from '../types.js';
 import { splitName, stableNumber, type GithubRuntimeContext } from './common.js';
+import { ISSUE_TIMELINE_MORE, restOfConnection } from './pagination.js';
 
 const QUERY = `query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     issues(first: 50, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        databaseId createdAt updatedAt author { login }
+        id databaseId createdAt updatedAt author { login }
         timelineItems(first: 100, itemTypes: [CLOSED_EVENT, REOPENED_EVENT]) {
-          totalCount
+          totalCount pageInfo { hasNextPage endCursor }
           nodes { __typename ... on ClosedEvent { id createdAt actor { login } } ... on ReopenedEvent { id createdAt actor { login } } }
         }
       }
@@ -20,6 +21,12 @@ const QUERY = `query($owner: String!, $name: String!, $after: String) {
 }`;
 
 const Actor = z.object({ login: z.string() }).nullable();
+const Item = z.object({
+  __typename: z.enum(['ClosedEvent', 'ReopenedEvent']),
+  id: z.string(),
+  createdAt: z.iso.datetime(),
+  actor: Actor,
+});
 const Schema = z.object({
   repository: z
     .object({
@@ -27,20 +34,17 @@ const Schema = z.object({
         pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
         nodes: z.array(
           z.object({
+            id: z.string().optional(),
             databaseId: z.number(),
             createdAt: z.iso.datetime(),
             updatedAt: z.iso.datetime(),
             author: Actor,
             timelineItems: z.object({
               totalCount: z.number(),
-              nodes: z.array(
-                z.object({
-                  __typename: z.enum(['ClosedEvent', 'ReopenedEvent']),
-                  id: z.string(),
-                  createdAt: z.iso.datetime(),
-                  actor: Actor,
-                }),
-              ),
+              pageInfo: z
+                .object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() })
+                .default({ hasNextPage: false, endCursor: null }),
+              nodes: z.array(Item),
             }),
           }),
         ),
@@ -91,6 +95,21 @@ export function issuesCollector(client: GithubClient, ctx: GithubRuntimeContext)
           reachedOlder = true;
           break;
         }
+        let items = n.timelineItems.nodes;
+        if (n.timelineItems.pageInfo.hasNextPage) {
+          const rest = await restOfConnection(
+            client,
+            ISSUE_TIMELINE_MORE,
+            n.id ?? String(n.databaseId),
+            n.timelineItems.pageInfo,
+            Item,
+            'timelineItems',
+            req.signal,
+          );
+          items = [...items, ...rest.nodes];
+        }
+        if (n.timelineItems.totalCount > items.length)
+          gaps.push({ from: n.updatedAt, to: n.updatedAt, reason: 'timeline-truncated' });
         events.push(
           ...normalizeIssue(
             {
@@ -98,7 +117,7 @@ export function issuesCollector(client: GithubClient, ctx: GithubRuntimeContext)
               createdAt: n.createdAt,
               updatedAt: n.updatedAt,
               author: n.author,
-              timeline: n.timelineItems.nodes.map((t) => ({
+              timeline: items.map((t) => ({
                 type: t.__typename === 'ClosedEvent' ? ('closed' as const) : ('reopened' as const),
                 createdAt: t.createdAt,
                 actor: t.actor,
@@ -109,8 +128,6 @@ export function issuesCollector(client: GithubClient, ctx: GithubRuntimeContext)
             ctx.who,
           ),
         );
-        if (n.timelineItems.totalCount > n.timelineItems.nodes.length)
-          gaps.push({ from: n.updatedAt, to: n.updatedAt, reason: 'timeline-truncated' });
       }
       const more = !reachedOlder && pageInfo.hasNextPage && pageInfo.endCursor !== null;
       return { events, remove: [], cursor: more ? pageInfo.endCursor : null, gaps };
