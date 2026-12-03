@@ -21,6 +21,7 @@
     "check:links": "tsx scripts/checks/check-links.ts",
     "check": "tsx scripts/checks/check.ts",
     "doctor": "tsx scripts/diagnostics/doctor.ts",
+    "render": "tsx scripts/render/render-svg.ts",
     "prepare": "husky",
     "metrics:sync": "tsx apps/collector/src/cli/cli.ts sync",
     "metrics:backfill": "tsx apps/collector/src/cli/cli.ts backfill",
@@ -45,6 +46,7 @@
     "@byetevinn/metrics": "workspace:*",
     "@byetevinn/privacy": "workspace:*",
     "@byetevinn/storage": "workspace:*",
+    "@byetevinn/svg-renderer": "workspace:*",
     "zod": "^4.6.7"
   }
 }
