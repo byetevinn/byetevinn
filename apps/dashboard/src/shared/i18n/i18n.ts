@@ -47,6 +47,9 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'err.INVALIDATED': 'dataset invalidated',
     'err.DATASET_NOT_FOUND': 'dataset not found',
     'err.PREVIEW_INVALID': 'preview data is invalid',
+    'err.MANIFEST_INVALID': 'snapshot manifest is invalid',
+    'err.SNAPSHOT_MISMATCH': 'snapshot files do not match (publication in progress or stale cache)',
+    'err.STATUS_MISMATCH': 'status and dataset describe different snapshots',
     'err.HTTP': 'server response',
     'err.unknown': 'unknown error',
     'hist.scope': 'Scope',
@@ -156,6 +159,10 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'err.INVALIDATED': 'dataset invalidado',
     'err.DATASET_NOT_FOUND': 'dataset não encontrado',
     'err.PREVIEW_INVALID': 'dados de prévia inválidos',
+    'err.MANIFEST_INVALID': 'o manifesto do snapshot é inválido',
+    'err.SNAPSHOT_MISMATCH':
+      'os arquivos do snapshot não coincidem (publicação em andamento ou cache antigo)',
+    'err.STATUS_MISMATCH': 'status e dataset descrevem snapshots diferentes',
     'err.HTTP': 'resposta do servidor',
     'err.unknown': 'erro desconhecido',
     'hist.scope': 'Escopo',
@@ -246,6 +253,9 @@ const KNOWN_ERRORS = new Set([
   'INVALIDATED',
   'DATASET_NOT_FOUND',
   'PREVIEW_INVALID',
+  'MANIFEST_INVALID',
+  'SNAPSHOT_MISMATCH',
+  'STATUS_MISMATCH',
 ]);
 
 /** Human text for an internal error code (never the raw code as the whole message). */

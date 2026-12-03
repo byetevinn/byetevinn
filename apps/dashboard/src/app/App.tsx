@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useApp } from './providers/AppContext.js';
 import { AppShell } from './layout/AppShell.js';
-import { loadPublicDataset, type DatasetState } from '../shared/data/dataset-client.js';
+import {
+  defaultSnapshotUrls,
+  loadPublicDataset,
+  type DatasetState,
+} from '../shared/data/dataset-client.js';
+import { nextPollDelay, POLL_BASE_MS } from '../shared/data/polling.js';
 import { StateBanner } from '../shared/ui/StateBanner.js';
 import { OverviewPage } from '../features/overview/OverviewPage.js';
 import { ActivityPage } from '../features/activity/ActivityPage.js';
@@ -33,26 +38,47 @@ function DashboardContent() {
   const current = useRef<AbortController | null>(null);
   const datasetRef = useRef<DatasetState['dataset']>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<DatasetState | null> => {
     current.current?.abort();
     const ctrl = new AbortController();
     current.current = ctrl;
     try {
       const next = await loadPublicDataset(
-        { previewMode: IS_PREVIEW, signal: ctrl.signal, ...(previewLoader && { previewLoader }) },
+        {
+          previewMode: IS_PREVIEW,
+          signal: ctrl.signal,
+          ...(previewLoader && { previewLoader }),
+          ...(!IS_PREVIEW && defaultSnapshotUrls()),
+        },
         datasetRef.current,
       );
-      if (current.current !== ctrl) return;
+      if (current.current !== ctrl) return null;
       datasetRef.current = next.dataset;
       setState(next);
+      return next;
     } catch {
-      /* superseded request */
+      return null; // superseded request
     }
   }, []);
 
   useEffect(() => {
-    void load();
-    return () => current.current?.abort();
+    // Controlled refresh (never a tight loop): visible tab only, one request at a time (a newer one
+    // aborts the older), exponential backoff after failures. Manual refresh remains available.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const run = async (delay: number): Promise<void> => {
+      const hidden = typeof document !== 'undefined' && document.hidden;
+      const next = hidden ? null : await load();
+      if (stopped || IS_PREVIEW) return;
+      const wait = hidden ? POLL_BASE_MS : nextPollDelay(delay, next);
+      timer = setTimeout(() => void run(wait), wait);
+    };
+    void run(POLL_BASE_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      current.current?.abort();
+    };
   }, [load]);
 
   return (

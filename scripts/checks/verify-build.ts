@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { listWorkspaces, type WorkspacePackage } from '../lib/workspaces.js';
@@ -48,10 +48,44 @@ async function checkImports(pkg: WorkspacePackage): Promise<string[]> {
   return problems;
 }
 
+/** Strings that must never reach the browser bundle of a production build. */
+const FORBIDDEN_IN_BUNDLE: Array<[string, RegExp]> = [
+  ['token-like value', /gh[pousr]_[A-Za-z0-9]{20,}/],
+  ['seal key name', /BYETEVINN_SEAL_KEY/],
+  ['private-module marker (HMAC sealing)', /byetevinn\.approved\.v1/],
+  ['collector/state marker', /\.private-state|authorization\.json/],
+  ['synthetic fixture canary (generatedAt of the fixture)', /2026-02-05T12:00:00Z/],
+];
+
+/**
+ * Static checks of the dashboard production build: assets are served under the Pages base path, and
+ * the bundle carries no secrets, private modules or synthetic fixtures. `base` ends with `/`.
+ */
+export function checkDashboardBundle(dist: string, base: string): string[] {
+  const problems: string[] = [];
+  const indexPath = join(dist, 'index.html');
+  if (!existsSync(indexPath)) return ['dashboard: index.html missing'];
+  const html = readFileSync(indexPath, 'utf8');
+  for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+    const ref = m[1]!;
+    if (/^(https?:)?\/\//.test(ref) || ref.startsWith('data:'))
+      problems.push(`dashboard: external asset ${ref}`);
+    else if (!ref.startsWith(base)) problems.push(`dashboard: asset outside base path (${ref})`);
+  }
+  for (const f of allFiles(dist).filter((p) => /\.(js|css|html)$/.test(p))) {
+    const text = readFileSync(f, 'utf8');
+    for (const [label, re] of FORBIDDEN_IN_BUNDLE)
+      if (re.test(text)) problems.push(`dashboard: ${label} found in ${f.slice(dist.length + 1)}`);
+  }
+  return problems;
+}
+
 async function main(): Promise<void> {
   const packages = listWorkspaces();
   const problems: string[] = [];
   for (const pkg of packages) problems.push(...checkArtifacts(pkg), ...(await checkImports(pkg)));
+  const dashDist = resolve('apps/dashboard/dist');
+  if (existsSync(dashDist)) problems.push(...checkDashboardBundle(dashDist, '/byetevinn/'));
   if (problems.length > 0) {
     console.error(problems.join('\n'));
     process.exit(1);
