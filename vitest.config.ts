@@ -10,7 +10,7 @@ export default defineConfig({
     alias: [
       {
         find: '@byetevinn/contracts/fixtures',
-        replacement: src('packages/contracts/src/fixtures.ts'),
+        replacement: src('packages/contracts/src/fixtures/index.ts'),
       },
       {
         find: /^@byetevinn\/(contracts|core|privacy|github-client|collection|storage|metrics)$/,

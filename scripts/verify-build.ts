@@ -19,7 +19,7 @@ export function checkArtifacts(pkg: WorkspacePackage): string[] {
   const files = allFiles(dist);
   const js = files.filter((f) => f.endsWith('.js'));
   if (js.length === 0) problems.push(`${pkg.name}: dist has no .js output`);
-  if (files.some((f) => /\.test\.(js|d\.ts)$/.test(f)))
+  if (files.some((f) => /\.(test|spec)\.(js|d\.ts)$/.test(f) || /[\/]tests[\/]/.test(f)))
     problems.push(`${pkg.name}: test files in dist`);
   for (const [key, target] of Object.entries(pkg.json.exports ?? {})) {
     for (const file of [target.default, target.types]) {

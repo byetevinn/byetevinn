@@ -9,3 +9,5 @@ coverage/
 
 # Estado privado local do motor de métricas (nunca versionar)
 .private-state/
+
+*.tsbuildinfo

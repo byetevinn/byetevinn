@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import {
+  createGithubClient,
+  GithubError,
+  paginate,
+  type Transport,
+  type TransportResponse,
+} from '../../index.js';
+
+const ok = (data: unknown, headers: Record<string, string> = {}): TransportResponse => ({
+  status: 200,
+  headers,
+  data,
+});
+const fail = (status: number, headers: Record<string, string> = {}): TransportResponse => ({
+  status,
+  headers,
+  data: null,
+});
+const noSleep = { sleep: async () => {}, random: () => 0.5, now: () => 0 };
+
+function scripted(responses: TransportResponse[]): { transport: Transport; calls: number[] } {
+  const calls: number[] = [];
+  let i = 0;
+  const transport: Transport = async () => {
+    calls.push(i);
+    const r = responses[Math.min(i++, responses.length - 1)];
+    if (!r) throw new Error('no response');
+    return r;
+  };
+  return { transport, calls };
+}
+
+const schema = z.object({ n: z.number() });
+
+describe('rest', () => {
+  it('returns validated data and tracks telemetry', async () => {
+    const { transport } = scripted([ok({ n: 1 }, { 'x-ratelimit-remaining': '4999' })]);
+    const c = createGithubClient({ transport, env: noSleep });
+    const res = await c.rest('/x', undefined, schema);
+    expect(res.data.n).toBe(1);
+    expect(c.telemetry()).toMatchObject({ requests: 1, rateRemaining: 4999, failures: 0 });
+  });
+
+  it('rejects unexpected response shapes', async () => {
+    const { transport } = scripted([ok({ n: 'bad' })]);
+    const c = createGithubClient({ transport, env: noSleep });
+    await expect(c.rest('/x', undefined, schema)).rejects.toMatchObject({
+      kind: 'invalid-response',
+    });
+  });
+
+  it('retries 5xx then succeeds', async () => {
+    const { transport, calls } = scripted([fail(502), fail(503), ok({ n: 2 })]);
+    const c = createGithubClient({ transport, env: noSleep });
+    expect((await c.rest('/x', undefined, schema)).data.n).toBe(2);
+    expect(calls).toHaveLength(3);
+    expect(c.telemetry().retries).toBe(2);
+  });
+
+  it('gives up after max attempts', async () => {
+    const { transport, calls } = scripted([fail(500)]);
+    const c = createGithubClient({ transport, env: noSleep });
+    await expect(c.rest('/x', undefined, schema)).rejects.toMatchObject({ kind: 'server' });
+    expect(calls).toHaveLength(4);
+  });
+
+  it.each([
+    [401, 'unauthorized'],
+    [404, 'not-found'],
+    [403, 'forbidden'],
+  ])('does not retry HTTP %i (%s)', async (status, kind) => {
+    const { transport, calls } = scripted([fail(status)]);
+    const c = createGithubClient({ transport, env: noSleep });
+    await expect(c.rest('/x', undefined, schema)).rejects.toMatchObject({ kind });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('honours Retry-After on secondary rate limits', async () => {
+    const sleeps: number[] = [];
+    const { transport } = scripted([fail(403, { 'retry-after': '7' }), ok({ n: 3 })]);
+    const c = createGithubClient({
+      transport,
+      env: { ...noSleep, sleep: async (ms) => void sleeps.push(ms) },
+    });
+    await c.rest('/x', undefined, schema);
+    expect(sleeps[0]).toBeGreaterThanOrEqual(7000);
+  });
+
+  it('waits for primary quota reset', async () => {
+    const sleeps: number[] = [];
+    const { transport } = scripted([
+      fail(403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '10' }),
+      ok({ n: 3 }),
+    ]);
+    const c = createGithubClient({
+      transport,
+      env: { ...noSleep, sleep: async (ms) => void sleeps.push(ms) },
+    });
+    await c.rest('/x', undefined, schema);
+    expect(sleeps[0]).toBe(10_000);
+  });
+
+  it('uses ETag and serves cache on 304', async () => {
+    const seen: Array<string | undefined> = [];
+    let n = 0;
+    const transport: Transport = async (req) => {
+      seen.push(req.headers?.['if-none-match']);
+      return n++ === 0 ? ok({ n: 5 }, { etag: '"abc"' }) : fail304();
+    };
+    const fail304 = (): TransportResponse => ({ status: 304, headers: {}, data: null });
+    const c = createGithubClient({ transport, env: noSleep });
+    await c.rest('/x', { a: 1 }, schema);
+    const second = await c.rest('/x', { a: 1 }, schema);
+    expect(seen).toEqual([undefined, '"abc"']);
+    expect(second).toMatchObject({ notModified: true, data: { n: 5 } });
+    expect(c.telemetry().notModified).toBe(1);
+  });
+
+  it('times out and reports sanitized error', async () => {
+    const transport: Transport = (req) =>
+      new Promise((_, reject) =>
+        req.signal?.addEventListener('abort', () => reject(new Error('x'))),
+      );
+    const c = createGithubClient({
+      transport,
+      timeoutMs: 10,
+      env: noSleep,
+      retry: { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 1 },
+    });
+    await expect(c.rest('/x', undefined, schema)).rejects.toMatchObject({ kind: 'timeout' });
+  });
+
+  it('supports cancellation', async () => {
+    const transport: Transport = (req) =>
+      new Promise((_, reject) =>
+        req.signal?.addEventListener('abort', () => reject(new Error('x'))),
+      );
+    const c = createGithubClient({ transport, env: noSleep });
+    const ctl = new AbortController();
+    const p = c.rest('/x', undefined, schema, { signal: ctl.signal });
+    ctl.abort();
+    await expect(p).rejects.toMatchObject({ kind: 'aborted' });
+  });
+
+  it('limits concurrency', async () => {
+    let active = 0;
+    let peak = 0;
+    const transport: Transport = async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise((r) => setTimeout(r, 5));
+      active--;
+      return ok({ n: 1 });
+    };
+    const c = createGithubClient({ transport, maxConcurrency: 2, env: noSleep });
+    await Promise.all(Array.from({ length: 6 }, (_, i) => c.rest(`/x${i}`, undefined, schema)));
+    expect(peak).toBe(2);
+  });
+
+  it('error messages carry no payloads', async () => {
+    const { transport } = scripted([{ status: 401, headers: {}, data: { secret: 'ghp_x' } }]);
+    const c = createGithubClient({ transport, env: noSleep });
+    const err = await c.rest('/private/x', undefined, schema).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GithubError);
+    expect(String((err as Error).message)).not.toMatch(/ghp_|private/);
+  });
+});
+
+describe('paginate', () => {
+  it('walks all pages until a short page', async () => {
+    const pages = [Array(100).fill({ n: 1 }), Array(100).fill({ n: 2 }), [{ n: 3 }]];
+    const transport: Transport = async (req) => ok(pages[(req.params?.['page'] as number) - 1]);
+    const c = createGithubClient({ transport, env: noSleep });
+    const all = await paginate(c, '/x', {}, schema);
+    expect(all).toHaveLength(201);
+  });
+});
+
+describe('graphql', () => {
+  const data = z.object({ viewer: z.object({ login: z.string() }) });
+  const gql = (body: unknown) => ok(body);
+
+  it('returns validated data and accumulates cost', async () => {
+    const { transport } = scripted([
+      gql({ data: { viewer: { login: 'a' }, rateLimit: { cost: 2 } } }),
+    ]);
+    const c = createGithubClient({ transport, env: noSleep });
+    expect((await c.graphql('q', {}, data)).viewer.login).toBe('a');
+    expect(c.telemetry().graphqlCost).toBe(2);
+  });
+
+  it('fails on partial errors unless explicitly allowed', async () => {
+    const body = gql({ data: { viewer: { login: 'a' } }, errors: [{ type: 'FORBIDDEN' }] });
+    const c = createGithubClient({ transport: scripted([body]).transport, env: noSleep });
+    await expect(c.graphql('q', {}, data)).rejects.toMatchObject({ kind: 'partial' });
+    const ok2 = await c.graphql('q', {}, data, { allowPartial: true });
+    expect(ok2.viewer.login).toBe('a');
+  });
+
+  it('retries GraphQL RATE_LIMITED errors', async () => {
+    const { transport, calls } = scripted([
+      gql({ data: null, errors: [{ type: 'RATE_LIMITED' }] }),
+      gql({ data: { viewer: { login: 'b' } } }),
+    ]);
+    const c = createGithubClient({ transport, env: noSleep });
+    expect((await c.graphql('q', {}, data)).viewer.login).toBe('b');
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe('error surfaces (F02)', () => {
+  it('schema failures never echo response values', async () => {
+    const secret = 'ghp_' + 'z'.repeat(36);
+    const { transport } = scripted([ok({ n: secret })]);
+    const c = createGithubClient({ transport, env: noSleep });
+    const err = await c.rest('/x', undefined, schema).catch((e: unknown) => e);
+    expect(String((err as Error).message)).not.toContain(secret);
+    expect(JSON.stringify(err)).not.toContain(secret);
+  });
+
+  it('invalid cached data on 304 is a sanitized error, not a ZodError', async () => {
+    let n = 0;
+    const transport: Transport = async () =>
+      n++ === 0 ? ok({ n: 1 }, { etag: '"e"' }) : { status: 304, headers: {}, data: null };
+    const c = createGithubClient({ transport, env: noSleep });
+    await c.rest('/x', undefined, schema);
+    await expect(c.rest('/x', undefined, z.object({ n: z.string() }))).rejects.toMatchObject({
+      kind: 'invalid-response',
+    });
+  });
+});
