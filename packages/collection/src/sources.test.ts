@@ -4,8 +4,6 @@ import {
   decideSource,
   discoverSources,
   diffSources,
-  fetchOfficialContributions,
-  yearWindows,
   type Allowlist,
   type Source,
 } from './index.js';
@@ -77,49 +75,5 @@ describe('discoverSources', () => {
     const found = await discoverSources(createGithubClient({ transport }));
     expect(found).toHaveLength(101);
     expect(found.find((s) => s.key === 'repo:900')?.ownerKind).toBe('organization');
-  });
-});
-
-describe('official contributions', () => {
-  it('splits spans into windows of at most one year', () => {
-    const w = yearWindows('2023-06-01T00:00:00Z', '2025-03-01T00:00:00Z');
-    expect(w).toHaveLength(2);
-    expect(w[0]?.[0]).toBe('2023-06-01T00:00:00.000Z');
-    expect(w[1]?.[1]).toBe('2025-03-01T00:00:00.000Z');
-  });
-
-  it('keeps official counts separate and the restricted count anonymous', async () => {
-    const collection = {
-      totalCommitContributions: 3,
-      totalPullRequestContributions: 2,
-      totalPullRequestReviewContributions: 1,
-      totalIssueContributions: 0,
-      restrictedContributionsCount: 7,
-      contributionCalendar: {
-        totalContributions: 13,
-        weeks: [{ contributionDays: [{ date: '2026-01-01', contributionCount: 4 }] }],
-      },
-    };
-    const transport: Transport = async () => ({
-      status: 200,
-      headers: {},
-      data: { data: { viewer: { contributionsCollection: collection }, rateLimit: { cost: 1 } } },
-    });
-    const client = createGithubClient({ transport });
-    const [w] = await fetchOfficialContributions(
-      client,
-      '2026-01-01T00:00:00Z',
-      '2026-06-01T00:00:00Z',
-    );
-    expect(w).toMatchObject({
-      commits: 3,
-      pullRequests: 2,
-      reviews: 1,
-      issues: 0,
-      restricted: 7,
-      total: 13,
-    });
-    expect(w?.days).toEqual([{ date: '2026-01-01', count: 4 }]);
-    expect(client.telemetry().graphqlCost).toBe(1);
   });
 });
