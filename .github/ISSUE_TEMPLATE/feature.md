@@ -15,11 +15,13 @@ labels: enhancement
 ## Requisitos técnicos e regras
 
 ## Critérios de aceite
-- [ ] 
+
+- [ ]
 
 ## Cenários de teste e evidências
 
 ## Entregáveis
 
 ## Definition of Done
+
 - [ ] Conforme `AGENTS.md` (seção 12)
