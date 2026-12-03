@@ -1,0 +1,16 @@
+{
+  "name": "@byetevinn/collection",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@byetevinn/github-client": "workspace:*",
+    "zod": "^4.0.0"
+  }
+}
