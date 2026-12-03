@@ -30,4 +30,25 @@ describe('URL state & ActivityPage', () => {
       screen.getByText('Daily granularity is not authorized or unavailable for this scope.'),
     ).toBeTruthy();
   });
+
+  it('validates range parameters in the URL and round-trips them', () => {
+    const ok = parseUrlState('?area=activity&range=custom&from=2026-01-05&to=2026-02-10');
+    expect(ok.range).toBe('custom');
+    expect(serializeUrlState(ok)).toContain('from=2026-01-05');
+    expect(parseUrlState(serializeUrlState(ok).slice(0)).to).toBe('2026-02-10');
+    // Invalid / inverted / incomplete combinations fall back to the default range.
+    expect(parseUrlState('?range=custom&from=2026-02-30&to=2026-03-01').range).toBe('30d');
+    expect(parseUrlState('?range=custom&from=2026-03-02&to=2026-03-01').range).toBe('30d');
+    expect(parseUrlState('?range=year').range).toBe('30d');
+    expect(parseUrlState('?range=month&month=2026-13').range).toBe('30d');
+    expect(parseUrlState('?range=month&month=2026-02').month).toBe('2026-02');
+  });
+
+  it('renders requested period, represented period and coverage', () => {
+    const d = structuredClone(syntheticFixtures()['full']!);
+    const filters = parseUrlState('?area=activity&range=year&year=2026');
+    render(<ActivityPage dataset={d} filters={filters} onChange={vi.fn()} />);
+    expect(screen.getAllByText(/Requested period/)[0]).toBeTruthy();
+    expect(screen.getAllByText(/Coverage/)[0]).toBeTruthy();
+  });
 });

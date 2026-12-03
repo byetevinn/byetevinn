@@ -2,10 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { METRIC_IDS, type MetricId } from '@byetevinn/contracts';
 import { z } from 'zod';
 import type { Lang } from '../../shared/i18n/i18n.js';
+import { isRealDate } from '../../shared/data/range-selection.js';
 
 export type AreaId = 'overview' | 'activity' | 'history' | 'code' | 'languages' | 'methodology';
 export type ThemePref = 'light' | 'dark' | 'system';
-export type RangePref = '30d' | '365d' | 'history' | 'year';
+export type RangePref = '30d' | '365d' | 'history' | 'year' | 'month' | 'custom';
 export type GranularityPref = 'day' | 'month' | 'year';
 export type ChartPref = 'bar' | 'line';
 export type ComparePref = 'none' | 'prev-month' | 'prev-year';
@@ -18,11 +19,14 @@ export interface UrlFilterState {
   chart: ChartPref;
   compare: ComparePref;
   year: string;
+  month: string;
+  from: string;
+  to: string;
   lang: Lang;
 }
 
 const AreaSchema = z.enum(['overview', 'activity', 'history', 'code', 'languages', 'methodology']);
-const RangeSchema = z.enum(['30d', '365d', 'history', 'year']);
+const RangeSchema = z.enum(['30d', '365d', 'history', 'year', 'month', 'custom']);
 const GranularitySchema = z.enum(['day', 'month', 'year']);
 const ChartSchema = z.enum(['bar', 'line']);
 const CompareSchema = z.enum(['none', 'prev-month', 'prev-year']);
@@ -36,6 +40,9 @@ const DEFAULTS: UrlFilterState = {
   chart: 'bar',
   compare: 'none',
   year: '',
+  month: '',
+  from: '',
+  to: '',
   lang: 'en',
 };
 
@@ -53,14 +60,28 @@ export function parseUrlState(search: string, fallbackLang: Lang = 'en'): UrlFil
   const cmp = CompareSchema.safeParse(p.get('compare'));
   const l = LangSchema.safeParse(p.get('lang'));
   const y = p.get('year') ?? '';
+  const mo = p.get('month') ?? '';
+  const fr = p.get('from') ?? '';
+  const to = p.get('to') ?? '';
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(mo) ? mo : '';
+  const from = isRealDate(fr) ? fr : '';
+  const toD = isRealDate(to) ? to : '';
+  const year = /^\d{4}$/.test(y) ? y : '';
+  // Range kinds that lack their parameters fall back to the default instead of showing a wrong period.
+  let range = r.success ? r.data : DEFAULTS.range;
+  if ((range === 'year' && !year) || (range === 'month' && !month)) range = DEFAULTS.range;
+  if (range === 'custom' && (!from || !toD || from > toD)) range = DEFAULTS.range;
   return {
     area: a.success ? a.data : DEFAULTS.area,
     metric: validMetric,
-    range: r.success ? r.data : DEFAULTS.range,
+    range,
     granularity: g.success ? g.data : DEFAULTS.granularity,
     chart: c.success ? c.data : DEFAULTS.chart,
     compare: cmp.success ? cmp.data : DEFAULTS.compare,
-    year: /^\d{4}$/.test(y) ? y : '',
+    year,
+    month,
+    from: range === 'custom' ? from : '',
+    to: range === 'custom' ? toD : '',
     lang: l.success ? l.data : fallbackLang,
   };
 }
@@ -74,6 +95,9 @@ export function serializeUrlState(s: UrlFilterState): string {
   if (s.chart !== DEFAULTS.chart) p.set('chart', s.chart);
   if (s.compare !== DEFAULTS.compare) p.set('compare', s.compare);
   if (s.year) p.set('year', s.year);
+  if (s.month) p.set('month', s.month);
+  if (s.from) p.set('from', s.from);
+  if (s.to) p.set('to', s.to);
   if (s.lang !== DEFAULTS.lang) p.set('lang', s.lang);
   const str = p.toString();
   return str ? `?${str}` : '';
