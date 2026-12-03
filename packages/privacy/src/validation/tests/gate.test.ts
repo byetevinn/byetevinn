@@ -55,6 +55,7 @@ describe('publishDataset: fail-closed basics', () => {
         'PrivacyError',
         'escapeXml',
         'findSensitiveStrings',
+        'isApprovedDataset',
         'publishDataset',
         'safePath',
       ].sort(),

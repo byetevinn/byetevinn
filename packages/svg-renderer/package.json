@@ -1,0 +1,24 @@
+{
+  "name": "@byetevinn/svg-renderer",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@byetevinn/contracts": "workspace:*",
+    "@byetevinn/design": "workspace:*",
+    "@byetevinn/i18n": "workspace:*",
+    "@byetevinn/privacy": "workspace:*"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts"
+}
