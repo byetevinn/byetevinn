@@ -1,0 +1,22 @@
+# Mapeamento de staging dos quatro READMEs (Issue #23)
+
+Os quatro documentos bilíngues da Wave 03 foram preparados em `docs/preview/` para preservar o perfil público atual (`README.md`) enquanto a publicação definitiva aguarda:
+
+1. Confirmação profissional de cargos, competências e links institucionais (#20).
+2. Coleta e publicação de métricas reais na branch `generated` (Wave 04).
+3. Configuração do GitHub Pages para o dashboard (Wave 04).
+
+| Arquivo de staging (Wave 03)                             | Destino definitivo (Wave 04/05) |
+| -------------------------------------------------------- | ------------------------------- |
+| [`README.md`](README.md)                                 | `README.md` (raiz)              |
+| [`README.pt-BR.md`](README.pt-BR.md)                     | `README.pt-BR.md` (raiz)        |
+| [`analytics/README.md`](analytics/README.md)             | `analytics/README.md`           |
+| [`analytics/README.pt-BR.md`](analytics/README.pt-BR.md) | `analytics/README.pt-BR.md`     |
+
+Para gerar os assets SVG de preview localmente antes da inspeção:
+
+```bash
+pnpm render -- --preview --out docs/preview/svg
+```
+
+(Os SVGs de preview não são versionados no repositório público para evitar confusão com métricas reais.)
