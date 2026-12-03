@@ -11,6 +11,7 @@ import {
 } from './languages-cache.js';
 import { approveAndStore, PublishStateError } from '../publication/publish.js';
 import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
+import { mergeReconcileTotals, summarizeDelta } from './runner-support.js';
 import { reconcileSource, type ReconcileTotals } from './reconcile.js';
 import { authFingerprint, cloneToMemory, loadDayState } from '../state/state-cache.js';
 import {
@@ -86,12 +87,6 @@ export interface RunReport {
   blocked?: string;
 }
 
-const summarize = (delta: readonly Delta[]) => ({
-  added: delta.filter((d) => d.before === null && d.after !== null).length,
-  updated: delta.filter((d) => d.before !== null && d.after !== null).length,
-  removed: delta.filter((d) => d.after === null).length,
-});
-
 const blocked = (cfg: PipelineConfig, why: string): RunReport => ({
   mode: cfg.mode,
   dryRun: cfg.dryRun,
@@ -148,7 +143,7 @@ async function execute(
       if (cfg.mode === 'backfill') out = await backfillSource(ctx, c, s.id, cfg.range!);
       else if (cfg.mode === 'reconcile') {
         const r = await reconcileSource(ctx, c, s.id, cfg.reconcileDays ?? 14);
-        reconcile = merge(reconcile, r.totals);
+        reconcile = mergeReconcileTotals(reconcile, r.totals);
         out = r.outcome;
       } else
         out = await syncSource(ctx, c, s.id, {
@@ -227,6 +222,7 @@ async function execute(
       state,
       coverage,
       nowIso,
+      owner: cfg.owner,
       methodologyVersion: cfg.methodologyVersion,
       fingerprint,
       authorized: cfg.authorized,
@@ -274,7 +270,7 @@ async function execute(
     dryRun: cfg.dryRun,
     exitCode: block ? 3 : incomplete ? 2 : 0,
     requests: budget.spent().rest + budget.spent().graphql,
-    changes: summarize(deltas),
+    changes: summarizeDelta(deltas),
     byCollector,
     codes,
     gaps: gaps.length,
@@ -284,16 +280,5 @@ async function execute(
     ...(reconcile && { reconcile }),
     ...(cfg.languagesProvider && { languagesStatus }),
     ...(block && { blocked: block }),
-  };
-}
-
-function merge(a: ReconcileTotals | undefined, b: ReconcileTotals): ReconcileTotals {
-  if (!a) return b;
-  return {
-    late: a.late + b.late,
-    changed: a.changed + b.changed,
-    removed: a.removed + b.removed,
-    unchanged: a.unchanged + b.unchanged,
-    skippedRemoval: a.skippedRemoval + b.skippedRemoval,
   };
 }
