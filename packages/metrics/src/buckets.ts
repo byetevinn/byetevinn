@@ -30,6 +30,9 @@ export interface DayBucket {
   cycles: number[];
   /** Resolution times (s) of authored issues closed on this day. */
   issueCycles: number[];
+  /** Adjusted changed lines per language, and of files without a determinable language. */
+  langLines: Record<string, number>;
+  unclassifiedLines: number;
   /** Any activity event (commit, PR, issue, review or official contribution > 0). */
   active: boolean;
 }
@@ -50,6 +53,8 @@ export const emptyBucket = (): DayBucket => ({
   cohortMerged: 0,
   cycles: [],
   issueCycles: [],
+  langLines: {},
+  unclassifiedLines: 0,
   active: false,
 });
 
@@ -74,6 +79,9 @@ export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
       b.commits++;
       if (e.code) {
         b.commitsWithCode++;
+        for (const [lang, n] of Object.entries(e.code.languages ?? {}))
+          b.langLines[lang] = (b.langLines[lang] ?? 0) + n;
+        b.unclassifiedLines += e.code.unclassifiedLines ?? 0;
         for (const k of Object.keys(b.code) as Array<keyof Code>) b.code[k] += e.code[k];
       }
       break;

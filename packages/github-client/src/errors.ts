@@ -8,6 +8,7 @@ export type GithubErrorKind =
   | 'aborted'
   | 'partial'
   | 'invalid-response'
+  | 'budget-exhausted'
   | 'unknown';
 
 /** Error carrying only sanitized context: never payloads, URLs with ids or tokens. */

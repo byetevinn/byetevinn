@@ -18,6 +18,8 @@ export interface FakeState {
   official?: Array<{ date: string; contributionCount: number }>;
   calls: string[];
   failLanguages?: boolean;
+  /** Maximum number of files the fake API ever lists for one commit (simulates the API ceiling). */
+  fileCap?: number;
 }
 
 const ok = (data: unknown): TransportResponse => ({ status: 200, headers: {}, data });
@@ -82,8 +84,20 @@ export function fakeGithub(state: FakeState): Transport {
         return state.failLanguages
           ? { status: 500, headers: {}, data: null }
           : ok(repo.languages ?? {});
-      if (m[3])
-        return ok(repo.details?.[m[3]] ?? { stats: { additions: 0, deletions: 0 }, files: [] });
+      if (m[3]) {
+        const d = (repo.details?.[m[3]] ?? {
+          stats: { additions: 0, deletions: 0 },
+          files: [],
+        }) as {
+          stats?: unknown;
+          files?: unknown[];
+        };
+        if (d.files === undefined) return ok({ stats: d.stats });
+        const per = (req.params?.['per_page'] as number) ?? 100;
+        const page = (req.params?.['page'] as number) ?? 1;
+        const listed = d.files.slice(0, state.fileCap ?? Number.POSITIVE_INFINITY);
+        return ok({ ...d, files: listed.slice((page - 1) * per, page * per) });
+      }
       return ok((repo.commits ?? []).slice(0, 100));
     }
     return { status: 404, headers: {}, data: null };

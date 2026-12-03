@@ -7,17 +7,8 @@ export interface Gap {
   reason: string;
 }
 
-/** API budget shared by every collector using the same credential (never per module). */
-export interface Budget {
-  remaining(): number;
-  /** Records `n` requests actually spent (REST calls, or GraphQL cost units reported by the collector). */
-  spend(n: number): void;
-}
-
-export const createBudget = (limit: number): Budget => {
-  let left = limit;
-  return { remaining: () => left, spend: (n) => void (left -= n) };
-};
+export { createBudget, type Budget } from '@byetevinn/github-client';
+import type { Budget } from '@byetevinn/github-client';
 
 export interface CollectRequest {
   sourceId: string;
@@ -27,6 +18,10 @@ export interface CollectRequest {
   cursor: string | null;
   budget: Budget;
   signal?: AbortSignal | undefined;
+  /** Stored versions of events by identity: lets collectors reuse expensive data (code statistics). */
+  known?: (
+    refs: Array<{ id: string; occurredAt: string }>,
+  ) => Promise<Map<string, NormalizedEvent>>;
 }
 
 export interface CollectResult {

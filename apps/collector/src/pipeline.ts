@@ -10,12 +10,14 @@ import {
 import type { SuppressionPolicy } from '@byetevinn/privacy';
 import type { Coverage } from '@byetevinn/metrics';
 import { coverageFrom } from './coverage.js';
+import { cachedLanguages, LANGUAGES_TTL_MS } from './languages-cache.js';
 import { approveAndStore, PublishStateError } from './publish.js';
 import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
 import { reconcileSource, type ReconcileTotals } from './reconcile.js';
 import { authFingerprint, loadDayState } from './state-cache.js';
 import {
   createBudget,
+  type Budget,
   type Authorization,
   type Collector,
   type Gap,
@@ -45,6 +47,8 @@ export interface PipelineConfig {
   authorized: boolean;
   synthetic: boolean;
   budget: number;
+  /** One meter shared by every collector and API-consuming helper of the credential (built by the live runtime). */
+  sharedBudget?: Budget;
   dryRun: boolean;
   range?: { from: string; to: string };
   reconcileDays?: number;
@@ -52,6 +56,8 @@ export interface PipelineConfig {
   overlapHours?: number;
   languages?: PublicDataset['languages'];
   /** Repository-language distribution and its coverage (category 1; never mixed with change languages). */
+  /** Repository languages change slowly: refreshed at most this often (default 6 h), independent of syncs. */
+  languagesTtlMs?: number;
   languagesProvider?: () => Promise<{ items: PublicDataset['languages']; coverage: Coverage }>;
   policy?: SuppressionPolicy | undefined;
 }
@@ -136,7 +142,7 @@ async function execute(
   fs: StateFs,
   store: Awaited<ReturnType<typeof openStore>>,
 ): Promise<RunReport> {
-  const budget = createBudget(cfg.budget);
+  const budget = cfg.sharedBudget ?? createBudget(cfg.budget);
   const ctx: RunCtx = { store, budget, now: cfg.now, methodologyVersion: cfg.methodologyVersion };
   const baseGeneration = store.manifest().generation;
   const eligible = cfg.sources.filter((s) => cfg.authorization.collect.has(s.id));
@@ -191,12 +197,15 @@ async function execute(
   );
   let languages = cfg.languages ?? [];
   if (cfg.languagesProvider) {
-    try {
-      const l = await cfg.languagesProvider();
+    const l = await cachedLanguages(
+      fs,
+      cfg.languagesProvider,
+      cfg.now(),
+      cfg.languagesTtlMs ?? LANGUAGES_TTL_MS,
+    );
+    if (l) {
       languages = l.items;
       coverage = coverage.map((c) => (c.source === 'languages' ? l.coverage : c));
-    } catch {
-      /* languages stay unavailable; an optional category never fails the run */
     }
   }
   const okCount = outcomes.filter((o) => o.out.status === 'complete').length;
@@ -241,7 +250,7 @@ async function execute(
     mode: cfg.mode,
     dryRun: cfg.dryRun,
     exitCode: block ? 3 : incomplete ? 2 : 0,
-    requests: cfg.budget - budget.remaining(),
+    requests: budget.spent().rest + budget.spent().graphql,
     changes: summarize(deltas),
     byCollector,
     codes,

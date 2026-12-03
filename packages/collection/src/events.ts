@@ -52,6 +52,14 @@ export const EventSchema = z
         adjRemoved: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
         /** Version of the generated-file exclusion rules used for `adj*`. */
         filterVersion: z.string().max(16).optional(),
+        /** Methodology the statistics were computed under (cache validity). */
+        methodologyVersion: z.string().max(32).optional(),
+        /** Adjusted changed lines (added + removed) per detected language; keys are catalog names. */
+        languages: z
+          .record(z.string().max(32), z.number().int().min(0).max(Number.MAX_SAFE_INTEGER))
+          .optional(),
+        /** Adjusted changed lines of files without a determinable language. */
+        unclassifiedLines: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
       })
       .strict()
       .refine(

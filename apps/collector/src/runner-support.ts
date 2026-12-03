@@ -1,0 +1,55 @@
+import type { Store } from '@byetevinn/storage';
+import type { CollectRequest, Gap } from './types.js';
+
+/**
+ * A re-collected event without line statistics (budget stop, truncated diff) must never erase
+ * statistics already stored for the same event: richer data survives a poorer re-observation.
+ */
+export async function carryOver<
+  E extends { id: string; occurredAt: string; updatedAt: string; code?: unknown },
+>(store: Store, events: readonly E[]): Promise<E[]> {
+  const missing = events.filter((e) => e.code === undefined && e.id.startsWith('commit.authored:'));
+  if (missing.length === 0) return [...events];
+  const stored = await store.lookup(missing);
+  return events.map((e) => {
+    const old = stored.get(e.id);
+    return e.code === undefined && old?.['code'] !== undefined && old.updatedAt >= e.updatedAt
+      ? { ...e, code: old['code'] }
+      : e;
+  });
+}
+
+/** Lets collectors look up what is already stored (cache hits) without exposing the store. */
+export function knownOf(store: Store): NonNullable<CollectRequest['known']> {
+  return async (refs) => {
+    const found = await store.lookup(refs);
+    return new Map([...found].map(([id, e]) => [id, e as never]));
+  };
+}
+
+export function errorCode(e: unknown): string {
+  const raw = (e as { kind?: unknown; code?: unknown } | null) ?? {};
+  const code = (
+    typeof raw.kind === 'string' ? raw.kind : typeof raw.code === 'string' ? raw.code : ''
+  )
+    .toLowerCase()
+    .replace(/_/g, '-');
+  return /^[a-z-]{1,32}$/.test(code) ? code : 'error';
+}
+
+const gapKey = (g: Gap): string => `${g.from}|${g.to}|${g.reason}`;
+
+/** Union without duplicates: gaps are only ever added during a run, never replaced by a later page. */
+export function mergeGaps(a: readonly Gap[], b: readonly Gap[]): Gap[] {
+  const seen = new Map(a.map((g) => [gapKey(g), g]));
+  for (const g of b) seen.set(gapKey(g), g);
+  return [...seen.values()];
+}
+
+/**
+ * A gap is resolved only by evidence: a fresh enumeration of a window that fully contains it. A gap
+ * that merely overlaps the new window, or lies outside it, stays unresolved.
+ */
+export function unresolvedAfter(gaps: readonly Gap[], window: { from: string; to: string }): Gap[] {
+  return gaps.filter((g) => !(g.from >= window.from && g.to <= window.to));
+}

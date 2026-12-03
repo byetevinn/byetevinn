@@ -1,5 +1,5 @@
 import { ymOf } from '@byetevinn/storage';
-import { carryOver, errorCode, type Outcome, type RunCtx } from './runner.js';
+import { carryOver, errorCode, knownOf, type Outcome, type RunCtx } from './runner.js';
 import type { CollectResult, Collector, Gap } from './types.js';
 
 export interface ReconcileTotals {
@@ -42,10 +42,17 @@ export async function reconcileSource(
     }
     let res: CollectResult;
     try {
-      res = await c.collect({ sourceId, window, cursor, budget: ctx.budget, signal: ctx.signal });
+      res = await c.collect({
+        sourceId,
+        window,
+        cursor,
+        budget: ctx.budget,
+        signal: ctx.signal,
+        known: knownOf(ctx.store),
+      });
     } catch (e) {
-      status = 'failed';
       code = errorCode(e);
+      status = code === 'budget-exhausted' ? 'partial' : 'failed';
       break;
     }
     pages++;

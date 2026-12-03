@@ -1,3 +1,5 @@
+import { languageOf } from './languages-map.js';
+
 /**
  * Versioned generated-file exclusions for code metrics. Precedence: an `include` match always wins
  * (hand-written code stays even inside otherwise generated-looking trees); otherwise any `exclude`
@@ -58,6 +60,9 @@ export interface CodeStats {
   adjAdded: number;
   adjRemoved: number;
   filterVersion: string;
+  methodologyVersion?: string;
+  languages: Record<string, number>;
+  unclassifiedLines: number;
 }
 
 /** Raw sums everything; adjusted drops excluded files. Binary files report 0/0 and add nothing. */
@@ -68,6 +73,8 @@ export function codeStats(files: readonly FileStat[]): CodeStats {
     adjAdded: 0,
     adjRemoved: 0,
     filterVersion: CODE_FILTER_VERSION,
+    languages: {},
+    unclassifiedLines: 0,
   };
   for (const f of files) {
     s.rawAdded += f.additions;
@@ -75,6 +82,10 @@ export function codeStats(files: readonly FileStat[]): CodeStats {
     if (!isExcluded(f.filename).excluded) {
       s.adjAdded += f.additions;
       s.adjRemoved += f.deletions;
+      const lines = f.additions + f.deletions;
+      const lang = languageOf(f.filename);
+      if (lang === null) s.unclassifiedLines += lines;
+      else s.languages[lang] = (s.languages[lang] ?? 0) + lines;
     }
   }
   return s;

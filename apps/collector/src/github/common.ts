@@ -3,6 +3,8 @@ import type { Identity } from '@byetevinn/collection';
 
 export interface GithubRuntimeContext {
   who: Identity;
+  /** Methodology version recorded with derived data (cache validity). */
+  methodologyVersion: string;
   /** private source id -> `owner/name` for API routes (never logged or published). */
   nameOf(sourceId: string): string | undefined;
 }

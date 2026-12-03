@@ -19,6 +19,7 @@ import {
 import type { Authorization } from './types.js';
 
 const CACHE = 'indexes/day-state.json';
+const LAYOUT = 2;
 
 /** Private digest of the disclosure allowlist: the list itself never reaches the public dataset. */
 export const authFingerprint = (a: Authorization, authorized: boolean): string =>
@@ -27,6 +28,8 @@ export const authFingerprint = (a: Authorization, authorized: boolean): string =
     .digest('hex');
 
 interface Cache {
+  /** Bucket layout version: a cache written by older code is rebuilt, never reused. */
+  layout: number;
   generation: number;
   methodologyVersion: string;
   fingerprint: string;
@@ -67,6 +70,7 @@ export async function loadDayState(
   }
   const valid =
     cache !== null &&
+    cache.layout === LAYOUT &&
     cache.generation === baseGeneration &&
     cache.methodologyVersion === methodologyVersion &&
     cache.fingerprint === fingerprint;
@@ -96,6 +100,7 @@ export async function loadDayState(
     rebuilt = true;
   }
   const next: Cache = {
+    layout: LAYOUT,
     generation: store.manifest().generation,
     methodologyVersion,
     fingerprint,
