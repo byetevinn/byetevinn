@@ -102,6 +102,8 @@ importers:
 
   packages/core: {}
 
+  packages/design: {}
+
   packages/github-client:
     dependencies:
       '@octokit/core':
@@ -110,6 +112,12 @@ importers:
       zod:
         specifier: ^4.0.0
         version: 4.6.7
+
+  packages/i18n:
+    dependencies:
+      '@byetevinn/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/metrics:
     dependencies:
@@ -141,6 +149,21 @@ importers:
       zod:
         specifier: ^4.0.0
         version: 4.6.7
+
+  packages/svg-renderer:
+    dependencies:
+      '@byetevinn/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@byetevinn/design':
+        specifier: workspace:*
+        version: link:../design
+      '@byetevinn/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@byetevinn/privacy':
+        specifier: workspace:*
+        version: link:../privacy
 
 packages:
 
