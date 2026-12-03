@@ -79,7 +79,12 @@ describe('live runtime (fake GitHub)', () => {
     const w = world();
     const { config, inventory } = await live(fs, w);
     expect(inventory).toMatchObject({ total: 3, added: 3 });
-    const report = await runPipeline({ ...config!, initialDays: 20, policy: { minCount: 2 } });
+    const report = await runPipeline({
+      ...config!,
+      bootstrap: true,
+      initialDays: 20,
+      policy: { minCount: 2 },
+    });
     expect(report.exitCode).not.toBe(3);
     expect(JSON.stringify(report)).not.toContain('internal-billing');
     const dataset = JSON.parse(fs.files.get('published/approved.json')!);
@@ -119,7 +124,12 @@ describe('live runtime (fake GitHub)', () => {
         graphql: w.calls.filter((c) => c.includes('graphql')).length,
       });
       if (live.config !== null)
-        await runPipeline({ ...live.config, initialDays: 20, policy: { minCount: 2 } });
+        await runPipeline({
+          ...live.config,
+          bootstrap: true,
+          initialDays: 20,
+          policy: { minCount: 2 },
+        });
       expect(calls().rest, `rest ${limit}`).toBeLessThanOrEqual(limit);
       expect(calls().graphql, `graphql ${limit}`).toBeLessThanOrEqual(limit);
     }
@@ -129,12 +139,22 @@ describe('live runtime (fake GitHub)', () => {
     const fs = createMemoryFs();
     fs.files.set('authorization.json', authFile());
     const w = world();
-    await runPipeline({ ...(await live(fs, w)).config!, initialDays: 20, policy: { minCount: 2 } });
+    await runPipeline({
+      ...(await live(fs, w)).config!,
+      bootstrap: true,
+      initialDays: 20,
+      policy: { minCount: 2 },
+    });
     w.repos[0]!.private = true;
     const second = await live(fs, w, { GITHUB_TOKEN: 'x' }, NOW + 3_600_000);
     expect(second.suspended).toBe(1);
     expect(second.inventory?.visibilityChanged).toBe(1);
-    const r = await runPipeline({ ...second.config!, initialDays: 20, policy: { minCount: 2 } });
+    const r = await runPipeline({
+      ...second.config!,
+      bootstrap: true,
+      initialDays: 20,
+      policy: { minCount: 2 },
+    });
     expect(r.publish?.change).toBe('authorization');
     const dataset = JSON.parse(fs.files.get('published/approved.json')!);
     expect(dataset.coverage.find((c: any) => c.source === 'commits').status).toBe('unavailable');
@@ -161,7 +181,7 @@ describe('live runtime (fake GitHub)', () => {
     const fs = createMemoryFs();
     fs.files.set('authorization.json', authFile({ authorized: false }));
     const { config } = await live(fs, world());
-    const r = await runPipeline(config!);
+    const r = await runPipeline({ ...config!, bootstrap: true });
     expect(r.blocked).toBe('disclosure-not-authorized');
     expect(fs.files.has('published/approved.json')).toBe(false);
   });
@@ -177,7 +197,7 @@ describe('live runtime (fake GitHub)', () => {
       client,
       base: { mode: 'sync', owner: 't', methodologyVersion: 'm1', budget: 500, dryRun: true },
     });
-    await runPipeline({ ...config!, initialDays: 20, policy: { minCount: 2 } });
+    await runPipeline({ ...config!, bootstrap: true, initialDays: 20, policy: { minCount: 2 } });
     expect([...fs.files.keys()]).toEqual(['authorization.json']);
   });
 });

@@ -100,7 +100,12 @@ describe('privacy end to end', () => {
       });
       reports.push(
         JSON.stringify(
-          await runPipeline({ ...live.config!, initialDays: 20, policy: { minCount: 2 } }),
+          await runPipeline({
+            ...live.config!,
+            bootstrap: true,
+            initialDays: 20,
+            policy: { minCount: 2 },
+          }),
         ),
         JSON.stringify(live.inventory),
       );
@@ -139,7 +144,9 @@ describe('privacy end to end', () => {
       client,
       base: { mode: 'sync', owner: 't', methodologyVersion: 'm1', budget: 500, dryRun: false },
     });
-    const r = JSON.stringify(await runPipeline({ ...live.config!, initialDays: 20 }));
+    const r = JSON.stringify(
+      await runPipeline({ ...live.config!, bootstrap: true, initialDays: 20 }),
+    );
     expect(r).not.toContain(C.token);
     expect(r).not.toContain('Not Found');
   });
@@ -155,7 +162,12 @@ describe('privacy end to end', () => {
       client,
       base: { mode: 'sync', owner: 't', methodologyVersion: 'm1', budget: 500, dryRun: false },
     });
-    await runPipeline({ ...live.config!, initialDays: 20, policy: { minCount: 2 } });
+    await runPipeline({
+      ...live.config!,
+      bootstrap: true,
+      initialDays: 20,
+      policy: { minCount: 2 },
+    });
     const dataset = JSON.parse(fs.files.get('published/approved.json')!);
     expect(dataset.coverage.every((c: { status: string }) => c.status === 'unavailable')).toBe(
       true,

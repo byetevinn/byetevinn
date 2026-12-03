@@ -22,6 +22,7 @@ export const cfg = (fs: StateFs, over: Partial<PipelineConfig> = {}): PipelineCo
   synthetic: true,
   budget: 500,
   dryRun: false,
+  bootstrap: true,
   initialDays: 20,
   ...over,
 });
