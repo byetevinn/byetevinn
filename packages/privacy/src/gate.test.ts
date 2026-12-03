@@ -16,7 +16,7 @@ const CANARIES = {
   email: 'someone@example.test',
   path: '/home/user/secret-project',
   winPath: 'C:\\Users\\secret\\proj',
-  privateKey: '-----BEGIN RSA PRIVATE KEY-----',
+  privateKey: '-----BEGIN ' + 'RSA PRIVATE KEY-----',
   privateId: 'acme-internal-billing-repo',
 };
 
