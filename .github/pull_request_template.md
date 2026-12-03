@@ -8,16 +8,18 @@
 
 ## Alterações realizadas
 
-- 
+-
 
 ## Critérios de aceite
 
 <!-- Copie os critérios específicos das issues. Marque somente o comprovado. -->
-- [ ] 
+
+- [ ]
 
 ## Validações executadas
 
 <!-- Informe comandos e resultados. Não marque o que não foi executado. -->
+
 - [ ] Formatação
 - [ ] Lint
 - [ ] Typecheck

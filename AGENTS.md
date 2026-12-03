@@ -15,12 +15,12 @@ Escalar ao mantenedor apenas bloqueios reais: credenciais/permissões ausentes, 
 
 ## 2. Idiomas
 
-| Item | Idioma |
-|---|---|
-| Código, identificadores, branches, tipos/scopes de commit | Inglês |
-| Descrição de commits, issues, PRs, documentação técnica | Português |
-| `README.md` / `README.pt-BR.md` | Inglês / Português (BR) |
-| Analytics e dashboard | Inglês e português |
+| Item                                                      | Idioma                  |
+| --------------------------------------------------------- | ----------------------- |
+| Código, identificadores, branches, tipos/scopes de commit | Inglês                  |
+| Descrição de commits, issues, PRs, documentação técnica   | Português               |
+| `README.md` / `README.pt-BR.md`                           | Inglês / Português (BR) |
+| Analytics e dashboard                                     | Inglês e português      |
 
 Arquivos de documentação em lowercase, exceto convenções: `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE`.
 
