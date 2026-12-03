@@ -8,3 +8,16 @@
 - [0006 — Frequências e fallback](0006-frequencias-e-fallback.md)
 
 Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar novas (Zod, Octokit, React, Vite, Tailwind, Recharts, i18next, Playwright conforme as issues correspondentes).
+
+## Dependências aprovadas
+
+| Dependência | Uso | Justificativa |
+|---|---|---|
+| typescript (6.0), typescript-eslint | tipagem estrita, lint | Base obrigatória; 7.x ignorada até suporte do typescript-eslint |
+| zod | contratos e validação de respostas | Schemas explícitos (stack obrigatória) |
+| @octokit/core | transporte REST/GraphQL | Cliente oficial (stack obrigatória) |
+| vitest, tsx | testes e scripts | Stack obrigatória; scripts em TS sem nova linguagem |
+| eslint, prettier, husky, @commitlint/* | qualidade e commits | Governança (#2, #6) |
+| `node:sqlite` | **apenas** benchmark (`scripts/bench`) | Sem dependência; SQLite não adotado (ADR 0003) |
+
+Pendentes de aprovação ao serem adotadas: React, Vite, Tailwind, Recharts, i18next, Playwright (Wave 03).

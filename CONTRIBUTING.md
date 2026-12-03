@@ -28,3 +28,11 @@ pnpm check
 ## Métricas e limitações
 
 As métricas são indicadores de atividade agregados e não medem qualidade ou esforço humano. Detalhes de metodologia em `docs/metrics.md` (em construção).
+
+## Manutenção e suporte
+
+Projeto mantido por uma pessoa, em regime de melhor esforço, com agentes automatizados autorizados a integrar PRs que passem em `pnpm check` e na CI. Issues e PRs são respondidos sem prazo garantido. Somente a `main` é suportada. Dependências são atualizadas semanalmente pelo Dependabot, com revisão de compatibilidade (`AGENTS.md`, seção 15).
+
+## Divulgação de métricas
+
+O dashboard e os READMEs publicam apenas agregados autorizados. Métricas de atividade não medem qualidade nem esforço humano. Fontes privadas só entram com autorização explícita de coleta e de divulgação (`docs/privacy.md`).
