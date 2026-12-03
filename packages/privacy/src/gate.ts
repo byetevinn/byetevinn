@@ -19,10 +19,11 @@ export interface PublishContext {
 export interface PublishOptions {
   policy?: SuppressionPolicy;
   /**
-   * Previously published snapshot, or the explicit declaration that this is the first publication.
+   * Previously published snapshot, the explicit declaration that this is the first publication, or
+   * `invalidated` (previous snapshot exists but was produced under a different authorization).
    * Required: omitting it would silently disable snapshot-based protections (fail-closed).
    */
-  previous: PublicDataset | 'first-publication';
+  previous: PublicDataset | 'first-publication' | 'invalidated';
 }
 
 function parseStrict(input: unknown, code: PrivacyErrorCode = 'SCHEMA_INVALID'): PublicDataset {
@@ -52,7 +53,9 @@ function resolvePrevious(
   data: PublicDataset,
 ): PublicDataset | undefined {
   if (previous === undefined) throw new PrivacyError('PREVIOUS_STATE_MISSING');
-  if (previous === 'first-publication') return undefined;
+  // 'invalidated': a previous snapshot exists but must not constrain or feed this one (the
+  // authorization or methodology it was produced under changed). It is never treated as absent.
+  if (previous === 'first-publication' || previous === 'invalidated') return undefined;
   assertClean(previous);
   const parsed = parseStrict(previous, 'PREVIOUS_STATE_INVALID');
   if (Date.parse(parsed.generatedAt) > Date.parse(data.generatedAt))

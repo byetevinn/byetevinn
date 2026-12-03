@@ -8,55 +8,62 @@ import {
   type MetricId,
   type PublicDataset,
 } from '@byetevinn/contracts';
-import { mark, type Marks } from './marks.js';
+import type { Marks } from './marks.js';
 import type { ResolvedPolicy } from './policy.js';
 
 type Metrics = PublicDataset['periods'][number]['metrics'];
 type Value = NonNullable<Metrics[MetricId]>;
 
-const numeric = (v: Value | undefined): v is Value & { value: number } =>
+/** Numeric value a cell exposes, whatever its status (observed, partial, incomplete lower bound, zero). */
+const live = (v: Value | undefined): number | null =>
   v !== undefined &&
   typeof v.value === 'number' &&
-  (v.status === 'observed' || v.status === 'partial');
+  (v.status === 'observed' ||
+    v.status === 'partial' ||
+    v.status === 'incomplete' ||
+    v.status === 'zero')
+    ? v.value
+    : null;
 
-/** A change smaller than `minCount` between two published snapshots would reveal a small increment. */
+/**
+ * A change smaller than `minCount` between two published snapshots would reveal a small increment,
+ * even when the cell changed status in between (observed, partial, incomplete, zero are one family).
+ */
 function smallChange(kind: string, now: Value | undefined, before: Value | undefined, min: number) {
   if (kind !== 'count' && kind !== 'signed') return false;
-  if (!numeric(now) || !numeric(before) || now.status !== before.status) return false;
-  const delta = Math.abs(now.value - before.value);
+  const [a, b] = [live(now), live(before)];
+  if (a === null || b === null) return false;
+  const delta = Math.abs(a - b);
   return delta > 0 && delta < min;
 }
 
-function holdMetrics(
-  now: Metrics,
-  before: Metrics,
-  min: number,
-): { metrics: Metrics; unresolved: MetricId[] } {
+/** The previous number under the status the cell has now (so the period/status coherence holds). */
+function held(now: Value, prev: Value): Value {
+  const value = (prev as { value: number }).value;
+  if (now.status === 'partial') return { status: 'partial', value };
+  if (now.status === 'incomplete') return { status: 'incomplete', value };
+  return value === 0 ? { status: 'zero', value: 0 } : { status: 'observed', value };
+}
+
+function holdMetrics(now: Metrics, before: Metrics, min: number): Metrics {
   const out: Metrics = { ...now };
-  const held = new Set<MetricId>();
+  const hold = new Set<MetricId>();
   for (const [id, v] of definedMetrics(now)) {
-    if (smallChange(METRICS[id], v, before[id], min)) held.add(id);
+    if (smallChange(METRICS[id], v, before[id], min)) hold.add(id);
   }
   // Relation members move together: a held member alone would be recoverable by difference.
   for (const rel of RELATIONS) {
-    if (rel.some((id) => held.has(id))) rel.forEach((id) => held.add(id));
-  }
-  const unresolved: MetricId[] = [];
-  for (const id of held) {
-    const prev = before[id];
-    if (now[id] === undefined) continue;
-    if (prev !== undefined && prev.status === now[id]!.status)
-      (out as Record<string, unknown>)[id] = prev;
-    else unresolved.push(id);
+    if (rel.some((id) => hold.has(id))) rel.forEach((id) => hold.add(id));
   }
   for (const d of DERIVATIONS) {
-    if (now[d.derived] === undefined || !d.from.some((id) => held.has(id))) continue;
-    const prev = before[d.derived];
-    if (prev !== undefined && prev.status === now[d.derived]!.status)
-      (out as Record<string, unknown>)[d.derived] = prev;
-    else unresolved.push(d.derived);
+    if (d.from.some((id) => hold.has(id))) hold.add(d.derived);
   }
-  return { metrics: out, unresolved };
+  for (const id of hold) {
+    const [cur, prev] = [now[id], before[id]];
+    if (cur !== undefined && prev !== undefined && live(cur) !== null && live(prev) !== null)
+      (out as Record<string, unknown>)[id] = held(cur, prev);
+  }
+  return out;
 }
 
 /**
@@ -71,22 +78,39 @@ export function holdSmallChanges(
   previous: PublicDataset,
   policy: ResolvedPolicy,
 ): { data: PublicDataset; extra: Marks } {
-  const extra: Marks = new Set();
   const before = new Map(previous.periods.map((r) => [periodKey(r.period), r]));
   const periods = data.periods.map((rec) => {
     const prev = before.get(periodKey(rec.period));
-    if (!prev) return rec;
-    const { metrics, unresolved } = holdMetrics(rec.metrics, prev.metrics, policy.minCount);
-    for (const id of unresolved) extra.add(mark(periodKey(rec.period), id));
-    return { ...rec, metrics };
+    return prev
+      ? { ...rec, metrics: holdMetrics(rec.metrics, prev.metrics, policy.minCount) }
+      : rec;
   });
   const prevRecords = new Map(previous.records.map((r) => [recordKey(r), r]));
   const records = data.records.map((r) => {
     const prev = prevRecords.get(recordKey(r));
-    if (!prev || prev.status !== r.status || prev.value === null || r.value === null) return r;
+    const family = (x: typeof r): boolean => x.status === 'observed' || x.status === 'incomplete';
+    if (!prev || !family(prev) || !family(r) || prev.value === null || r.value === null) return r;
     const delta = Math.abs(r.value - prev.value);
-    const live = r.status === 'observed' || r.status === 'incomplete';
-    return live && delta > 0 && delta < policy.minCount ? prev : r;
+    return delta > 0 && delta < policy.minCount
+      ? { ...prev, status: r.status, coverage: r.coverage }
+      : r;
   });
-  return { data: { ...data, periods, records }, extra };
+  return {
+    data: { ...data, periods, records, languages: holdLanguages(data, previous) },
+    extra: new Set<string>(),
+  };
+}
+
+/** Language shares move only when the change reaches 2 points (never beyond 100% per basis). */
+function holdLanguages(data: PublicDataset, previous: PublicDataset): PublicDataset['languages'] {
+  const before = new Map(previous.languages.map((l) => [`${l.basis}|${l.language}`, l.percent]));
+  const next = data.languages.map((l) => {
+    const old = before.get(`${l.basis}|${l.language}`);
+    return old !== undefined && Math.abs(old - l.percent) < 2 ? { ...l, percent: old } : l;
+  });
+  for (const basis of ['repository-bytes', 'observed-changes'] as const) {
+    const total = next.filter((l) => l.basis === basis).reduce((a, l) => a + l.percent, 0);
+    if (total > 100) return data.languages;
+  }
+  return next;
 }

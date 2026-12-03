@@ -45,3 +45,10 @@ Política conservadora e documentada; **não** há garantia formal de privacidad
 | Coleta de fontes públicas                | permitida                                        |
 | Coleta de fontes privadas                | **não autorizada** — pendente do mantenedor (#7) |
 | Divulgação agregada de métricas privadas | **não autorizada** — pendente do mantenedor      |
+
+## Snapshots, invalidação e limites
+
+- **Primeira publicação legítima x perda de estado**: o pipeline grava snapshot aprovado, hashes e um marcador (`published/init.json`) **no mesmo commit journalado**. Só é "primeira publicação" quando nenhum dos três existe; snapshot ausente com marcador/hashes presentes é `previous-state-lost`; snapshot ilegível `previous-state-invalid`; hashes que não correspondem ao conteúdo, ou marcador ausente, `previous-state-inconsistent`. Em todos os casos a publicação é bloqueada, o estado é preservado e só o código sanitizado é reportado (`publication-blocked:state:<código>`; recusas do gate usam `publication-blocked:privacy:<CÓDIGO>`).
+- **Invalidação**: se a autorização ou a metodologia mudam, o snapshot anterior vira `invalidated` para o gate: não segura valores (divulgação adiada) nem é republicado. Não é tratado como ausente.
+- **Transições de status**: observed, partial, incomplete (limite inferior) e zero formam uma família numérica; variações menores que `minCount` entre snapshots são seguradas mesmo com mudança de status, inclusive em recordes, relações, derivados e linguagens (variação < 2 pontos).
+- **Limite**: conteúdo já divulgado publicamente (histórico Git, caches, cópias) **não pode ser recolhido** por esta ferramenta; a invalidação só impede novas publicações. Não se alega privacidade diferencial formal.
