@@ -36,7 +36,7 @@ Variáveis: `BYETEVINN_STATE_REPO` (`owner/nome`), `BYETEVINN_AUTOMATION_ENABLED
 1. Clone o repositório privado de estado em `.private-state/` e crie `authorization.json` (veja `docs/security/auth.md`).
 2. `pnpm metrics:sync --dry-run --state-dir .private-state` (simula, não grava).
 3. Primeira publicação, **explícita**: `pnpm metrics:sync --state-dir .private-state --bootstrap --anchor-file <caminho fora do estado>`. Sem `--bootstrap`, um estado publicado vazio bloqueia.
-4. Guarde o arquivo de âncora fora do diretório de estado (ele detecta perda e _rollback_).
+4. Guarde o arquivo de âncora **fora do diretório de estado**, idealmente em um local privado separado (outro repositório privado ou armazenamento do mantenedor). O template usa `.private-state/anchor/`, que protege contra perda parcial de `published/` mas **não** contra a perda do repositório de estado inteiro (finding N4 em `docs/quality/audit-2026-12.md`).
 
 ## 4. Publicação
 

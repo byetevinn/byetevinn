@@ -89,6 +89,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
         run: |
+          # A âncora fica em .private-state/anchor/: protege perda parcial, não a do repositório inteiro (runbook, N4).
           args=(--state-dir .private-state --budget "$BUDGET_INPUT" --anchor-file .private-state/anchor/publication.json)
           [ "$DRY_RUN_INPUT" = true ] && args+=(--dry-run)
           [ "$MODE_INPUT" = backfill ] && args+=(--from "$FROM_INPUT")
