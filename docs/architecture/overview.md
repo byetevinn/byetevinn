@@ -12,7 +12,7 @@ GitHub APIs ─► github-client ─► collection ─► storage (privado, JSON
 - Tempo e schema público: ADR 0004. CI e execução privilegiada: ADR 0005. Frequências: ADR 0006.
 - Privacidade: `docs/security/privacy.md`. Autenticação: `docs/security/auth.md`.
 
-Implementado até aqui: contratos, gate de privacidade, cliente GitHub, coleta, storage, metrics, pipeline local e CI. Rendering, dashboard e a automação agendada estão nas Waves 03–04.
+Implementado até aqui: contratos, gate de privacidade, cliente GitHub, coleta, storage, metrics, pipeline local, design system, i18n, renderizador SVG, dashboard estático e CI. A automação agendada e a publicação definitiva permanecem nas Waves 04–05.
 
 ## Arquitetura implementada (Wave 02)
 

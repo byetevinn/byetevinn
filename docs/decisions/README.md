@@ -20,5 +20,7 @@ Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar
 | eslint, prettier, husky, @commitlint/* | qualidade e commits | Governança (#2, #6) |
 | `node:fs`, `node:crypto` | persistência local (`packages/storage`) | Biblioteca padrão; sem dependência nova |
 | `node:sqlite` | **apenas** benchmark (`scripts/bench`) | Sem dependência; SQLite não adotado (ADR 0003) |
-
-Pendentes de aprovação ao serem adotadas: React, Vite, Tailwind, Recharts, i18next, Playwright (Wave 03).
+| react, react-dom, vite | aplicação estática (`apps/dashboard`) | Stack obrigatória da Wave 03 (#24) |
+| tailwindcss, lucide-react, recharts | UI, ícones e gráficos (`apps/dashboard`) | Stack obrigatória da Wave 03 (#24–#27) |
+| i18next, react-i18next | internacionalização EN/PT-BR no frontend | Stack obrigatória da Wave 03 (#24) |
+| @playwright/test, @testing-library/react, jsdom | smoke E2E e testes de componentes | Validação visual e de componentes (#24, #64) |

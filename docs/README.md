@@ -11,6 +11,6 @@
 | [Guias](guides/)               | [Setup](guides/setup.md) · [Operação](guides/operations.md)                                                                                                                             |
 | [Qualidade](quality/)          | [Benchmarks](quality/benchmarks.md)                                                                                                                                                     |
 | [Segurança](security/)         | [Privacidade](security/privacy.md) · [Autenticação e permissões](security/auth.md)                                                                                                      |
-| Design                         | `design/design-system.md` (criado com a identidade visual da Wave 03)                                                                                                                   |
+| [Design](design/)              | [Design System](design/design-system.md) · [Conteúdo profissional (preview)](design/profile-content.md) · [Mapeamento dos READMEs](preview/README-mapping.md) |
 
 Planejamento: [`roadmap.md`](roadmap.md) (progresso ponderado, melhorias transversais). Contribuição: [`../CONTRIBUTING.md`](../CONTRIBUTING.md). Segurança: [`../SECURITY.md`](../SECURITY.md).
