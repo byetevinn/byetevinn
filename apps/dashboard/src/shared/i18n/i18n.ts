@@ -56,6 +56,10 @@ const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'sel.issue.boundary_periods_excluded':
       'Periods only partly inside the range were left out (never pro-rated).',
     'sel.issue.no_covered_period': 'Try a coarser granularity or a wider range.',
+    'sync.lastPartial': 'Last partial update (not a full sync)',
+    'sync.lastAttempt': 'Last attempt',
+    'state.blocked':
+      'This dataset was invalidated or access was revoked; the previous snapshot is not shown.',
     'state.loading': 'Loading public engineering analytics…',
     'state.empty': 'No approved public dataset is available yet.',
     'state.error': 'Unable to load public dataset',
@@ -120,6 +124,10 @@ const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'sel.issue.boundary_periods_excluded':
       'Per�odos s� parcialmente dentro do intervalo foram omitidos (sem rateio).',
     'sel.issue.no_covered_period': 'Tente uma granularidade mais ampla ou um intervalo maior.',
+    'sync.lastPartial': '�ltima atualiza��o parcial (n�o � sincroniza��o integral)',
+    'sync.lastAttempt': '�ltima tentativa',
+    'state.blocked':
+      'Este dataset foi invalidado ou o acesso foi revogado; o snapshot anterior n�o � exibido.',
     'state.loading': 'Carregando analytics públicos de engenharia…',
     'state.empty': 'Nenhum dataset público aprovado disponível ainda.',
     'state.error': 'Não foi possível carregar o dataset público',
