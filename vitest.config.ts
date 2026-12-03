@@ -13,7 +13,7 @@ export default defineConfig({
         replacement: src('packages/contracts/src/fixtures.ts'),
       },
       {
-        find: /^@byetevinn\/(contracts|core|privacy|github-client|collection|storage)$/,
+        find: /^@byetevinn\/(contracts|core|privacy|github-client|collection|storage|metrics)$/,
         replacement: src('packages/$1/src/index.ts'),
       },
     ],

@@ -5,6 +5,8 @@ export function syntheticDataset(): PublicDataset {
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: '2026-02-05T12:00:00Z',
+    methodologyVersion: 'm1',
+    synthetic: true,
     displayTimezone: 'America/Sao_Paulo',
     sync: {
       state: 'ok',

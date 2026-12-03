@@ -16,6 +16,7 @@ export const EVENT_KINDS = [
   'issue.reopened.by-me',
   'review.submitted',
   'commit.authored',
+  'contribution.official',
 ] as const;
 
 export type EventKind = (typeof EVENT_KINDS)[number];
@@ -31,6 +32,31 @@ export const EventSchema = z
     sourceId: z.string(),
     /** Last update seen upstream; newer wins on merge. */
     updatedAt: z.iso.datetime(),
+    /** Official calendar day (`YYYY-MM-DD`, GitHub's own semantics); only `contribution.official`. */
+    day: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    /** Official contributions on `day`; only `contribution.official`. */
+    count: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+    /** Creation time of the pull request behind a merge event (cohort of the merge rate). */
+    createdAt: z.iso.datetime().optional(),
+    /** Seconds from creation to merge, only on merge events. */
+    cycleSeconds: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+    /** Line statistics of a commit: raw and after generated-file exclusions (methodology filters). */
+    code: z
+      .object({
+        rawAdded: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+        rawRemoved: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+        adjAdded: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+        adjRemoved: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+      })
+      .strict()
+      .refine(
+        (c) => c.adjAdded <= c.rawAdded && c.adjRemoved <= c.rawRemoved,
+        'adjusted_exceeds_raw',
+      )
+      .optional(),
   })
   .strict();
 

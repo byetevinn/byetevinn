@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import { PrivacyError, publishDataset, type ApprovedDataset } from './index.js';
 
-const AUTH = { authorized: true };
+const AUTH = { authorized: true, allowSynthetic: true };
 const base = (): any => structuredClone(syntheticDataset());
 const obs = (value: number) => ({ status: 'observed', value });
 const part = (value: number) => ({ status: 'partial', value });

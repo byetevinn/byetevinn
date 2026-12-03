@@ -1,5 +1,6 @@
 export type PrivacyErrorCode =
   | 'NOT_AUTHORIZED'
+  | 'SYNTHETIC_MISMATCH'
   | 'SENSITIVE_CONTENT'
   | 'SCHEMA_INVALID'
   | 'POLICY_INVALID'

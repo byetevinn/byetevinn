@@ -12,6 +12,8 @@ export type ApprovedDataset = PublicDataset & { readonly [approved]: true };
 export interface PublishContext {
   /** Explicit maintainer authorization for aggregated disclosure. Fail-closed when false. */
   authorized: boolean;
+  /** Set only for development/preview runs with fixtures; real publication leaves it unset. */
+  allowSynthetic?: boolean;
 }
 
 export interface PublishOptions {
@@ -72,6 +74,8 @@ export function publishDataset(
   const policy = validatePolicy(options?.policy ?? DEFAULT_POLICY);
   assertClean(input);
   const data = parseStrict(input);
+  if (data.synthetic !== (ctx.allowSynthetic === true))
+    throw new PrivacyError('SYNTHETIC_MISMATCH');
   const previous = resolvePrevious(options?.previous, data);
   let suppressed: PublicDataset;
   try {

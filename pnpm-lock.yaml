@@ -84,6 +84,22 @@ importers:
         specifier: ^4.0.0
         version: 4.6.7
 
+  packages/metrics:
+    dependencies:
+      '@byetevinn/collection':
+        specifier: workspace:*
+        version: link:../collection
+      '@byetevinn/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.0.0
+        version: 4.6.7
+    devDependencies:
+      '@byetevinn/privacy':
+        specifier: workspace:*
+        version: link:../privacy
+
   packages/privacy:
     dependencies:
       '@byetevinn/contracts':

@@ -1,0 +1,26 @@
+{
+  "name": "@byetevinn/metrics",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@byetevinn/collection": "workspace:*",
+    "@byetevinn/contracts": "workspace:*",
+    "zod": "^4.0.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "devDependencies": {
+    "@byetevinn/privacy": "workspace:*"
+  }
+}
