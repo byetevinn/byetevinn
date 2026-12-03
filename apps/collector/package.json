@@ -11,6 +11,7 @@
     "@byetevinn/metrics": "workspace:*",
     "@byetevinn/privacy": "workspace:*",
     "@byetevinn/storage": "workspace:*",
+    "@byetevinn/svg-renderer": "workspace:*",
     "zod": "^4.0.0"
   },
   "scripts": {
