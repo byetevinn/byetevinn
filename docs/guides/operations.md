@@ -1,6 +1,6 @@
 # Operação local do motor de métricas
 
-Tudo abaixo roda **localmente**, sem GitHub Actions. A automação agendada de produção continua reservada à Wave 04. O modo ao vivo (`sync` sem `--fixtures`) exige o `authorization.json` privado do mantenedor e um token (ver `docs/auth.md`) e **ainda não foi validado contra a API real** (#7); a simulação usa dados sintéticos determinísticos.
+Tudo abaixo roda **localmente**, sem GitHub Actions. A automação agendada de produção continua reservada à Wave 04. O modo ao vivo (`sync` sem `--fixtures`) exige o `authorization.json` privado do mantenedor e um token (ver `docs/security/auth.md`) e **ainda não foi validado contra a API real** (#7); a simulação usa dados sintéticos determinísticos.
 
 ## Comandos
 
@@ -36,7 +36,7 @@ Copia o estado para memória e executa tudo (coleta, agregação, gate). **Não*
 
 ## Limites
 
-Sem adaptador de repositório privado (apenas o contrato `StateFs`); Actions Cache/artefatos não são fonte permanente. Frequência de 5 minutos não está comprovada em produção (ver `docs/benchmarks.md`).
+Sem adaptador de repositório privado (apenas o contrato `StateFs`); Actions Cache/artefatos não são fonte permanente. Frequência de 5 minutos não está comprovada em produção (ver `docs/quality/benchmarks.md`).
 
 ## Observações operacionais
 

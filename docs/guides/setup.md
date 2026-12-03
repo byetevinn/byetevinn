@@ -17,7 +17,7 @@ Hooks: pre-commit (prettier + eslint) e commit-msg (commitlint). Variáveis: ver
 
 Os testes usam as fontes (alias do Vitest); os pacotes publicam `dist/`. Para scripts como `pnpm run doctor`, rode `pnpm build` antes.
 
-Links externos não são verificados (check offline e determinístico); alvos planejados no roadmap (READMEs, `docs/metrics.md`…) estão em `FUTURE_TARGETS` (`scripts/check-links.ts`).
+Links externos não são verificados (check offline e determinístico); alvos planejados no roadmap (READMEs, `docs/data/metrics.md`…) estão em `FUTURE_TARGETS` (`scripts/checks/check-links.ts`).
 
 ## CI remota
 

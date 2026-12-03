@@ -68,7 +68,7 @@ Repositório **público**; privacidade por padrão.
 
 ## 8. Dados e métricas
 
-Nunca inventar dados. Distinguir zero observado, indisponível, incompleto, parcial e futuro. Timestamps em UTC; exibição em `America/Sao_Paulo` com fuso identificado. Distinguir autoria de ação (PR criado vs. integrado, por quem). Linhas de código não são medida de qualidade ou esforço. Detalhes em `docs/metrics.md` (a criar em #3/#16+).
+Nunca inventar dados. Distinguir zero observado, indisponível, incompleto, parcial e futuro. Timestamps em UTC; exibição em `America/Sao_Paulo` com fuso identificado. Distinguir autoria de ação (PR criado vs. integrado, por quem). Linhas de código não são medida de qualidade ou esforço. Detalhes em `docs/data/metrics.md` (a criar em #3/#16+).
 
 ## 9. Handoffs, worktrees e multiagentes
 
@@ -131,4 +131,16 @@ A epic #1 não conta. Só contam issues integradas, validadas e fechadas. Não a
 - `.github/workflows/ci.yml` roda `pnpm check` em PRs e na `main` (Node 22 e 24), sem secrets e com permissões mínimas.
 - A `main` exige os checks `check (node 22)` e `check (node 24)` atualizados com a base, histórico linear e sem force push; sem exigir aprovação humana. Não desabilitar nem contornar essas regras (nem `--admin`).
 - Todo PR (inclusive documental) usa o template; validações não aplicáveis são justificadas, nunca marcadas como executadas.
-- Ambiente local recomendado: clone dentro do WSL (`docs/setup.md`); commits pelo git do WSL.
+- Ambiente local recomendado: clone dentro do WSL (`docs/guides/setup.md`); commits pelo git do WSL.
+
+## 17. Estrutura do repositório e organização de testes (regra permanente — issue #64)
+
+Vale para **todos** os workspaces atuais e futuros e para todos os agentes; não é restrita à rodada de refatoração.
+
+- **Monorepo** `apps/*` + `packages/*`. **Domain-first** nos packages (`src/<domínio>/`), **feature-first** no dashboard (`src/app/`, `src/features/<feature>/`, `src/shared/`). Cada feature concentra componentes, hooks, `lib`, tipos e testes; só vai para `shared/` o que é efetivamente reutilizado; sem ciclos entre features nem pastas globais genéricas. Sem níveis vazios ou subdivisões artificiais; `core` e workspaces pequenos podem usar `src/` plano com `src/tests/`.
+- **Fronteiras**: cada package expõe só `src/index.ts` (e subpaths explícitos, p.ex. `@byetevinn/contracts/fixtures`); proibido importar internals de outro package por caminho relativo ou `dist/`.
+- **Testes — colocação híbrida**: testes unitários e de componentes ficam em `tests/` **dentro do domínio/feature** (`src/<domínio>/tests/*.test.ts[x]`), irmã da implementação; nunca misturados com arquivos de implementação; nome `tests/` (não `__tests__/`); sem pastas vazias; helpers específicos ficam no mesmo `tests/`. Integração transversal em `<workspace>/tests/integration/`, E2E (Playwright, `*.spec.ts[x]`, config própria) em `<workspace>/tests/e2e/`, fixtures e helpers compartilhados em `<workspace>/tests/fixtures/` e `tests/helpers/`. Não espelhar `src/` numa árvore global de testes nem criar workspace global de testes.
+- **Build**: builds excluem `**/tests/**`, `*.test.*`, `*.spec.*`; typecheck inclui `src` e `tests`; suporte exclusivo de testes não pode ser importado por código de produção nem entrar em `dist` ou no bundle (`verify:build` falha se `dist` contiver testes). Fixtures de desenvolvimento/preview têm API explícita e isolada e são sempre identificadas como sintéticas.
+- **Limites**: 300 linhas (implementação) e 400 (testes, incluindo `tests/**`, `.spec.*`).
+- **Docs** em `docs/{architecture,data,decisions,design,governance,guides,quality,security}` com índice em `docs/README.md` (caminhos estáveis: `docs/roadmap.md`, `docs/decisions/`). **Scripts** em `scripts/{bench,checks,diagnostics,lib,tests}`; comandos `pnpm` são estáveis.
+- Mudanças estruturais usam `git mv`, ficam em PRs separados de mudanças de lógica e preservam o histórico.

@@ -1,6 +1,6 @@
 # ADR 0003 — Persistência privada e publicação
 
-- Status: **aceito** (benchmark inicial em `docs/benchmarks.md`, dados sintéticos). A persistência de produção é implementada na issue #15.
+- Status: **aceito** (benchmark inicial em `docs/quality/benchmarks.md`, dados sintéticos). A persistência de produção é implementada na issue #15.
 
 ## Decisão: JSON particionado por mês
 

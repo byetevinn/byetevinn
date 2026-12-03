@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { limitFor } from '../packages/core/src/line-limits.js';
+import { limitFor } from '../../packages/core/src/line-limits.js';
 
 /** Generated files and lockfiles are exempt (documented in AGENTS.md). */
 const EXEMPT = [/pnpm-lock\.yaml$/, /\.generated\./];

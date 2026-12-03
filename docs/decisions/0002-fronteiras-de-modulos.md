@@ -24,3 +24,10 @@ Planejados (criados só com a issue correspondente): `storage` (#15), `metrics` 
 - Adicionar métrica = alterar o catálogo (mudança de contrato revisada, bump de `schemaVersion`).
 - Módulos não importam internals uns dos outros; consomem `exports`.
 - Falha em qualquer etapa interrompe o pipeline e preserva o último snapshot válido.
+
+## Revisão — organização por domínio e testes colocados (issue #64)
+
+- Status: aceito. Estrutura definitiva e regra permanente (ver `AGENTS.md`, seção 17).
+- **Packages domain-first**: `collection` (events, identity, sources, contributions), `contracts` (metrics, periods, records, dataset, fixtures), `github-client` (transport, requests, pagination, diagnostics), `metrics` (aggregation, indicators, periods, records, dataset), `privacy` (validation, suppression, escaping), `storage` (filesystem, transactions, persistence, maintenance), `core` (plano). **Collector**: `cli`, `pipeline`, `collectors` (contrato, `github/`, `simulation/`), `publication`, `state`. **Dashboard** (feature-first): `app`, `features/*`, `shared`.
+- **Testes**: colocação híbrida. Unitários/componentes em `tests/` do domínio ou feature; integração transversal, E2E, fixtures e helpers compartilhados em `tests/` na raiz do workspace. Sem `__tests__/`, sem espelhar `src/`, sem workspace global de testes. Build/bundle excluem testes e suporte de teste; fixtures sintéticas só por API explícita (`@byetevinn/contracts/fixtures`).
+- **Consequências**: imports relativos dentro do package refletem o domínio; a API pública (`index.ts`, `exports`) e os nomes dos workspaces não mudam.

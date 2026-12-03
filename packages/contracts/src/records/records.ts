@@ -20,7 +20,7 @@ export function recordSpan(p: string): { start: string; end: string } {
 const Year = z.number().int().min(2000).max(2200);
 
 /**
- * Tie policy (deterministic, documented in docs/metrics.md): every tied period is a record
+ * Tie policy (deterministic, documented in docs/data/metrics.md): every tied period is a record
  * holder; `periods` lists them in ascending order, truncated to the earliest MAX_TIE_PERIODS,
  * and `tieCount` is the full number of tied periods.
  */
