@@ -1,5 +1,5 @@
 import { PublicDatasetSchema, type PublicDataset } from '@byetevinn/contracts';
-import { PrivacyError, type Diagnostic } from './errors.js';
+import { PrivacyError, type Diagnostic, type PrivacyErrorCode } from './errors.js';
 import { DEFAULT_POLICY, validatePolicy, type SuppressionPolicy } from './policy.js';
 import { safePath } from './safe-path.js';
 import { findSensitiveStrings } from './scan.js';
@@ -16,11 +16,14 @@ export interface PublishContext {
 
 export interface PublishOptions {
   policy?: SuppressionPolicy;
-  /** Previously published snapshot, for sticky suppression. */
-  previous?: PublicDataset;
+  /**
+   * Previously published snapshot, or the explicit declaration that this is the first publication.
+   * Required: omitting it would silently disable snapshot-based protections (fail-closed).
+   */
+  previous: PublicDataset | 'first-publication';
 }
 
-function parseStrict(input: unknown): PublicDataset {
+function parseStrict(input: unknown, code: PrivacyErrorCode = 'SCHEMA_INVALID'): PublicDataset {
   const parsed = PublicDatasetSchema.safeParse(input);
   if (parsed.success) return parsed.data;
   // Only issue codes, our own constant custom codes and sanitized paths: never zod messages.
@@ -28,7 +31,7 @@ function parseStrict(input: unknown): PublicDataset {
     code: i.code === 'custom' && /^[a-z_]+$/.test(i.message) ? i.message : i.code,
     path: safePath(i.path),
   }));
-  throw new PrivacyError('SCHEMA_INVALID', diagnostics);
+  throw new PrivacyError(code, diagnostics);
 }
 
 function assertClean(input: unknown): void {
@@ -41,6 +44,20 @@ function assertClean(input: unknown): void {
   }
 }
 
+/** Previous state must be explicit, valid and not newer than the dataset being published. */
+function resolvePrevious(
+  previous: PublishOptions['previous'] | undefined,
+  data: PublicDataset,
+): PublicDataset | undefined {
+  if (previous === undefined) throw new PrivacyError('PREVIOUS_STATE_MISSING');
+  if (previous === 'first-publication') return undefined;
+  assertClean(previous);
+  const parsed = parseStrict(previous, 'PREVIOUS_STATE_INVALID');
+  if (Date.parse(parsed.generatedAt) > Date.parse(data.generatedAt))
+    throw new PrivacyError('PREVIOUS_STATE_INCONSISTENT');
+  return parsed;
+}
+
 /**
  * The only route to a publishable dataset. Fail-closed order: authorization, sensitive-content
  * scan, strict contract validation, mandatory suppression, then re-validation and re-scan of the
@@ -49,13 +66,13 @@ function assertClean(input: unknown): void {
 export function publishDataset(
   input: unknown,
   ctx: PublishContext,
-  options: PublishOptions = {},
+  options: PublishOptions,
 ): ApprovedDataset {
   if (!ctx.authorized) throw new PrivacyError('NOT_AUTHORIZED');
-  const policy = validatePolicy(options.policy ?? DEFAULT_POLICY);
+  const policy = validatePolicy(options?.policy ?? DEFAULT_POLICY);
   assertClean(input);
   const data = parseStrict(input);
-  const previous = options.previous === undefined ? undefined : parseStrict(options.previous);
+  const previous = resolvePrevious(options?.previous, data);
   let suppressed: PublicDataset;
   try {
     suppressed = applySuppression(data, policy, previous);

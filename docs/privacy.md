@@ -20,16 +20,23 @@ Erros carregam apenas **código** e **caminho sanitizado** (chaves fora do contr
 
 ### Política de supressão
 
+Política conservadora e documentada; **não** há garantia formal de privacidade diferencial.
+
 1. Contagens não nulas abaixo de `minCount` (padrão 5; mínimo configurável 2) são suprimidas; zero real permanece.
-2. Relações aritméticas exatas (`linesModified = added + removed`; `netGrowth = added − removed`): suprimir um membro suprime todos.
-3. Hierarquia dia → mês → ano: um total não pode ficar público ao lado de uma parte suprimida.
-4. Persistência entre snapshots: célula suprimida no snapshot anterior permanece suprimida (impede inferência por diferença).
+2. Relações aritméticas do catálogo (`ARITHMETIC`, versionado): `linesModified = added + removed`, `netGrowth = added − removed`, `excludedVolume = rawVolume − adjustedVolume`. Suprimir um membro suprime todos.
+3. Derivados (`DERIVATIONS`: médias, taxa de integração, mediana): ocultos com qualquer fonte oculta, e também quando uma fonte (denominador/tamanho da amostra) não é publicada.
+4. Sobreposição de períodos: toda célula publicada que se sobreponha a uma célula oculta (dia→mês→ano, janelas móveis de 30/365 dias, períodos personalizados, histórico) e não esteja estritamente dentro dela é ocultada.
+5. Recordes: ocultos quando o valor é pequeno, quando o período aponta para célula oculta (ou de métrica relacionada), ou quando foram ocultos no snapshot anterior; recordes de métricas relacionadas (mesma janela e granularidade) são ocultos juntos.
+6. Linguagens: participações abaixo de `minLanguagePercent` (padrão 1%) são descartadas e as demais arredondadas para baixo (percentual inteiro).
+7. Estado anterior obrigatório: `previous` deve ser o snapshot publicado anterior (validado; não pode ser mais novo que o atual) ou `'first-publication'` explícito. Ausente → `PREVIOUS_STATE_MISSING`; inválido → `PREVIOUS_STATE_INVALID`; inconsistente → `PREVIOUS_STATE_INCONSISTENT`.
+8. Divulgação adiada: se um valor ou recorde mudou menos que `minCount` desde o snapshot anterior, o valor anterior é republicado (membros de uma relação e derivados andam juntos). Persistência de ocultação vale apenas para períodos fechados; períodos abertos são reavaliados a cada snapshot.
+9. Se as regras produzirem um dataset incoerente, a validação de contrato rejeita e a publicação é **bloqueada** (fail-closed).
 
 ### Limitações conhecidas
 
-- Janelas móveis e períodos personalizados não participam da propagação hierárquica; diferenças entre janelas sobrepostas ainda podem revelar contagens pequenas.
 - A varredura de strings é defesa em profundidade; a barreira principal é o catálogo fechado.
-- Não há garantia formal de privacidade diferencial.
+- Linguagens: somente arredondamento e limiar; sem proteção contra inferência entre snapshots.
+- O gate é validado para o núcleo; a integração dos publicadores (JSON, CSV, SVG, Pages) e os testes de privacidade ponta a ponta continuam obrigatórios em #19, #22, #28 e #30.
 
 ## Autorizações
 

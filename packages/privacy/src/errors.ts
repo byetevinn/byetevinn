@@ -3,7 +3,10 @@ export type PrivacyErrorCode =
   | 'SENSITIVE_CONTENT'
   | 'SCHEMA_INVALID'
   | 'POLICY_INVALID'
-  | 'SUPPRESSION_FAILED';
+  | 'SUPPRESSION_FAILED'
+  | 'PREVIOUS_STATE_MISSING'
+  | 'PREVIOUS_STATE_INVALID'
+  | 'PREVIOUS_STATE_INCONSISTENT';
 
 export interface Diagnostic {
   /** Rule or validation code (never input text). */

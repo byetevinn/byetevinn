@@ -19,6 +19,7 @@ export function syntheticDataset(): PublicDataset {
         state: 'complete',
         metrics: {
           prsCreated: { status: 'observed', value: 12 },
+          prsMergedAuthored: { status: 'observed', value: 10 },
           issuesCreated: { status: 'zero', value: 0 },
           linesAdded: { status: 'observed', value: 900 },
           linesRemoved: { status: 'observed', value: 1000 },
