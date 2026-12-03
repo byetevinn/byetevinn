@@ -208,3 +208,25 @@ describe('graphql', () => {
     expect(calls).toHaveLength(2);
   });
 });
+
+describe('error surfaces (F02)', () => {
+  it('schema failures never echo response values', async () => {
+    const secret = 'ghp_' + 'z'.repeat(36);
+    const { transport } = scripted([ok({ n: secret })]);
+    const c = createGithubClient({ transport, env: noSleep });
+    const err = await c.rest('/x', undefined, schema).catch((e: unknown) => e);
+    expect(String((err as Error).message)).not.toContain(secret);
+    expect(JSON.stringify(err)).not.toContain(secret);
+  });
+
+  it('invalid cached data on 304 is a sanitized error, not a ZodError', async () => {
+    let n = 0;
+    const transport: Transport = async () =>
+      n++ === 0 ? ok({ n: 1 }, { etag: '"e"' }) : { status: 304, headers: {}, data: null };
+    const c = createGithubClient({ transport, env: noSleep });
+    await c.rest('/x', undefined, schema);
+    await expect(c.rest('/x', undefined, z.object({ n: z.string() }))).rejects.toMatchObject({
+      kind: 'invalid-response',
+    });
+  });
+});
