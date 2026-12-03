@@ -13,16 +13,18 @@ Fonte de verdade: issue #1 e issues da milestone `v1.0.0`. Este arquivo espelha 
 | Frente                          | Peso | Issues         | Concluídas       |                      Contribuição (exata) |
 | ------------------------------- | ---: | -------------- | ---------------- | ----------------------------------------: |
 | A — Viabilidade e fundação      |  10% | #3, #4, #5, #6 | #4, #5, #6 (3/4) |                                      7,5% |
-| B — Governança e segurança      |  10% | #2, #7, #8, #9 | #2, #8 (2/4)     |                                        5% |
+| B — Governança e segurança      |  10% | #2, #7, #8, #9 | #2 (1/4)         |                                      2,5% |
 | C — Coleta e persistência       |  25% | #10–#15        | #10 (1/6)        |                            25/6 ≈ 4,1667% |
 | D — Motor de métricas           |  15% | #16–#19        | —                |                                        0% |
 | E — Identidade visual e READMEs |  12% | #20–#23        | —                |                                        0% |
 | F — Dashboard interativo        |  15% | #24–#28        | —                |                                        0% |
 | G — Automação e publicação      |   8% | #29–#31        | —                | 0% (CI remota básica antecipada, ver #31) |
 | H — Homologação e release       |   5% | #32–#33        | —                |                                        0% |
-| **Total**                       | 100% | 32             | 6/32             |                     **16,67%** (16,6666…) |
+| **Total**                       | 100% | 32             | 5/32             |                     **14,17%** (14,1666…) |
 
-Por onda: 1 (A+B, 20%) = 12,5%; 2 (C+D, 40%) = 4,17%; demais 0%.
+Por onda: 1 (A+B, 20%) = 10%; 2 (C+D, 40%) = 4,17%; demais 0%.
+
+A #8 foi **reaberta** (F17): o gate do núcleo está homologado, mas o teste ponta a ponta do pipeline local e a integração por formato (redistribuída formalmente para #19, #22, #28 e #30, sem reduzir o nível de segurança) ainda não existem. O percentual anterior (16,67%) contava a #8 como fechada.
 
 ## Wave 01 — pendências
 
