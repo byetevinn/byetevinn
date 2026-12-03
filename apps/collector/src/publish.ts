@@ -3,17 +3,28 @@ import {
   buildFrom,
   classifyChange,
   contentHashes,
-  invalidatesPrevious,
+  authorizationHash,
   type ChangeKind,
   type ContentHashes,
   type Coverage,
   type DayState,
 } from '@byetevinn/metrics';
 import { publishDataset, type SuppressionPolicy } from '@byetevinn/privacy';
-import { canonical, type StateFs } from '@byetevinn/storage';
+import { canonical, commitFiles, type StateFs } from '@byetevinn/storage';
 
 const APPROVED = 'published/approved.json';
 const HASHES = 'published/hashes.json';
+/** Written with the first publication: its presence makes a missing snapshot a loss, not a beginning. */
+const MARKER = 'published/init.json';
+
+export class PublishStateError extends Error {
+  constructor(
+    readonly code: 'previous-state-lost' | 'previous-state-invalid' | 'previous-state-inconsistent',
+  ) {
+    super(`publish state error [${code}]`);
+    this.name = 'PublishStateError';
+  }
+}
 
 export interface PublishInput {
   fs: StateFs;
@@ -48,25 +59,69 @@ export interface PublishResult {
   hashes: ContentHashes;
 }
 
-async function readJson(fs: StateFs, path: string): Promise<unknown | null> {
-  const raw = await fs.read(path);
-  if (raw === null) return null;
+async function readRaw(fs: StateFs, path: string): Promise<string | null> {
+  return fs.read(path);
+}
+
+function parseJson(raw: string): unknown {
   try {
     return JSON.parse(raw);
   } catch {
-    throw new Error('published state unreadable'); // fail closed: never fall back to "first publication"
+    throw new PublishStateError('previous-state-invalid');
   }
 }
 
 /**
- * candidate -> contract validation -> privacy gate -> approved. The previous approved snapshot
- * feeds the gate (deferred disclosure); an unreadable one blocks instead of being ignored.
- * Nothing is rewritten when the effective content did not change, and a dry run never writes.
+ * First publication is legitimate only when nothing was ever published (no snapshot, hashes or
+ * marker). A marker or hashes without a readable snapshot is a loss; a snapshot whose hashes do not
+ * match its content, or without its marker, is inconsistent. Both block: they are never "first".
+ */
+async function readPrevious(
+  fs: StateFs,
+): Promise<{ dataset: PublicDataset; hashes: ContentHashes } | null> {
+  const [raw, hashesRaw, marker] = await Promise.all([
+    readRaw(fs, APPROVED),
+    readRaw(fs, HASHES),
+    readRaw(fs, MARKER),
+  ]);
+  if (raw === null && hashesRaw === null && marker === null) return null;
+  if (raw === null) throw new PublishStateError('previous-state-lost');
+  if (hashesRaw === null || marker === null)
+    throw new PublishStateError('previous-state-inconsistent');
+  const parsed = PublicDatasetSchema.safeParse(parseJson(raw));
+  if (!parsed.success) throw new PublishStateError('previous-state-invalid');
+  const hashes = parseJson(hashesRaw) as ContentHashes;
+  const again = contentHashes(parsed.data, '-');
+  if (
+    hashes.metrics !== again.metrics ||
+    hashes.coverage !== again.coverage ||
+    hashes.methodology !== again.methodology
+  )
+    throw new PublishStateError('previous-state-inconsistent');
+  return { dataset: parsed.data, hashes };
+}
+
+/**
+ * candidate -> contract validation -> privacy gate -> approved. The previous snapshot feeds the gate
+ * (deferred disclosure) only while the authorization and methodology are unchanged; otherwise it is
+ * `invalidated` (never treated as absent and never republished). Snapshot, hashes and marker are
+ * committed together (journaled), so a crash cannot leave a mixed publication. Nothing is rewritten
+ * when the content did not change, and a dry run never writes. Content already published publicly
+ * cannot be recalled by any of this.
  */
 export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
-  const previousRaw = await readJson(i.fs, APPROVED);
-  const previous = previousRaw === null ? null : PublicDatasetSchema.parse(previousRaw);
-  const prevHashes = (await readJson(i.fs, HASHES)) as ContentHashes | null;
+  const prior = await readPrevious(i.fs);
+  const previous = prior?.dataset ?? null;
+  const prevHashes = prior?.hashes ?? null;
+  const authChanged =
+    prevHashes !== null && prevHashes.authorization !== authorizationHash(i.fingerprint);
+  const methodChanged = previous !== null && previous.methodologyVersion !== i.methodologyVersion;
+  const gatePrevious =
+    previous === null
+      ? ('first-publication' as const)
+      : authChanged || methodChanged
+        ? ('invalidated' as const)
+        : previous;
   const prev = previous?.sync;
   const syncRun = i.sync.mode === 'sync' && i.sync.outcome !== 'none';
   const lastAttemptAt = syncRun ? i.nowIso : (prev?.lastAttemptAt ?? null);
@@ -85,40 +140,41 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
       : i.sync.outcome === 'partial'
         ? 'partial'
         : 'failed';
-  const lastChangeAt = prev?.lastChangeAt ?? null;
-  // A change is only ever observed by a sync that (at least partly) succeeded; never dated after it.
   const lastSyncAt =
     [lastFullSyncAt, lastPartialSyncAt]
       .filter((x): x is string => x !== null)
       .sort()
       .at(-1) ?? null;
-  const sync = (changeAt: string | null): PublicDataset['sync'] => ({
+  // A change is only observed by a sync that (at least partly) succeeded; never dated after it.
+  const sync = (changed: boolean): PublicDataset['sync'] => ({
     state,
     lastAttemptAt,
     lastPartialSyncAt,
     lastFullSyncAt,
-    lastChangeAt: changeAt === null ? null : lastSyncAt,
+    lastChangeAt: changed ? lastSyncAt : (prev?.lastChangeAt ?? null),
     lastFullReconcileAt,
   });
-  const input = (changeAt: string | null) => ({
-    events: [],
-    disclosed: new Set<string>(),
-    coverage: i.coverage,
-    generatedAt: i.nowIso,
-    methodologyVersion: i.methodologyVersion,
-    sync: sync(changeAt),
-    languages: i.languages,
-    synthetic: i.synthetic,
-    ...(i.dataScope && { dataScope: i.dataScope }),
-    ...(i.granularity && { granularity: i.granularity }),
-  });
-  const run = (changeAt: string | null): PublicDataset =>
+  const run = (changed: boolean): PublicDataset =>
     publishDataset(
-      buildFrom(input(changeAt), i.state).dataset,
+      buildFrom(
+        {
+          events: [],
+          disclosed: new Set<string>(),
+          coverage: i.coverage,
+          generatedAt: i.nowIso,
+          methodologyVersion: i.methodologyVersion,
+          sync: sync(changed),
+          languages: i.languages,
+          synthetic: i.synthetic,
+          ...(i.dataScope && { dataScope: i.dataScope }),
+          ...(i.granularity && { granularity: i.granularity }),
+        },
+        i.state,
+      ).dataset,
       { authorized: i.authorized, allowSynthetic: i.synthetic },
-      { previous: previous ?? 'first-publication', ...(i.policy && { policy: i.policy }) },
+      { previous: gatePrevious, ...(i.policy && { policy: i.policy }) },
     );
-  const provisional = run(lastChangeAt);
+  const provisional = run(false);
   const hashes = contentHashes(provisional, i.fingerprint);
   const change = classifyChange(
     prevHashes,
@@ -128,13 +184,14 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
     JSON.stringify({ ...provisional.sync, lastChangeAt: null }),
   );
   const changed = change !== 'none' && change !== 'status-only';
-  // A change is only observed by a successful sync, so it can never be dated after it.
-  const approved = changed ? run(i.nowIso) : provisional;
+  const approved = changed ? run(true) : provisional;
   const written = !i.dryRun && change !== 'none';
   if (written) {
-    if (invalidatesPrevious(change)) await i.fs.remove(APPROVED);
-    await i.fs.writeAtomic(APPROVED, canonical(approved));
-    await i.fs.writeAtomic(HASHES, canonical(hashes));
+    await commitFiles(i.fs, [
+      [APPROVED, canonical(approved)],
+      [HASHES, canonical(hashes)],
+      [MARKER, JSON.stringify({ version: 1, initializedAt: previous ? undefined : i.nowIso })],
+    ]);
   }
   return { approved, change, written, hashes };
 }

@@ -19,6 +19,9 @@ export function canonicalJson(value: unknown): string {
 
 const h = (v: unknown): string => createHash('sha256').update(canonicalJson(v)).digest('hex');
 
+/** Digest of the private authorization fingerprint, comparable without recomputing a dataset. */
+export const authorizationHash = (fingerprint: string): string => h(fingerprint);
+
 export interface ContentHashes {
   metrics: string;
   coverage: string;
@@ -41,7 +44,7 @@ export function contentHashes(d: PublicDataset, authorizationFingerprint: string
     methodologyVersion: d.methodologyVersion,
     tz: d.displayTimezone,
   });
-  const authorization = h(authorizationFingerprint);
+  const authorization = authorizationHash(authorizationFingerprint);
   return {
     metrics,
     coverage,

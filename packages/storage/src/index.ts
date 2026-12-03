@@ -7,3 +7,4 @@ export * from './retention.js';
 export { canonical } from './canon.js';
 export { ymOf } from './partitions.js';
 export type { Delta } from './partitions.js';
+export { commitFiles, recover, sha256, type TxnFiles } from './txn.js';

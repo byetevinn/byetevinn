@@ -10,7 +10,7 @@ import {
 import type { SuppressionPolicy } from '@byetevinn/privacy';
 import type { Coverage } from '@byetevinn/metrics';
 import { coverageFrom } from './coverage.js';
-import { approveAndStore } from './publish.js';
+import { approveAndStore, PublishStateError } from './publish.js';
 import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
 import { reconcileSource, type ReconcileTotals } from './reconcile.js';
 import { authFingerprint, loadDayState } from './state-cache.js';
@@ -226,7 +226,9 @@ async function execute(
     });
     published = { change: r.change, written: r.written };
   } catch (e) {
-    block = `publication-blocked:${(e as { code?: string }).code ?? 'invalid'}`;
+    const code = (e as { code?: string }).code ?? 'invalid';
+    // Operational/state failures and privacy gate refusals are reported distinctly.
+    block = `publication-blocked:${e instanceof PublishStateError ? 'state' : 'privacy'}:${code}`;
   }
   const byCollector: RunReport['byCollector'] = {};
   for (const { collector, out } of outcomes) {
