@@ -45,6 +45,13 @@ export const AuthorizationFileSchema = z
     gitPaths: z.record(z.string(), z.string()).default({}),
     /** Daily cells are published only if requested here AND every disclosed source is public. */
     dailyGranularity: z.boolean().default(false),
+    /**
+     * The official contribution calendar is an aggregate that may include sources the credential can
+     * see but that were never individually authorized, and the API cannot delimit its origin. It is
+     * therefore NEVER disclosed because `official:<login>` is allowlisted: the maintainer must also
+     * acknowledge that limitation here. Default: withheld.
+     */
+    officialAggregate: z.enum(['withheld', 'acknowledged']).default('withheld'),
     /** Extra authorized branches read besides the default one. */
     branches: z.array(z.string().regex(/^[A-Za-z0-9._\/-]{1,100}$/)).default([]),
   })
@@ -122,7 +129,8 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     inventory,
     baselines,
   );
-  if (allow.disclose.has(official)) disclose.add(official);
+  if (allow.disclose.has(official) && auth.officialAggregate === 'acknowledged')
+    disclose.add(official);
   // Collection: only allowlisted, still accessible, non-fork repositories (a new source is never added automatically).
   const collect = new Set([
     ...repoKeys(allow.collect).filter((k) => {

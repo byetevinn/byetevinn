@@ -102,8 +102,11 @@ function parseCommitCursor(raw: string | null): { bi: number; pg: number; offset
 
 /**
  * Commits authored by the target (author, authorized aliases, co-author trailers) on the default
- * branch and on explicitly authorized extra branches. The remote author filter is only used when no
- * alias exists, so co-authorship is never lost. Merge commits (more than one parent) are not counted
+ * branch and on explicitly authorized extra branches. There is deliberately NO remote author filter:
+ * the API matches only the primary author, so filtering remotely would hide commits where the target
+ * is a co-author (trailer) or uses an authorized e-mail alias. Attribution is decided locally
+ * (`normalizeCommit`); the scan stays bounded by the shared request budget and the sync window, and
+ * a budget pause is reported as a gap, never as complete coverage. Merge commits (more than one parent) are not counted
  * and carry no diff, so merges and squashes never double count. Statistics come from the paginated,
  * total-checked commit detail; when it cannot be trusted the authorized local Git fallback is used
  * (and compared with the API totals); otherwise the commit has no statistics and a gap is reported.
@@ -134,7 +137,6 @@ export function commitsCollector(
           per_page: PER_PAGE,
           page: pg,
           ...(branch && { sha: branch }),
-          ...(ctx.who.emails.length === 0 && { author: ctx.who.login }),
         },
         z.array(Item),
         { signal: req.signal },
