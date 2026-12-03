@@ -40,17 +40,27 @@ export function coverageFrom(
     const names = collectors.filter((c) => c.kind === kind).map((c) => c.name);
     const expected = sources.filter((s) => s.kinds.includes(kind) && disclosed.has(s.id));
     const per = expected.map((s) => {
-      const mine = checkpoints.filter(
+      const of = (suffix: string) =>
+        checkpoints.filter(
+          (cp) => cp.sourceId === s.id && names.some((n) => cp.collector === n + suffix),
+        );
+      const mine = [...of(''), ...of(':backfill')];
+      // A complete, gap-free reconciliation is evidence: it proves its window and resolves gaps inside it.
+      const proofs = of(':reconcile').filter(
         (cp) =>
-          cp.sourceId === s.id &&
-          names.some((n) => cp.collector === n || cp.collector === `${n}:backfill`),
+          cp.state === 'complete' &&
+          cp.gaps.length === 0 &&
+          cp.window !== null &&
+          cp.coveredThrough !== null,
       );
-      const intervals = mine
+      const intervals = [...mine, ...proofs]
         .filter((cp) => cp.coveredThrough !== null && cp.window !== null && cp.state !== 'failed')
         .map((cp) => ({ from: spDay(cp.window!.from), to: spDay(cp.coveredThrough!) }));
       const best = merge(intervals).pop() ?? null;
-      const gaps = mine.some((cp) => cp.gaps.length > 0);
-      return { best, clean: best !== null && !gaps };
+      const open = mine
+        .flatMap((cp) => cp.gaps)
+        .filter((g) => !proofs.some((p) => p.window!.from <= g.from && p.window!.to >= g.to));
+      return { best, clean: best !== null && open.length === 0 };
     });
     const found = per.filter((p) => p.best !== null);
     if (expected.length === 0 || found.length === 0)

@@ -166,7 +166,7 @@ async function execute(
   const checkpoints: Checkpoint[] = [];
   for (const c of cfg.collectors) {
     for (const s of cfg.sources.filter((x) => x.kinds.includes(c.kind))) {
-      for (const n of [c.name, `${c.name}:backfill`]) {
+      for (const n of [c.name, `${c.name}:backfill`, `${c.name}:reconcile`]) {
         const cp = await store.loadCheckpoint(n, s.id);
         if (cp) checkpoints.push(cp);
       }
