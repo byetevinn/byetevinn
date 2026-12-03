@@ -2,11 +2,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkContracts } from './check-contracts.js';
-import { brokenLinks } from './check-links.js';
-import { findLeaks } from './check-privacy.js';
-import { findViolations } from './check-lines.js';
-import { checkArtifacts } from './verify-build.js';
+import { checkContracts } from '../checks/check-contracts.js';
+import { brokenLinks } from '../checks/check-links.js';
+import { findLeaks } from '../checks/check-privacy.js';
+import { findViolations } from '../checks/check-lines.js';
+import { checkArtifacts } from '../checks/verify-build.js';
 
 function tmp(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'byetevinn-'));
@@ -22,7 +22,7 @@ describe('check:links', () => {
   it('accepts existing, external, anchor and planned-future targets', () => {
     const root = tmp({
       'README.md':
-        '[a](docs/a.md) [e](https://example.test) [h](#top) [f](README.pt-BR.md) [m](docs/metrics.md#x)',
+        '[a](docs/a.md) [e](https://example.test) [h](#top) [f](README.pt-BR.md) [m](docs/design/design-system.md#x)',
       'docs/a.md': 'ok',
     });
     expect(brokenLinks(root)).toEqual([]);

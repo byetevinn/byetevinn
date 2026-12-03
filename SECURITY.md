@@ -10,7 +10,7 @@ Vazamento de dados privados no dataset público, exposição de secrets, workflo
 
 ## Práticas
 
-Permissões mínimas por job, Actions de terceiros fixadas por SHA, gate de privacidade fail-closed e separação entre CI sem secrets e sincronização privilegiada (`docs/decisions/0005-ci-e-execucao-privilegiada.md`, `docs/auth.md`).
+Permissões mínimas por job, Actions de terceiros fixadas por SHA, gate de privacidade fail-closed e separação entre CI sem secrets e sincronização privilegiada (`docs/decisions/0005-ci-e-execucao-privilegiada.md`, `docs/security/auth.md`).
 
 ## Suporte
 

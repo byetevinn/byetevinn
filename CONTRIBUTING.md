@@ -4,7 +4,7 @@ Leia `AGENTS.md` antes de qualquer alteração: ele define idiomas, commits, bra
 
 ## Setup
 
-Node 22.16+ (`.nvmrc`), pnpm 10. Detalhes em `docs/setup.md`.
+Node 22.16+ (`.nvmrc`), pnpm 10. Detalhes em `docs/guides/setup.md`.
 
 ```
 pnpm install --frozen-lockfile
@@ -27,7 +27,7 @@ pnpm check
 
 ## Métricas e limitações
 
-As métricas são indicadores de atividade agregados e não medem qualidade ou esforço humano. Detalhes de metodologia em `docs/metrics.md` (em construção).
+As métricas são indicadores de atividade agregados e não medem qualidade ou esforço humano. Detalhes de metodologia em `docs/data/metrics.md` (em construção).
 
 ## Manutenção e suporte
 
@@ -35,4 +35,4 @@ Projeto mantido por uma pessoa, em regime de melhor esforço, com agentes automa
 
 ## Divulgação de métricas
 
-O dashboard e os READMEs publicam apenas agregados autorizados. Métricas de atividade não medem qualidade nem esforço humano. Fontes privadas só entram com autorização explícita de coleta e de divulgação (`docs/privacy.md`).
+O dashboard e os READMEs publicam apenas agregados autorizados. Métricas de atividade não medem qualidade nem esforço humano. Fontes privadas só entram com autorização explícita de coleta e de divulgação (`docs/security/privacy.md`).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkNode, checkToken } from './doctor.js';
+import { checkNode, checkToken } from '../diagnostics/doctor.js';
 
 describe('doctor', () => {
   it('validates node versions', () => {

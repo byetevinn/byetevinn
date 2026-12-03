@@ -8,9 +8,9 @@ GitHub APIs ─► github-client ─► collection ─► storage (privado, JSON
 ```
 
 - Módulos e responsabilidades: `docs/decisions/0002-fronteiras-de-modulos.md`.
-- Persistência, publicação, concorrência e recuperação: `docs/decisions/0003-persistencia-e-publicacao.md` e `docs/benchmarks.md`.
+- Persistência, publicação, concorrência e recuperação: `docs/decisions/0003-persistencia-e-publicacao.md` e `docs/quality/benchmarks.md`.
 - Tempo e schema público: ADR 0004. CI e execução privilegiada: ADR 0005. Frequências: ADR 0006.
-- Privacidade: `docs/privacy.md`. Autenticação: `docs/auth.md`.
+- Privacidade: `docs/security/privacy.md`. Autenticação: `docs/security/auth.md`.
 
 Implementado até aqui: contratos, gate de privacidade, cliente GitHub, coleta, storage, metrics, pipeline local e CI. Rendering, dashboard e a automação agendada estão nas Waves 03–04.
 
@@ -28,4 +28,24 @@ Implementado até aqui: contratos, gate de privacidade, cliente GitHub, coleta, 
 
 Fluxo: fontes autorizadas para coleta → coletores → eventos validados → `storage` (eventos + checkpoint no mesmo commit) → dias afetados → `metrics` (somente fontes divulgáveis) → dataset candidato → contrato → `privacy` → dataset aprovado (+ hash). Nada de rede entra em `metrics`, `storage` ou `privacy`.
 
-Decisões: o cohort de taxa de integração fica no evento `pr.created` (`mergedAt`) para manter o recálculo local ao dia; a identidade de um evento determina sua partição mensal (UTC) e não muda; datas diárias não são publicadas por padrão (ver `docs/privacy.md`).
+Decisões: o cohort de taxa de integração fica no evento `pr.created` (`mergedAt`) para manter o recálculo local ao dia; a identidade de um evento determina sua partição mensal (UTC) e não muda; datas diárias não são publicadas por padrão (ver `docs/security/privacy.md`).
+
+## Mapa de estrutura (issue #64)
+
+```text
+apps/
+  collector/src/   cli/  pipeline/  collectors/{github,simulation}/  publication/  state/   (+ tests/{integration,helpers})
+  dashboard/src/   app/  features/{overview,activity,code,history,languages,methodology,export}/  shared/   (+ tests/{integration,e2e,fixtures,helpers})
+packages/
+  collection/      events/  identity/  sources/  contributions/
+  contracts/       metrics/  periods/  records/  dataset/  fixtures/
+  github-client/   transport/  requests/  pagination/  diagnostics/
+  metrics/         aggregation/  indicators/  periods/  records/  dataset/   (+ tests/helpers)
+  privacy/         validation/  suppression/  escaping/
+  storage/         filesystem/  transactions/  persistence/  maintenance/
+  core/  i18n/  design/  svg-renderer/   (pequenos: src/ plano com src/tests/)
+docs/              architecture/  data/  decisions/  design/  governance/  guides/  quality/  security/
+scripts/           bench/  checks/  diagnostics/  lib/  tests/
+```
+
+Cada domínio guarda seus testes em `tests/` ao lado da implementação; ver `AGENTS.md` seção 17 e ADR 0002.

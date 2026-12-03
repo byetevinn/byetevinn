@@ -119,7 +119,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
       console.error(`${e.message === 'help' ? '' : `usage error: ${e.message}\n`}${USAGE}`);
       return 64;
     }
-    console.error('error: pipeline failed (details withheld; see docs/operations.md)');
+    console.error('error: pipeline failed (details withheld; see docs/guides/operations.md)');
     return 1;
   }
 }

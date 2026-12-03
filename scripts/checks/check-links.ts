@@ -6,9 +6,7 @@ export const FUTURE_TARGETS = new Set([
   'README.pt-BR.md',
   'analytics/README.md',
   'analytics/README.pt-BR.md',
-  'docs/metrics.md',
-  'docs/operations.md',
-  'docs/design-system.md',
+  'docs/design/design-system.md',
   'LICENSE',
 ]);
 

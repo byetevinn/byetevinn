@@ -71,7 +71,7 @@ export const PublicDatasetSchema = z
   .object({
     schemaVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
     generatedAt: UtcTimestamp,
-    /** Version of the calculation methodology (docs/metrics.md) the figures follow. */
+    /** Version of the calculation methodology (docs/data/metrics.md) the figures follow. */
     methodologyVersion: z.string().regex(/^[A-Za-z0-9._-]{1,32}$/),
     /** True only for deterministic fixtures: never publishable as the maintainer's real metrics. */
     synthetic: z.boolean(),

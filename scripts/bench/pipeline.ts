@@ -16,7 +16,7 @@ import { simulatedDay } from '../../apps/collector/src/collectors/simulation/sim
 
 /**
  * Synthetic, local-only benchmark of the real engine (storage, aggregation, dataset, privacy gate).
- * No network and no API latency is measured: those are separate and unproven (see docs/benchmarks.md).
+ * No network and no API latency is measured: those are separate and unproven (see docs/quality/benchmarks.md).
  * Usage: tsx scripts/bench/pipeline.ts [samples] [sizes...]
  */
 const DAY = 86_400_000;

@@ -1,0 +1,16 @@
+# Documentação
+
+Índice navegável. Caminhos estáveis: [`roadmap.md`](roadmap.md) e [`decisions/`](decisions/README.md).
+
+| Categoria                      | Documentos                                                                                                                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Arquitetura](architecture/)   | [Visão geral e mapa de estrutura](architecture/overview.md)                                                                                                                             |
+| [Dados](data/)                 | [Metodologia de métricas](data/metrics.md) · [Auditoria de APIs](data/api-audit.md)                                                                                                     |
+| [Decisões](decisions/)         | [ADRs](decisions/README.md)                                                                                                                                                             |
+| [Governança](governance/)      | [Proposta de licença](governance/license-proposal.md) · regras operacionais em [`../AGENTS.md`](../AGENTS.md)                                                                          |
+| [Guias](guides/)               | [Setup](guides/setup.md) · [Operação](guides/operations.md)                                                                                                                             |
+| [Qualidade](quality/)          | [Benchmarks](quality/benchmarks.md)                                                                                                                                                     |
+| [Segurança](security/)         | [Privacidade](security/privacy.md) · [Autenticação e permissões](security/auth.md)                                                                                                      |
+| Design                         | `design/design-system.md` (criado com a identidade visual da Wave 03)                                                                                                                   |
+
+Planejamento: [`roadmap.md`](roadmap.md) (progresso ponderado, melhorias transversais). Contribuição: [`../CONTRIBUTING.md`](../CONTRIBUTING.md). Segurança: [`../SECURITY.md`](../SECURITY.md).

@@ -14,7 +14,7 @@ Restrições de organização (aprovação de PAT/App, SSO) são mapeadas por pr
 
 ## Regras
 
-1. **Modo público (padrão):** sem credenciais, apenas dados públicos. A coleta privada só é ativada após autorização explícita do mantenedor de **coleta** e de **divulgação agregada** (registrada em `docs/privacy.md`).
+1. **Modo público (padrão):** sem credenciais, apenas dados públicos. A coleta privada só é ativada após autorização explícita do mantenedor de **coleta** e de **divulgação agregada** (registrada em `docs/security/privacy.md`).
 2. Credenciais de leitura nunca têm escrita nas fontes.
 3. Sincronização é o único workflow com secrets e nunca roda código de PR não confiável (ADR 0005).
 4. **Revogação:** revogar o token no GitHub → próxima execução falha (401/403) → pipeline preserva o último snapshot válido e marca `status: degraded`; substituir o secret e reexecutar.

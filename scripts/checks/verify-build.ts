@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { listWorkspaces, type WorkspacePackage } from './workspaces.js';
+import { listWorkspaces, type WorkspacePackage } from '../lib/workspaces.js';
 
 function allFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
