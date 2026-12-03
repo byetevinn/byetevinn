@@ -37,10 +37,10 @@ describe('URL state & ActivityPage', () => {
     expect(serializeUrlState(ok)).toContain('from=2026-01-05');
     expect(parseUrlState(serializeUrlState(ok).slice(0)).to).toBe('2026-02-10');
     // Invalid / inverted / incomplete combinations fall back to the default range.
-    expect(parseUrlState('?range=custom&from=2026-02-30&to=2026-03-01').range).toBe('30d');
-    expect(parseUrlState('?range=custom&from=2026-03-02&to=2026-03-01').range).toBe('30d');
-    expect(parseUrlState('?range=year').range).toBe('30d');
-    expect(parseUrlState('?range=month&month=2026-13').range).toBe('30d');
+    expect(parseUrlState('?range=custom&from=2026-02-30&to=2026-03-01').range).toBe('history');
+    expect(parseUrlState('?range=custom&from=2026-03-02&to=2026-03-01').range).toBe('history');
+    expect(parseUrlState('?range=year').range).toBe('history');
+    expect(parseUrlState('?range=month&month=2026-13').range).toBe('history');
     expect(parseUrlState('?range=month&month=2026-02').month).toBe('2026-02');
   });
 

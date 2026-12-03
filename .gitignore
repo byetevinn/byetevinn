@@ -16,3 +16,5 @@ playwright-report/
 
 # Saída local de render (preview/approved); a branch `generated` é separada e nunca vem daqui
 generated/
+# Evidências locais de homologação visual (screenshots sintéticas; nunca versionadas)
+.evidence/

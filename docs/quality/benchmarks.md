@@ -61,3 +61,7 @@ Repositório **público** (workflow e `generated` públicos, estado em repositó
 - Alternativas documentadas: (a) executar o workflow no repositório público com estado privado; (b) frequência de 15 ou 30 min (2.880 ou 1.440 execuções/mês); (c) `workflow_dispatch`/execução local para atualizações sob demanda; (d) _runner_ próprio (custos e manutenção do mantenedor).
 - A frequência-alvo aprovada **não** foi alterada e a automação **não** foi ativada.
 - Latência real da API, limites secundários e duração do runner só serão conhecidos após a ativação autorizada.
+
+# Evidências de homologação visual (local, sintéticas)
+
+`PREVIEW_SCREENSHOT_DIR=.evidence/screenshots pnpm --filter @byetevinn/dashboard test:e2e` (com `VITE_PREVIEW_FIXTURE=true pnpm --filter @byetevinn/dashboard build` antes) executa os smoke tests em todas as áreas, EN/PT-BR, claro/escuro e 5 larguras (360–1440 px: sem overflow horizontal) e grava screenshots de 390 px em `.evidence/` (ignorado pelo Git). **Todas as imagens usam dados sintéticos** (o aviso de prévia aparece nelas): não são evidência de métricas reais e nada disso vai ao perfil nem à branch `generated`. Não cobre contraste automatizado nem leitores de tela.
