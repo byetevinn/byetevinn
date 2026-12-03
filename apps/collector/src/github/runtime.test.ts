@@ -90,7 +90,9 @@ describe('live runtime (fake GitHub)', () => {
     // Only the disclosed repository's commits: 2 (private repo's b1 excluded from the public figure).
     expect(march.metrics.commitsObserved.value).toBe(2);
     expect(march.metrics.officialContributions.value).toBe(3);
-    expect(dataset.languages).toEqual([{ language: 'TypeScript', percent: 100 }]);
+    expect(dataset.languages).toEqual([
+      { basis: 'repository-bytes', language: 'TypeScript', percent: 100 },
+    ]);
     expect(w.calls.some((c) => c.includes('not-authorized'))).toBe(false);
   });
 

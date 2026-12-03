@@ -5,6 +5,8 @@ export interface Coverage {
   status: 'complete' | 'partial' | 'unavailable';
   from: string | null;
   to: string | null;
+  /** Scope restrictions that remain even when `complete` (e.g. default branch only). */
+  limits?: ReadonlyArray<'default-branch-only' | 'official-scope-unverified'>;
 }
 
 export type Level = 'full' | 'partial' | 'none';

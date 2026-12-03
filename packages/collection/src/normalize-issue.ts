@@ -47,6 +47,11 @@ export function normalizeIssue(
         id: eventId('issue.closed.authored', sourceId, t.id),
         kind: 'issue.closed.authored',
         occurredAt: t.createdAt,
+        // Resolution time of the issue I authored (creation to this closing event).
+        cycleSeconds: Math.max(
+          0,
+          Math.round((Date.parse(t.createdAt) - Date.parse(node.createdAt)) / 1000),
+        ),
       });
     }
     if (t.type === 'closed' && byMe) {

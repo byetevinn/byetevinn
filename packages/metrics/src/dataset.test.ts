@@ -23,9 +23,11 @@ const ALL: Coverage[] = (
 }));
 const SYNC = {
   state: 'ok',
-  lastSuccessfulSyncAt: '2026-03-10T14:58:00Z',
+  lastAttemptAt: '2026-03-10T14:58:00Z',
+  lastPartialSyncAt: null,
+  lastFullSyncAt: '2026-03-10T14:58:00Z',
   lastChangeAt: '2026-03-10T14:00:00Z',
-  lastReconcileAt: null,
+  lastFullReconcileAt: null,
 } as const;
 
 const input = (events: unknown[], over: Partial<BuildInput> = {}): BuildInput => ({
@@ -35,7 +37,7 @@ const input = (events: unknown[], over: Partial<BuildInput> = {}): BuildInput =>
   generatedAt: GEN,
   methodologyVersion: 'm1',
   sync: SYNC,
-  languages: [{ language: 'TypeScript', percent: 80 }],
+  languages: [{ basis: 'repository-bytes', language: 'TypeScript', percent: 80 }],
   synthetic: true,
   ...over,
 });
@@ -256,7 +258,10 @@ describe('content hash', () => {
       'methodology',
     );
     expect(classifyChange(h, hashes({ ...base, coverage: [] }), 'ok', 'ok')).toBe('coverage');
-    const changed = { ...base, languages: [{ language: 'Python' as const, percent: 5 }] };
+    const changed = {
+      ...base,
+      languages: [{ basis: 'repository-bytes' as const, language: 'Python' as const, percent: 5 }],
+    };
     expect(classifyChange(h, hashes(changed), 'ok', 'ok')).toBe('metrics');
     expect(
       invalidatesPrevious('authorization') &&

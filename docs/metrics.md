@@ -40,3 +40,11 @@ Métricas de código não medem qualidade, produtividade humana nem esforço ind
 - **Recordes**: recalculados do estado atual a cada execução; só períodos fechados dentro da cobertura; valores não positivos não geram recorde (exceto `netGrowth`).
 
 Não implementado: tempo mediano de resolução de issues e comparação com o período anterior (sem métrica no catálogo fechado).
+
+## Contrato 3.0.0 (sincronização, granularidade, linguagens)
+
+- **Carimbos de sincronização** (cada um com semântica própria; nunca reaproveitados): `lastAttemptAt` (última tentativa, qualquer resultado), `lastPartialSyncAt` (última tentativa que terminou só parcialmente), `lastFullSyncAt` (última em que **todos** os coletores terminaram sem lacunas), `lastChangeAt` (última mudança efetiva de conteúdo), `lastFullReconcileAt` (última reconciliação que concluiu todo o escopo). `state` descreve a última tentativa: `ok`, `partial`, `failed`; `stale`/`never` são definidos pelo produtor. Um coletor concluído não torna a sincronização "bem-sucedida"; só execuções `sync` atualizam esses carimbos (a reconciliação completa atualiza o seu).
+- **Granularidade**: `granularity.{day,month,year}` ∈ `available | unavailable | suppressed | not-authorized`. Células diárias só existem quando `day` é `available`; caso contrário não há dia algum (nunca zero). `dataScope` distingue `public-sources`, `private-aggregates`, `mixed` e `synthetic`.
+- **Cobertura**: `limits` registra restrições que persistem mesmo com cobertura `complete` (`default-branch-only`, `official-scope-unverified`).
+- **Linguagens**: cada entrada tem `basis`: `repository-bytes` (bytes presentes nos repositórios) ou `observed-changes` (participação das alterações autorais); unidades diferentes, nunca somadas ou comparadas.
+- **Métricas novas**: `medianIssueResolutionSeconds` (mediana criação→fechamento das issues autorais fechadas no período).

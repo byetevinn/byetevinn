@@ -28,6 +28,8 @@ export interface DayBucket {
   cohortMerged: number;
   /** Cycle times (s) of PRs merged on this day. */
   cycles: number[];
+  /** Resolution times (s) of authored issues closed on this day. */
+  issueCycles: number[];
   /** Any activity event (commit, PR, issue, review or official contribution > 0). */
   active: boolean;
 }
@@ -47,6 +49,7 @@ export const emptyBucket = (): DayBucket => ({
   reviews: 0,
   cohortMerged: 0,
   cycles: [],
+  issueCycles: [],
   active: false,
 });
 
@@ -93,6 +96,7 @@ export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
       break;
     case 'issue.closed.authored':
       b.issuesClosedAuthored++;
+      if (e.cycleSeconds !== undefined) b.issueCycles.push(e.cycleSeconds);
       break;
     case 'issue.closed.by-me':
     case 'issue.reopened.by-me':
@@ -113,7 +117,10 @@ export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
 
 /** Canonical form: arrival order must not leak into a bucket. */
 export function finalizeBuckets(state: Map<string, DayBucket>): void {
-  for (const b of state.values()) b.cycles.sort((x, y) => x - y);
+  for (const b of state.values()) {
+    b.cycles.sort((x, y) => x - y);
+    b.issueCycles.sort((x, y) => x - y);
+  }
 }
 
 /** Validates events at the boundary: malformed events are rejected, never silently counted. */

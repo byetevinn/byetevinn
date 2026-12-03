@@ -30,6 +30,7 @@ export const METRICS = {
   avgPrsPerWeek: 'decimal',
   mergeRate: 'percent',
   medianPrCycleSeconds: 'duration',
+  medianIssueResolutionSeconds: 'duration',
 } as const satisfies Record<string, MetricKind>;
 
 export type MetricId = keyof typeof METRICS;
@@ -94,6 +95,7 @@ export const DERIVATIONS: ReadonlyArray<{ derived: MetricId; from: readonly Metr
   { derived: 'avgPrsPerWeek', from: ['prsCreated'] },
   { derived: 'mergeRate', from: ['prsMergedAuthored', 'prsCreated'] },
   { derived: 'medianPrCycleSeconds', from: ['prsMergedAuthored'] },
+  { derived: 'medianIssueResolutionSeconds', from: ['issuesClosedAuthored'] },
 ];
 
 /** Metrics whose parent period (month/year) is the sum of its children. */

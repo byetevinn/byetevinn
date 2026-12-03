@@ -3,7 +3,11 @@ import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import { PrivacyError, publishDataset, type ApprovedDataset } from './index.js';
 
 const AUTH = { authorized: true, allowSynthetic: true };
-const base = (): any => structuredClone(syntheticDataset());
+const base = (): any => {
+  const d: any = structuredClone(syntheticDataset());
+  d.granularity.day = 'available';
+  return d;
+};
 const obs = (value: number) => ({ status: 'observed', value });
 const part = (value: number) => ({ status: 'partial', value });
 const SUP = { status: 'suppressed', value: null };
@@ -274,13 +278,13 @@ describe('F13 languages and bypass attempts', () => {
   it('drops tiny shares and floors the rest', () => {
     const d = base();
     d.languages = [
-      { language: 'TypeScript', percent: 70.5 },
-      { language: 'Python', percent: 0.7 },
-      { language: 'Shell', percent: 1.4 },
+      { basis: 'repository-bytes', language: 'TypeScript', percent: 70.5 },
+      { basis: 'repository-bytes', language: 'Python', percent: 0.7 },
+      { basis: 'repository-bytes', language: 'Shell', percent: 1.4 },
     ];
     expect(publish(d).languages).toEqual([
-      { language: 'TypeScript', percent: 70 },
-      { language: 'Shell', percent: 1 },
+      { basis: 'repository-bytes', language: 'TypeScript', percent: 70 },
+      { basis: 'repository-bytes', language: 'Shell', percent: 1 },
     ]);
   });
   it('cannot be bypassed by status tricks, undefined entries or extra fields', () => {

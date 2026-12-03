@@ -287,8 +287,8 @@ describe('official and languages', () => {
     });
     const ok = await repositoryLanguages(mk(s), ctx(s), ['repo:1'], '2026-03-10');
     expect(ok.items).toEqual([
-      { language: 'TypeScript', percent: 60 },
-      { language: 'Python', percent: 10 },
+      { basis: 'repository-bytes', language: 'TypeScript', percent: 60 },
+      { basis: 'repository-bytes', language: 'Python', percent: 10 },
     ]);
     expect(ok.coverage.status).toBe('complete');
     const bad = await repositoryLanguages(

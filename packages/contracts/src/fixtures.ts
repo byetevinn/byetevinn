@@ -7,14 +7,20 @@ export function syntheticDataset(): PublicDataset {
     generatedAt: '2026-02-05T12:00:00Z',
     methodologyVersion: 'm1',
     synthetic: true,
+    dataScope: 'synthetic',
+    granularity: { day: 'unavailable', month: 'available', year: 'available' },
     displayTimezone: 'America/Sao_Paulo',
     sync: {
       state: 'ok',
-      lastSuccessfulSyncAt: '2026-02-05T11:58:00Z',
+      lastAttemptAt: '2026-02-05T11:58:00Z',
+      lastPartialSyncAt: null,
+      lastFullSyncAt: '2026-02-05T11:58:00Z',
       lastChangeAt: '2026-02-05T11:00:00Z',
-      lastReconcileAt: null,
+      lastFullReconcileAt: null,
     },
-    coverage: [{ source: 'prs', status: 'complete', from: '2025-01-01', to: '2026-02-04' }],
+    coverage: [
+      { source: 'prs', status: 'complete', from: '2025-01-01', to: '2026-02-04', limits: [] },
+    ],
     periods: [
       {
         period: { granularity: 'month', month: '2026-01' },
@@ -51,7 +57,7 @@ export function syntheticDataset(): PublicDataset {
         coverage: { from: '2025-01-01', to: '2026-02-04', complete: true },
       },
     ],
-    languages: [{ language: 'TypeScript', percent: 70.5 }],
+    languages: [{ basis: 'repository-bytes', language: 'TypeScript', percent: 70.5 }],
   };
 }
 
@@ -78,14 +84,29 @@ export function syntheticFixtures(): Record<string, PublicDataset> {
   const full = base();
   const empty: PublicDataset = {
     ...base(),
-    sync: { state: 'never', lastSuccessfulSyncAt: null, lastChangeAt: null, lastReconcileAt: null },
+    sync: {
+      state: 'never',
+      lastAttemptAt: null,
+      lastPartialSyncAt: null,
+      lastFullSyncAt: null,
+      lastChangeAt: null,
+      lastFullReconcileAt: null,
+    },
     coverage: [],
     periods: [],
     records: [],
     languages: [],
   };
   const partial = base();
-  partial.coverage = [{ source: 'prs', status: 'partial', from: '2025-09-01', to: '2026-02-04' }];
+  partial.coverage = [
+    {
+      source: 'prs',
+      status: 'partial',
+      from: '2025-09-01',
+      to: '2026-02-04',
+      limits: ['default-branch-only'],
+    },
+  ];
   partial.periods[0]!.metrics = {
     prsCreated: { status: 'incomplete', value: 7 },
     issuesCreated: { status: 'unavailable', value: null },
@@ -127,18 +148,73 @@ export function syntheticFixtures(): Record<string, PublicDataset> {
   suppressed.records = [record({ status: 'suppressed', value: null, periods: [], tieCount: 0 })];
   const languages = base();
   languages.languages = [
-    { language: 'TypeScript', percent: 61 },
-    { language: 'Python', percent: 22 },
-    { language: 'CSS', percent: 9 },
+    { basis: 'repository-bytes', language: 'TypeScript', percent: 61 },
+    { basis: 'repository-bytes', language: 'Python', percent: 22 },
+    { basis: 'repository-bytes', language: 'CSS', percent: 9 },
+    { basis: 'observed-changes', language: 'TypeScript', percent: 80 },
+    { basis: 'observed-changes', language: 'Shell', percent: 12 },
   ];
   const failure = base();
   failure.sync = {
     state: 'failed',
-    lastSuccessfulSyncAt: '2026-02-03T11:58:00Z',
+    lastAttemptAt: '2026-02-05T11:58:00Z',
+    lastPartialSyncAt: null,
+    lastFullSyncAt: '2026-02-03T11:58:00Z',
     lastChangeAt: '2026-02-03T11:00:00Z',
-    lastReconcileAt: null,
+    lastFullReconcileAt: null,
   };
-  failure.coverage = [{ source: 'prs', status: 'partial', from: '2025-01-01', to: '2026-02-03' }];
+  failure.coverage = [
+    { source: 'prs', status: 'partial', from: '2025-01-01', to: '2026-02-03', limits: [] },
+  ];
+  const dayCell = (date: string, v: number) => ({
+    period: { granularity: 'day' as const, date },
+    state: 'complete' as const,
+    metrics: {
+      commitsObserved:
+        v === 0
+          ? { status: 'zero' as const, value: 0 as const }
+          : { status: 'observed' as const, value: v },
+    },
+  });
+  const dailyAuthorized = base();
+  dailyAuthorized.granularity.day = 'available';
+  dailyAuthorized.periods.push(
+    dayCell('2026-01-20', 7),
+    dayCell('2026-01-21', 0),
+    dayCell('2026-01-22', 12),
+  );
+  const dailySuppressed = base();
+  dailySuppressed.granularity.day = 'suppressed';
+  const dailyUnavailable = base();
+  dailyUnavailable.granularity.day = 'not-authorized';
+  const calendarPartial = base();
+  calendarPartial.granularity.day = 'available';
+  calendarPartial.coverage = [
+    {
+      source: 'commits',
+      status: 'partial',
+      from: '2026-01-21',
+      to: '2026-02-04',
+      limits: ['default-branch-only'],
+    },
+  ];
+  calendarPartial.periods.push(
+    {
+      period: { granularity: 'day', date: '2026-01-20' },
+      state: 'complete',
+      metrics: { commitsObserved: { status: 'unavailable', value: null } },
+    },
+    {
+      period: { granularity: 'day', date: '2026-01-21' },
+      state: 'complete',
+      metrics: { commitsObserved: { status: 'incomplete', value: 6 } },
+    },
+    {
+      period: { granularity: 'day', date: '2026-01-22' },
+      state: 'complete',
+      metrics: { commitsObserved: { status: 'suppressed', value: null } },
+    },
+  );
   return {
     full,
     empty,
