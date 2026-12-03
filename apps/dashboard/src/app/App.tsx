@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useApp } from './providers/AppContext.js';
 import { AppShell } from './layout/AppShell.js';
 import { loadPublicDataset, type DatasetState } from '../shared/data/dataset-client.js';
@@ -29,24 +29,35 @@ function DashboardContent() {
     errorCode: null,
   });
 
-  const refresh = useCallback(async () => {
-    const next = await loadPublicDataset(
-      { previewMode: IS_PREVIEW, ...(previewLoader && { previewLoader }) },
-      state.dataset,
-    );
-    setState(next);
-  }, [state.dataset]);
+  // Only the newest request may update state; older/aborted responses are discarded.
+  const current = useRef<AbortController | null>(null);
+  const datasetRef = useRef<DatasetState['dataset']>(null);
+
+  const load = useCallback(async () => {
+    current.current?.abort();
+    const ctrl = new AbortController();
+    current.current = ctrl;
+    try {
+      const next = await loadPublicDataset(
+        { previewMode: IS_PREVIEW, signal: ctrl.signal, ...(previewLoader && { previewLoader }) },
+        datasetRef.current,
+      );
+      if (current.current !== ctrl) return;
+      datasetRef.current = next.dataset;
+      setState(next);
+    } catch {
+      /* superseded request */
+    }
+  }, []);
 
   useEffect(() => {
-    void loadPublicDataset({
-      previewMode: IS_PREVIEW,
-      ...(previewLoader && { previewLoader }),
-    }).then(setState);
-  }, []);
+    void load();
+    return () => current.current?.abort();
+  }, [load]);
 
   return (
     <AppShell
-      onRefresh={() => void refresh()}
+      onRefresh={() => void load()}
       actions={
         state.dataset && filters.area === 'activity' ? (
           <ExportMenu dataset={state.dataset} filters={filters} />
@@ -57,6 +68,9 @@ function DashboardContent() {
         {state.dataset?.synthetic && <StateBanner lang={filters.lang} kind="preview" />}
         {state.stale && <StateBanner lang={filters.lang} kind="stale" detail={state.errorCode} />}
         {state.status === 'loading' && <StateBanner lang={filters.lang} kind="loading" />}
+        {state.status === 'blocked' && (
+          <StateBanner lang={filters.lang} kind="blocked" detail={state.errorCode} />
+        )}
         {state.status === 'empty' && <StateBanner lang={filters.lang} kind="empty" />}
         {state.status === 'error' && (
           <StateBanner lang={filters.lang} kind="error" detail={state.errorCode} />

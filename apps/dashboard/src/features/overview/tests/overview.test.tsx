@@ -23,4 +23,19 @@ describe('OverviewPage', () => {
     expect(screen.getByText('Commits')).toBeTruthy();
     expect(screen.getByText('PRs autorais integrados')).toBeTruthy();
   });
+
+  it('labels a partial-only sync as partial, not as a full sync', () => {
+    const d = structuredClone(syntheticFixtures()['full']!);
+    d.sync = {
+      state: 'partial',
+      lastAttemptAt: '2026-02-05T12:00:00Z',
+      lastPartialSyncAt: '2026-02-05T12:00:00Z',
+      lastFullSyncAt: null,
+      lastChangeAt: null,
+      lastFullReconcileAt: null,
+    };
+    render(<OverviewPage dataset={d} lang="en" onNavigate={vi.fn()} />);
+    expect(screen.queryByText(/Last fully successful/)).toBeNull();
+    expect(screen.getByText(/Last partial update/)).toBeTruthy();
+  });
 });

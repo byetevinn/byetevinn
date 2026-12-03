@@ -4,6 +4,7 @@ import type { AreaId } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { buildSeries, findPeriod } from '../../shared/data/metrics-helpers.js';
 import { formatDate, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
+import { describeSync } from '../../shared/data/sync-info.js';
 import { MetricCard } from '../../shared/ui/MetricCard.js';
 
 interface OverviewPageProps {
@@ -28,18 +29,19 @@ export function OverviewPage({ dataset, lang, onNavigate }: OverviewPageProps) {
   const prSeries = buildSeries(dataset, 'prsMergedAuthored', 'month');
   const commitSeries = buildSeries(dataset, 'commitsObserved', 'month');
   const codeSeries = buildSeries(dataset, 'adjustedVolume', 'month');
-  const lastSync = dataset.sync.lastFullSyncAt ?? dataset.sync.lastPartialSyncAt;
+  const sync = describeSync(dataset.sync);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold">{tr(lang, 'svg.overview')}</h2>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {lastSync
-              ? `${tr(lang, 'sync.lastFull')}: ${formatDate(lang, lastSync)}`
-              : tr(lang, 'sync.never')}
-          </p>
+          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p>{tr(lang, `sync.${sync.state}`)}</p>
+            {sync.lines.map((l) => (
+              <p key={l.labelKey}>{`${tr(lang, l.labelKey)}: ${formatDate(lang, l.at)}`}</p>
+            ))}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {(['activity', 'history', 'code'] as const).map((area) => (
