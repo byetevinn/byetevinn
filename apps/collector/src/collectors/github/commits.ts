@@ -79,6 +79,27 @@ export async function fetchCommitFiles(
   return { kind: 'truncated', totals };
 }
 
+function parseCommitCursor(raw: string | null): { bi: number; pg: number; offset: number } {
+  if (raw === null) return { bi: 0, pg: 1, offset: 0 };
+  const invalid = () =>
+    Object.assign(new Error('Invalid commit cursor'), { kind: 'invalid-cursor' });
+  const parts = raw.split(':');
+  if (parts.length < 2 || parts.length > 3) throw invalid();
+  const bi = Number(parts[0]);
+  const pg = Number(parts[1]);
+  const offset = parts.length === 3 ? Number(parts[2]) : 0;
+  if (
+    !Number.isInteger(bi) ||
+    bi < 0 ||
+    !Number.isInteger(pg) ||
+    pg < 1 ||
+    !Number.isInteger(offset) ||
+    offset < 0
+  )
+    throw invalid();
+  return { bi, pg, offset };
+}
+
 /**
  * Commits authored by the target (author, authorized aliases, co-author trailers) on the default
  * branch and on explicitly authorized extra branches. The remote author filter is only used when no
@@ -102,8 +123,8 @@ export function commitsCollector(
       const name = splitName(ctx.nameOf(req.sourceId));
       const gap = (reason: string): Gap => ({ from: req.window.from, to: req.window.to, reason });
       if (!name) return { events: [], remove: [], cursor: null, gaps: [gap('source-unresolved')] };
-      // Cursor: `<branchIndex>:<page>`.
-      const [bi, pg] = (req.cursor ?? '0:1').split(':').map(Number) as [number, number];
+      // Cursor: `<branchIndex>:<page>` or `<branchIndex>:<page>:<itemOffset>`.
+      const { bi, pg, offset } = parseCommitCursor(req.cursor);
       const branch = branches[bi] ?? null;
       const res = await client.rest(
         `/repos/${name[0]}/${name[1]}/commits`,
@@ -136,10 +157,16 @@ export function commitsCollector(
         );
         if (e) mine.push({ e, sha: c.sha });
       }
+      const nextPage = res.data.length < PER_PAGE ? null : `${bi}:${pg + 1}`;
+      const nextBranch = bi + 1 < branches.length ? `${bi + 1}:1` : null;
+      const pageAfter = nextPage ?? nextBranch;
+      if (offset >= mine.length) return { events: [], remove: [], cursor: pageAfter, gaps };
+      const slice = mine.slice(offset);
       const stored =
-        (await req.known?.(mine.map((m) => m.e))) ?? new Map<string, NormalizedEvent>();
+        (await req.known?.(slice.map((m) => m.e))) ?? new Map<string, NormalizedEvent>();
       const events: NormalizedEvent[] = [];
-      for (const { e, sha } of mine) {
+      for (let idx = offset; idx < mine.length; idx++) {
+        const { e, sha } = mine[idx]!;
         const hit = stored.get(e.id);
         const reusable =
           hit?.code !== undefined &&
@@ -158,20 +185,38 @@ export function commitsCollector(
           sha,
           ctx.methodologyVersion,
         );
-        if (out.code) events.push({ ...e, code: out.code });
-        else events.push(e);
-        if (out.gap) gaps.push({ from: e.occurredAt, to: e.occurredAt, reason: out.gap });
-        if (out.stop)
+        if (out.stop) {
+          const budgetGap: Gap = {
+            from: e.occurredAt,
+            to: e.occurredAt,
+            reason: 'code-stats-budget',
+          };
+          // If the very first item on this resume exceeded remaining budget, persist it without stats
+          // and advance past it so the runner never gets stuck in a zero-progress loop.
+          if (idx === offset) {
+            events.push(e);
+            const nextCursor = idx + 1 < mine.length ? `${bi}:${pg}:${idx + 1}` : pageAfter;
+            return {
+              events,
+              remove: [],
+              cursor: nextCursor,
+              gaps: [...gaps, budgetGap],
+              pausedByBudget: true,
+            };
+          }
           return {
             events,
             remove: [],
-            cursor: req.cursor ?? '0:1',
-            gaps: [...gaps, gap('code-stats-budget')],
+            cursor: `${bi}:${pg}:${idx}`,
+            gaps: [...gaps, budgetGap],
+            pausedByBudget: true,
           };
+        }
+        if (out.code) events.push({ ...e, code: out.code });
+        else events.push(e);
+        if (out.gap) gaps.push({ from: e.occurredAt, to: e.occurredAt, reason: out.gap });
       }
-      const nextPage = res.data.length < PER_PAGE ? null : `${bi}:${pg + 1}`;
-      const nextBranch = bi + 1 < branches.length ? `${bi + 1}:1` : null;
-      return { events, remove: [], cursor: nextPage ?? nextBranch, gaps };
+      return { events, remove: [], cursor: pageAfter, gaps };
     },
   };
 }

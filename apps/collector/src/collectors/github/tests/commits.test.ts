@@ -136,7 +136,7 @@ describe('F20: cache of analysed commits', () => {
 });
 
 describe('F20: budget enforced at the transport', () => {
-  it('stops with the same cursor and a gap, never exceeding the limit', async () => {
+  it('stops with an advancing cursor and a gap, never exceeding the limit', async () => {
     const s = world({ a1: detail(many(250)) });
     const budget = createBudget({ rest: 3, graphql: 0 }); // list + 2 of the 3 detail pages
     const client = createGithubClient({
@@ -145,7 +145,8 @@ describe('F20: budget enforced at the transport', () => {
     });
     const r = await commitsCollector(client, ctx(s)).collect(req({ budget }));
     expect(s.calls.length).toBe(3);
-    expect(r.cursor).toBe('0:1'); // resumable: the page is retried, not skipped
+    expect(r.cursor).toBeNull(); // single commit on page 1: persisted with gap and advanced past it
+    expect(r.pausedByBudget).toBe(true);
     expect(r.gaps.map((g) => g.reason)).toContain('code-stats-budget');
     expect(r.events[0]!.code).toBeUndefined();
   });

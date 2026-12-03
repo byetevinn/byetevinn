@@ -90,6 +90,8 @@ async function pages(
     delta.push(...(await persist({ res, next: res.cursor })));
     gaps.push(...res.gaps);
     cursor = res.cursor;
+    if (res.pausedByBudget)
+      return { status: 'partial', delta, gaps, code: 'budget-exhausted', pages: n + 1 };
     if (cursor === null) return { status: 'complete', delta, gaps, pages: n + 1 };
   }
   return { status: 'failed', delta, gaps, code: 'too-many-pages', pages: MAX_PAGES };
@@ -142,8 +144,8 @@ export async function syncSource(
         };
   const baseFrom =
     prev?.window?.from && prev.window.from < window.from ? prev.window.from : window.from;
-  // Resuming keeps every gap already recorded (earlier pages of this very window included).
-  const baseGaps = resume ? (prev?.gaps ?? []) : unresolvedAfter(prev?.gaps ?? [], window);
+  // Never drop prior gaps before the new window finishes enumerating completely.
+  const baseGaps = prev?.gaps ?? [];
   let runGaps: Gap[] = [];
   const out = await pages(
     ctx,
@@ -154,6 +156,10 @@ export async function syncSource(
     async ({ res, next }) => {
       const done = next === null;
       runGaps = mergeGaps(runGaps, res.gaps);
+      const nextGaps =
+        !resume && done
+          ? mergeGaps(unresolvedAfter(baseGaps, window), runGaps)
+          : mergeGaps(baseGaps, runGaps);
       const r = await ctx.store.commit({
         events: await carryOver(ctx.store, res.events),
         remove: res.remove,
@@ -165,8 +171,8 @@ export async function syncSource(
             cursor: done ? null : packCursor(window.from, next),
             window: { from: baseFrom, to: window.to },
             coveredThrough: done ? window.to : (prev?.coveredThrough ?? null),
-            // Cumulative on every page: an interruption never loses the gaps of earlier pages.
-            gaps: mergeGaps(baseGaps, runGaps),
+            // Cumulative on every page: an interruption never loses earlier or prior-run gaps.
+            gaps: nextGaps,
           },
         ],
       });
@@ -214,10 +220,14 @@ export async function backfillSource(
     const resume = reusable ? unpackCursor(cp?.cursor ?? null) : null;
     const start = resume?.windowFrom === w.from ? resume.inner : null;
     const last = i === windows.length - 1;
-    if (start === null && resume?.windowFrom !== w.from) gaps = unresolvedAfter(gaps, w);
+    let windowGaps: Gap[] = [];
     const out = await pages(ctx, bc, sourceId, w, start, async ({ res, next }) => {
       const wdone = next === null;
-      gaps = mergeGaps(gaps, res.gaps);
+      windowGaps = mergeGaps(windowGaps, res.gaps);
+      const nextGaps = wdone
+        ? mergeGaps(unresolvedAfter(gaps, w), windowGaps)
+        : mergeGaps(gaps, windowGaps);
+      if (wdone) gaps = nextGaps;
       const r = await ctx.store.commit({
         events: await carryOver(ctx.store, res.events),
         remove: res.remove,
@@ -229,12 +239,13 @@ export async function backfillSource(
             cursor: wdone ? null : packCursor(w.from, next),
             window: { from: range.from, to: range.to },
             coveredThrough: wdone ? w.to : covered,
-            gaps,
+            gaps: nextGaps,
           },
         ],
       });
       return r.delta;
     });
+    if (out.status !== 'complete') gaps = mergeGaps(gaps, windowGaps);
     total.delta.push(...out.delta);
     total.pages += out.pages;
     if (out.status !== 'complete') {

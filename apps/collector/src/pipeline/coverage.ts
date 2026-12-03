@@ -58,8 +58,19 @@ export function coverageFrom(
         .map((cp) => ({ from: spDay(cp.window!.from), to: spDay(cp.coveredThrough!) }));
       const best = merge(intervals).pop() ?? null;
       const open = mine
-        .flatMap((cp) => cp.gaps)
-        .filter((g) => !proofs.some((p) => p.window!.from <= g.from && p.window!.to >= g.to));
+        .flatMap((cp) => cp.gaps.map((g) => ({ cp, g })))
+        .filter(
+          ({ cp, g }) =>
+            !proofs.some(
+              (p) =>
+                p.window!.from <= g.from &&
+                p.window!.to >= g.to &&
+                p.lastRunAt !== null &&
+                cp.lastRunAt !== null &&
+                p.lastRunAt >= cp.lastRunAt &&
+                p.methodologyVersion === cp.methodologyVersion,
+            ),
+        );
       return { best, clean: best !== null && open.length === 0 };
     });
     const found = per.filter((p) => p.best !== null);
