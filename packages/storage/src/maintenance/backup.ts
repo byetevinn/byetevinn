@@ -4,7 +4,7 @@ import { safeJson } from '../persistence/partitions.js';
 import { commitFiles, sha256, type TxnFiles } from '../transactions/txn.js';
 import { ManifestSchema, StateError } from '../persistence/types.js';
 
-const ROOTS = ['events', 'checkpoints', 'coverage'] as const;
+const ROOTS = ['events', 'checkpoints', 'coverage', 'published'] as const;
 
 async function walk(fs: StateFs, dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -33,7 +33,23 @@ export async function createBackup(fs: StateFs, label: string): Promise<number> 
   return files.length;
 }
 
-/** Restores a verified backup in one commit; files absent from the backup are removed. */
+function publishedTimestamp(raw: string | null): string | null {
+  if (raw === null) return null;
+  try {
+    const o = JSON.parse(raw) as { generatedAt?: unknown; lastPublishedAt?: unknown };
+    if (typeof o.lastPublishedAt === 'string') return o.lastPublishedAt;
+    if (typeof o.generatedAt === 'string') return o.generatedAt;
+  } catch {
+    /* ignore unreadable metadata */
+  }
+  return null;
+}
+
+/**
+ * Restores a verified backup in one commit; files absent from the backup are removed,
+ * except existing `published/*` state when the backup lacks it or is older than what was
+ * already publicly disclosed.
+ */
 export async function restoreBackup(fs: StateFs, label: string): Promise<void> {
   const raw = await fs.read(`backups/${label}/manifest.json`);
   if (raw === null) throw new StateError('INVALID_INPUT', 'backup not found');
@@ -46,16 +62,27 @@ export async function restoreBackup(fs: StateFs, label: string): Promise<void> {
     if (data === null || sha256(data) !== meta.sha256)
       throw new StateError('INTEGRITY', 'backup partition mismatch');
   }
+  const curPubTs =
+    publishedTimestamp(await fs.read('published/init.json')) ??
+    publishedTimestamp(await fs.read('published/approved.json'));
+  const bakPubTs =
+    publishedTimestamp(await fs.read(`backups/${label}/published/init.json`)) ??
+    publishedTimestamp(await fs.read(`backups/${label}/published/approved.json`));
+  const preservePublished = curPubTs !== null && (bakPubTs === null || curPubTs > bakPubTs);
   const keep = new Set<string>();
   for (const f of await walkBackup(fs, label)) {
+    if (preservePublished && f.startsWith('published/')) continue;
     const data = await fs.read(`backups/${label}/${f}`);
     if (data !== null && f !== 'manifest.json') {
       keep.add(f);
       txn.push([f, data]);
     }
   }
-  for (const f of await stateFiles(fs))
-    if (f !== 'manifest.json' && !keep.has(f)) txn.push([f, null]);
+  for (const f of await stateFiles(fs)) {
+    if (f === 'manifest.json' || keep.has(f)) continue;
+    if (preservePublished && f.startsWith('published/')) continue;
+    txn.push([f, null]);
+  }
   txn.push(['manifest.json', raw]);
   await commitFiles(fs, txn);
 }

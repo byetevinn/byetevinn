@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMemoryFs, type StateFs } from '@byetevinn/storage';
+import { createBackup, createMemoryFs, restoreBackup, type StateFs } from '@byetevinn/storage';
 import { runPipeline } from '../../pipeline/pipeline.js';
 import { SRC, T0, approved, cfg, ids } from '../../../tests/helpers/pipeline-testkit.js';
 
@@ -127,5 +127,58 @@ describe('F21: publication is not assumed atomic because single files are', () =
       expect([0, 3], `crash at ${n}`).toContain(have);
       expect(r.blocked, `crash at ${n}`).toBeUndefined(); // eslint
     }
+  });
+});
+
+describe('F29: publication manifest, dry-run and backup/restore continuity', () => {
+  it('writes a strict init marker and preserves initializedAt across publications', async () => {
+    const fs = await seeded();
+    const firstMarker = JSON.parse(fs.files.get(PUB[2]!) ?? '{}');
+    expect(firstMarker.version).toBe(1);
+    expect(firstMarker.owner).toBe('test');
+    expect(firstMarker.initializedAt).toBe(new Date(T0).toISOString());
+
+    await runPipeline(
+      cfg(fs, {
+        ...later(2),
+        authorization: { collect: ids(SRC), disclose: new Set(['sim:1']) },
+      }),
+    );
+    const secondMarker = JSON.parse(fs.files.get(PUB[2]!) ?? '{}');
+    expect(secondMarker.initializedAt).toBe(firstMarker.initializedAt);
+    expect(secondMarker.lastPublishedAt).toBe(new Date(T0 + 2 * 3_600_000).toISOString());
+  });
+
+  it('rejects invalid or tampered init marker and blocks dry-run when snapshot is lost', async () => {
+    const fs = await seeded();
+    fs.files.set(PUB[2]!, JSON.stringify({ version: 1 }));
+    const badMarker = await runPipeline(cfg(fs, later(1)));
+    expect(badMarker.exitCode).toBe(3);
+    expect(badMarker.blocked).toBe('publication-blocked:state:previous-state-invalid');
+
+    const fs2 = await seeded();
+    fs2.files.delete(PUB[0]!);
+    const dryLost = await runPipeline(cfg(fs2, { ...later(1), dryRun: true }));
+    expect(dryLost.exitCode).toBe(3);
+    expect(dryLost.blocked).toBe('publication-blocked:state:previous-state-lost');
+  });
+
+  it('backs up published state and prevents old backup restore from erasing newer disclosure', async () => {
+    const fs = await seeded();
+    await createBackup(fs, 'old');
+    expect(fs.files.has('backups/old/published/init.json')).toBe(true);
+
+    await runPipeline(
+      cfg(fs, {
+        ...later(5),
+        authorization: { collect: ids(SRC), disclose: new Set(['sim:1']) },
+      }),
+    );
+    const newerApproved = fs.files.get(PUB[0]!);
+    const newerMarker = fs.files.get(PUB[2]!);
+
+    await restoreBackup(fs, 'old');
+    expect(fs.files.get(PUB[0]!)).toBe(newerApproved);
+    expect(fs.files.get(PUB[2]!)).toBe(newerMarker);
   });
 });

@@ -53,3 +53,29 @@ export function mergeGaps(a: readonly Gap[], b: readonly Gap[]): Gap[] {
 export function unresolvedAfter(gaps: readonly Gap[], window: { from: string; to: string }): Gap[] {
   return gaps.filter((g) => !(g.from >= window.from && g.to <= window.to));
 }
+
+export const summarizeDelta = (delta: readonly { before: unknown; after: unknown }[]) => ({
+  added: delta.filter((d) => d.before === null && d.after !== null).length,
+  updated: delta.filter((d) => d.before !== null && d.after !== null).length,
+  removed: delta.filter((d) => d.after === null).length,
+});
+
+export interface ReconcileTotalsLike {
+  late: number;
+  changed: number;
+  removed: number;
+  unchanged: number;
+  skippedRemoval: number;
+}
+
+export const mergeReconcileTotals = <T extends ReconcileTotalsLike>(a: T | undefined, b: T): T =>
+  !a
+    ? b
+    : {
+        ...a,
+        late: a.late + b.late,
+        changed: a.changed + b.changed,
+        removed: a.removed + b.removed,
+        unchanged: a.unchanged + b.unchanged,
+        skippedRemoval: a.skippedRemoval + b.skippedRemoval,
+      };

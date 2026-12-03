@@ -10,12 +10,32 @@ import {
   type DayState,
 } from '@byetevinn/metrics';
 import { publishDataset, type SuppressionPolicy } from '@byetevinn/privacy';
-import { canonical, commitFiles, type StateFs } from '@byetevinn/storage';
+import { canonical, commitFiles, sha256, type StateFs } from '@byetevinn/storage';
+import { z } from 'zod';
 
 const APPROVED = 'published/approved.json';
 const HASHES = 'published/hashes.json';
 /** Written with the first publication: its presence makes a missing snapshot a loss, not a beginning. */
 const MARKER = 'published/init.json';
+
+const HexHash = z.string().regex(/^[0-9a-f]{64}$/);
+const ContentHashesSchema = z.object({
+  metrics: HexHash,
+  coverage: HexHash,
+  methodology: HexHash,
+  authorization: HexHash,
+  content: HexHash,
+});
+const InitMarkerSchema = z.object({
+  version: z.literal(1),
+  initializedAt: z.iso.datetime(),
+  owner: z.string().min(1),
+  methodologyVersion: z.string().min(1),
+  authorizationHash: HexHash,
+  snapshotHash: HexHash,
+  lastPublishedAt: z.iso.datetime(),
+});
+type InitMarker = z.infer<typeof InitMarkerSchema>;
 
 export class PublishStateError extends Error {
   constructor(
@@ -31,6 +51,7 @@ export interface PublishInput {
   state: DayState;
   coverage: Coverage[];
   nowIso: string;
+  owner?: string;
   methodologyVersion: string;
   fingerprint: string;
   authorized: boolean;
@@ -78,27 +99,35 @@ function parseJson(raw: string): unknown {
  */
 async function readPrevious(
   fs: StateFs,
-): Promise<{ dataset: PublicDataset; hashes: ContentHashes } | null> {
-  const [raw, hashesRaw, marker] = await Promise.all([
+): Promise<{ dataset: PublicDataset; hashes: ContentHashes; marker: InitMarker } | null> {
+  const [raw, hashesRaw, markerRaw] = await Promise.all([
     readRaw(fs, APPROVED),
     readRaw(fs, HASHES),
     readRaw(fs, MARKER),
   ]);
-  if (raw === null && hashesRaw === null && marker === null) return null;
+  if (raw === null && hashesRaw === null && markerRaw === null) return null;
   if (raw === null) throw new PublishStateError('previous-state-lost');
-  if (hashesRaw === null || marker === null)
+  if (hashesRaw === null || markerRaw === null)
     throw new PublishStateError('previous-state-inconsistent');
   const parsed = PublicDatasetSchema.safeParse(parseJson(raw));
   if (!parsed.success) throw new PublishStateError('previous-state-invalid');
-  const hashes = parseJson(hashesRaw) as ContentHashes;
+  const hashesParsed = ContentHashesSchema.safeParse(parseJson(hashesRaw));
+  if (!hashesParsed.success) throw new PublishStateError('previous-state-invalid');
+  const markerParsed = InitMarkerSchema.safeParse(parseJson(markerRaw));
+  if (!markerParsed.success) throw new PublishStateError('previous-state-invalid');
+  const hashes = hashesParsed.data;
+  const marker = markerParsed.data;
   const again = contentHashes(parsed.data, '-');
   if (
     hashes.metrics !== again.metrics ||
     hashes.coverage !== again.coverage ||
-    hashes.methodology !== again.methodology
+    hashes.methodology !== again.methodology ||
+    marker.methodologyVersion !== parsed.data.methodologyVersion ||
+    marker.authorizationHash !== hashes.authorization ||
+    marker.snapshotHash !== sha256(canonical(parsed.data))
   )
     throw new PublishStateError('previous-state-inconsistent');
-  return { dataset: parsed.data, hashes };
+  return { dataset: parsed.data, hashes, marker };
 }
 
 /**
@@ -187,10 +216,19 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   const approved = changed ? run(true) : provisional;
   const written = !i.dryRun && change !== 'none';
   if (written) {
+    const marker: InitMarker = {
+      version: 1,
+      initializedAt: prior?.marker.initializedAt ?? i.nowIso,
+      owner: i.owner ?? 'default',
+      methodologyVersion: i.methodologyVersion,
+      authorizationHash: hashes.authorization,
+      snapshotHash: sha256(canonical(approved)),
+      lastPublishedAt: i.nowIso,
+    };
     await commitFiles(i.fs, [
       [APPROVED, canonical(approved)],
       [HASHES, canonical(hashes)],
-      [MARKER, JSON.stringify({ version: 1, initializedAt: previous ? undefined : i.nowIso })],
+      [MARKER, canonical(marker)],
     ]);
   }
   return { approved, change, written, hashes };
