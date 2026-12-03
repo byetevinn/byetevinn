@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { createGithubClient } from '@byetevinn/github-client';
+import { createMemoryFs } from '@byetevinn/storage';
+import { runPipeline } from '../pipeline.js';
+import { buildLiveConfig } from './runtime.js';
+import { commit, detail, fakeGithub, type FakeState } from './fake-github.js';
+
+const NOW = Date.parse('2026-03-10T15:00:00Z');
+const PRIVATE_NAME = 'acme/internal-billing-repo';
+
+const world = (): FakeState => ({
+  calls: [],
+  official: [{ date: '2026-03-02', contributionCount: 3 }],
+  repos: [
+    {
+      id: 1,
+      full: 'me/pub',
+      languages: { TypeScript: 100 },
+      commits: [
+        commit('a1', { date: '2026-03-04T15:00:00Z' }),
+        commit('a2', { date: '2026-03-05T15:00:00Z' }),
+      ],
+      details: { a1: detail([['src/a.ts', 10, 1]]), a2: detail([['src/b.ts', 5, 5]]) },
+    },
+    {
+      id: 2,
+      full: PRIVATE_NAME,
+      private: true,
+      commits: [commit('b1', { date: '2026-03-06T15:00:00Z' })],
+      details: { b1: detail([['secret.ts', 99, 0]]) },
+    },
+    { id: 3, full: 'me/not-authorized', commits: [commit('c1', { date: '2026-03-06T15:00:00Z' })] },
+  ],
+});
+
+const authFile = (over: object = {}) =>
+  JSON.stringify({
+    login: 'me',
+    emails: [],
+    excludedLogins: ['metrics-bot'],
+    authorized: true,
+    collect: ['repo:1', 'repo:2', 'official:me'],
+    disclose: ['repo:1', 'official:me'],
+    baselines: {
+      'repo:1': { private: false, ownerLogin: 'me' },
+      'official:me': { private: false, ownerLogin: 'me' },
+    },
+    ...over,
+  });
+
+async function live(
+  fs: ReturnType<typeof createMemoryFs>,
+  w: FakeState,
+  env: NodeJS.ProcessEnv = { GITHUB_TOKEN: 'x' },
+  now = NOW,
+) {
+  const client = createGithubClient({
+    transport: fakeGithub(w),
+    retry: { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 1 },
+  });
+  return buildLiveConfig({
+    fs,
+    env,
+    now: () => now,
+    client,
+    base: { mode: 'sync', owner: 't', methodologyVersion: 'm1', budget: 500, dryRun: false },
+  });
+}
+
+describe('live runtime (fake GitHub)', () => {
+  it('collects authorized sources, discloses only the allowlisted ones and leaks no names', async () => {
+    const fs = createMemoryFs();
+    fs.files.set('authorization.json', authFile());
+    const w = world();
+    const { config, inventory } = await live(fs, w);
+    expect(inventory).toMatchObject({ total: 3, added: 3 });
+    const report = await runPipeline({ ...config!, initialDays: 20, policy: { minCount: 2 } });
+    expect(report.exitCode).not.toBe(3);
+    expect(JSON.stringify(report)).not.toContain('internal-billing');
+    const dataset = JSON.parse(fs.files.get('published/approved.json')!);
+    expect(dataset.synthetic).toBe(false);
+    expect(JSON.stringify(dataset)).not.toMatch(/internal-billing|not-authorized|acme/);
+    const stored = [...fs.files.entries()]
+      .filter(([k]) => k.startsWith('events/'))
+      .map(([, v]) => v)
+      .join('');
+    expect(stored).toContain('commit.authored:global:b1'); // collected (authorized for collection)…
+    expect(stored).not.toContain('c1'); // …but the unlisted repository was never collected
+    const march = dataset.periods.find((p: any) => p.period.month === '2026-03');
+    // Only the disclosed repository's commits: 2 (private repo's b1 excluded from the public figure).
+    expect(march.metrics.commitsObserved.value).toBe(2);
+    expect(march.metrics.officialContributions.value).toBe(3);
+    expect(dataset.languages).toEqual([{ language: 'TypeScript', percent: 100 }]);
+    expect(w.calls.some((c) => c.includes('not-authorized'))).toBe(false);
+  });
+
+  it('suspends disclosure after a visibility change until re-authorized', async () => {
+    const fs = createMemoryFs();
+    fs.files.set('authorization.json', authFile());
+    const w = world();
+    await runPipeline({ ...(await live(fs, w)).config!, initialDays: 20, policy: { minCount: 2 } });
+    w.repos[0]!.private = true;
+    const second = await live(fs, w, { GITHUB_TOKEN: 'x' }, NOW + 3_600_000);
+    expect(second.suspended).toBe(1);
+    expect(second.inventory?.visibilityChanged).toBe(1);
+    const r = await runPipeline({ ...second.config!, initialDays: 20, policy: { minCount: 2 } });
+    expect(r.publish?.change).toBe('authorization');
+    const dataset = JSON.parse(fs.files.get('published/approved.json')!);
+    expect(dataset.coverage.find((c: any) => c.source === 'commits').status).toBe('unavailable');
+    const march = dataset.periods.find((p: any) => p.period.month === '2026-03');
+    expect(march.metrics.commitsObserved.status).toBe('unavailable');
+  });
+
+  it('blocks without the maintainer file, with an invalid file or without a token', async () => {
+    const fs = createMemoryFs();
+    expect((await live(fs, world())).blocked).toBe('authorization-file-missing');
+    fs.files.set('authorization.json', '{"login":"me"}');
+    expect((await live(fs, world())).blocked).toBe('authorization-file-invalid');
+    fs.files.set('authorization.json', authFile());
+    const noToken = await buildLiveConfig({
+      fs,
+      env: {},
+      now: () => NOW,
+      base: { mode: 'sync', owner: 't', methodologyVersion: 'm1', budget: 5, dryRun: false },
+    });
+    expect(noToken.blocked).toBe('token-missing');
+  });
+
+  it('does not publish when the maintainer has not authorized disclosure', async () => {
+    const fs = createMemoryFs();
+    fs.files.set('authorization.json', authFile({ authorized: false }));
+    const { config } = await live(fs, world());
+    const r = await runPipeline(config!);
+    expect(r.blocked).toBe('disclosure-not-authorized');
+    expect(fs.files.has('published/approved.json')).toBe(false);
+  });
+
+  it('dry-run neither stores the inventory nor changes anything', async () => {
+    const fs = createMemoryFs();
+    fs.files.set('authorization.json', authFile());
+    const client = createGithubClient({ transport: fakeGithub(world()) });
+    const { config } = await buildLiveConfig({
+      fs,
+      env: {},
+      now: () => NOW,
+      client,
+      base: { mode: 'sync', owner: 't', methodologyVersion: 'm1', budget: 500, dryRun: true },
+    });
+    await runPipeline({ ...config!, initialDays: 20, policy: { minCount: 2 } });
+    expect([...fs.files.keys()]).toEqual(['authorization.json']);
+  });
+});

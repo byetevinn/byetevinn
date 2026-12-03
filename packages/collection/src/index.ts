@@ -6,3 +6,4 @@ export * from './normalize-review-commit.js';
 export * from './dedupe.js';
 export * from './sources.js';
 export * from './contributions.js';
+export * from './inventory.js';

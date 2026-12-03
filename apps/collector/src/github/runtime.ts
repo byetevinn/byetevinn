@@ -1,0 +1,159 @@
+import { z } from 'zod';
+import {
+  createGithubClient,
+  createOctokitTransport,
+  type GithubClient,
+} from '@byetevinn/github-client';
+import {
+  diffInventory,
+  discoverInventory,
+  effectiveDisclosure,
+  type Baseline,
+  type InventoryEntry,
+} from '@byetevinn/collection';
+import { spDay } from '@byetevinn/metrics';
+import type { StateFs } from '@byetevinn/storage';
+import type { PipelineConfig } from '../pipeline.js';
+import type { Collector, PipelineSource } from '../types.js';
+import { commitsCollector } from './commits.js';
+import { issuesCollector } from './issues.js';
+import { repositoryLanguages } from './languages.js';
+import { officialCollector } from './official.js';
+import { prCollectors } from './prs.js';
+
+/** Maintainer-owned authorization, kept in PRIVATE state (`authorization.json`); never created by the tool. */
+export const AuthorizationFileSchema = z
+  .object({
+    login: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/),
+    emails: z.array(z.string()).default([]),
+    excludedLogins: z.array(z.string()).default([]),
+    /** Explicit maintainer authorization for aggregated disclosure. */
+    authorized: z.boolean(),
+    collect: z.array(z.string()),
+    disclose: z.array(z.string()),
+    /** Facts each disclosure was authorized under (visibility, owner). */
+    baselines: z.record(
+      z.string(),
+      z.object({ private: z.boolean(), ownerLogin: z.string() }).strict(),
+    ),
+  })
+  .strict();
+
+export interface LiveOptions {
+  fs: StateFs;
+  env: NodeJS.ProcessEnv;
+  now: () => number;
+  /** Test seam: a client over a fake transport. */
+  client?: GithubClient;
+  base: Pick<PipelineConfig, 'mode' | 'owner' | 'methodologyVersion' | 'budget' | 'dryRun'> &
+    Partial<PipelineConfig>;
+}
+
+export interface LiveReport {
+  config: PipelineConfig | null;
+  blocked?: string;
+  inventory?: {
+    total: number;
+    added: number;
+    inaccessible: number;
+    visibilityChanged: number;
+    ownerChanged: number;
+  };
+  suspended: number;
+}
+
+const INVENTORY = 'inventory/latest.json';
+
+/** Builds the live configuration or explains (without secrets) why it is blocked. */
+export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
+  const raw = await o.fs.read('authorization.json');
+  if (raw === null) return { config: null, blocked: 'authorization-file-missing', suspended: 0 };
+  let auth: z.infer<typeof AuthorizationFileSchema>;
+  try {
+    auth = AuthorizationFileSchema.parse(JSON.parse(raw));
+  } catch {
+    return { config: null, blocked: 'authorization-file-invalid', suspended: 0 };
+  }
+  const token = o.env['GITHUB_TOKEN'] ?? o.env['METRICS_READ_TOKEN'];
+  if (!o.client && !token) return { config: null, blocked: 'token-missing', suspended: 0 };
+  const client = o.client ?? createGithubClient({ transport: createOctokitTransport(token) });
+  let inventory: InventoryEntry[];
+  try {
+    inventory = await discoverInventory(client);
+  } catch {
+    return { config: null, blocked: 'inventory-failed', suspended: 0 };
+  }
+  const prevRaw = await o.fs.read(INVENTORY);
+  const prev = prevRaw ? (JSON.parse(prevRaw) as InventoryEntry[]) : [];
+  const diff = diffInventory(prev, inventory);
+  if (!o.base.dryRun) await o.fs.writeAtomic(INVENTORY, JSON.stringify(inventory));
+
+  const allow = {
+    collect: new Set(auth.collect),
+    disclose: new Set(auth.disclose),
+    includeForks: false,
+  };
+  const baselines = new Map<string, Baseline>(Object.entries(auth.baselines));
+  const byKey = new Map(inventory.map((e) => [e.key, e]));
+  const official = `official:${auth.login}`;
+  const repoKeys = (keys: Iterable<string>): string[] =>
+    [...keys].filter((k) => k.startsWith('repo:'));
+  const { disclose, suspended } = effectiveDisclosure(
+    { ...allow, disclose: new Set(repoKeys(allow.disclose)) },
+    inventory,
+    baselines,
+  );
+  if (allow.disclose.has(official)) disclose.add(official);
+  // Collection: only allowlisted, still accessible, non-fork repositories (a new source is never added automatically).
+  const collect = new Set([
+    ...repoKeys(allow.collect).filter((k) => {
+      const e = byKey.get(k);
+      return e !== undefined && !e.disabled && !e.fork;
+    }),
+    ...(allow.collect.has(official) ? [official] : []),
+  ]);
+  const who = {
+    login: auth.login,
+    emails: auth.emails.map((e) => e.toLowerCase()),
+    excludedLogins: auth.excludedLogins,
+  };
+  const ctx = { who, nameOf: (id: string) => byKey.get(id)?.fullName };
+  const [prs, reviews] = prCollectors(client, ctx);
+  const collectors: Collector[] = [
+    officialCollector(client, auth.login),
+    commitsCollector(client, ctx),
+    prs,
+    reviews,
+    issuesCollector(client, ctx),
+  ];
+  const sources: PipelineSource[] = [
+    ...repoKeys(collect).map((id) => ({
+      id,
+      kinds: ['commits', 'prs', 'issues', 'reviews'] as const,
+    })),
+    ...(collect.has(official) ? [{ id: official, kinds: ['official'] as const }] : []),
+  ];
+  const today = spDay(new Date(o.now()).toISOString());
+  const config: PipelineConfig = {
+    ...o.base,
+    fs: o.fs,
+    now: o.now,
+    collectors,
+    sources,
+    authorization: { collect, disclose },
+    authorized: auth.authorized,
+    synthetic: false,
+    languagesProvider: () => repositoryLanguages(client, ctx, repoKeys(disclose), today),
+  } as PipelineConfig;
+  return {
+    config,
+    suspended: suspended.length,
+    inventory: {
+      total: inventory.length,
+      added: diff.added.length,
+      inaccessible: diff.inaccessible.length,
+      visibilityChanged: diff.visibilityChanged.length,
+      ownerChanged: diff.ownerChanged.length,
+    },
+  };
+}

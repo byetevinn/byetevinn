@@ -6,3 +6,4 @@ export * from './coverage.js';
 export * from './simulate.js';
 export * from './args.js';
 export { main, buildConfig } from './cli.js';
+export * from './github/index.js';
