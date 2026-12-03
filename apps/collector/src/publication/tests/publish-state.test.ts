@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { loadSealedDataset } from '@byetevinn/privacy';
 import { createBackup, createMemoryFs, restoreBackup, type StateFs } from '@byetevinn/storage';
 import { runPipeline } from '../../pipeline/pipeline.js';
 import { SRC, T0, approved, cfg, ids } from '../../../tests/helpers/pipeline-testkit.js';
@@ -180,5 +181,21 @@ describe('F29: publication manifest, dry-run and backup/restore continuity', () 
     await restoreBackup(fs, 'old');
     expect(fs.files.get(PUB[0]!)).toBe(newerApproved);
     expect(fs.files.get(PUB[2]!)).toBe(newerMarker);
+  });
+});
+
+describe('F38: provenance seal of the approved snapshot', () => {
+  const KEY = 's'.repeat(40);
+  it('writes a verifiable seal only when the trusted key is configured, and never stores the key', async () => {
+    const plain = await seeded();
+    expect(plain.files.has('published/seal.json')).toBe(false);
+
+    const fs = createMemoryFs();
+    await runPipeline({ ...cfg(fs), sealKey: KEY });
+    const seal = JSON.parse(fs.files.get('published/seal.json')!) as unknown;
+    const raw = JSON.parse(fs.files.get('published/approved.json')!) as unknown;
+    expect(() => loadSealedDataset(raw, seal, KEY, { allowSynthetic: true })).not.toThrow();
+    expect(() => loadSealedDataset(raw, seal, 'o'.repeat(40), { allowSynthetic: true })).toThrow();
+    expect([...fs.files.values()].some((v) => v.includes(KEY))).toBe(false);
   });
 });

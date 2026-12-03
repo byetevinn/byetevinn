@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { syntheticFixtures } from '@byetevinn/contracts/fixtures';
-import { renderSelective, type ApprovedHashes } from '@byetevinn/svg-renderer';
+import { loadSealedDataset } from '@byetevinn/privacy';
+import { renderSelective } from '@byetevinn/svg-renderer';
 
 export interface RenderCliOptions {
   preview: boolean;
@@ -55,8 +56,12 @@ export async function runRenderCli(opts: RenderCliOptions): Promise<{
   } else {
     const stateRoot = resolve(opts.stateDir!);
     const approved = await readJson(join(stateRoot, 'published/approved.json'));
-    const hashes = (await readJson(join(stateRoot, 'published/hashes.json'))) as ApprovedHashes;
-    res = renderSelective(approved, { preview: false, hashes }, prevHashes);
+    const seal = await readJson(join(stateRoot, 'published/seal.json'));
+    // Provenance key lives only in the trusted publishing boundary (never in files or arguments).
+    const key = process.env['BYETEVINN_SEAL_KEY'];
+    if (!key) throw new Error('BYETEVINN_SEAL_KEY is required to render approved snapshots');
+    const verified = loadSealedDataset(approved, seal, key);
+    res = renderSelective(verified, { preview: false }, prevHashes);
   }
 
   for (const item of res.changed) {

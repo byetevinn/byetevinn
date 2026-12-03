@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
+import { DOMParser } from '@xmldom/xmldom';
 import { PublicDatasetSchema, type PublicDataset } from '@byetevinn/contracts';
 import { findSensitiveStrings, isApprovedDataset } from '@byetevinn/privacy';
-import { z } from 'zod';
 
 export type RenderErrorCode =
   | 'DATASET_INVALID'
@@ -18,101 +17,84 @@ export class RenderError extends Error {
   }
 }
 
-const HexHash = z.string().regex(/^[0-9a-f]{64}$/);
-const HashesSchema = z.object({
-  metrics: HexHash,
-  coverage: HexHash,
-  methodology: HexHash,
-  authorization: HexHash,
-  content: HexHash,
-});
-
-export type ApprovedHashes = z.infer<typeof HashesSchema>;
-
 export interface PrepareOptions {
   preview: boolean;
-  /** Content hashes from `published/hashes.json` when rendering a persisted approved snapshot. */
-  hashes?: ApprovedHashes;
-}
-
-function canonicalJson(value: unknown): string {
-  const sort = (v: unknown): unknown =>
-    Array.isArray(v)
-      ? v.map(sort)
-      : v !== null && typeof v === 'object'
-        ? Object.fromEntries(
-            Object.entries(v as Record<string, unknown>)
-              .filter(([, x]) => x !== undefined)
-              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-              .map(([k, x]) => [k, sort(x)]),
-          )
-        : v;
-  return JSON.stringify(sort(value));
-}
-
-const sha = (v: unknown): string => createHash('sha256').update(canonicalJson(v)).digest('hex');
-
-function verifyHashes(d: PublicDataset, rawHashes: unknown): void {
-  const parsed = HashesSchema.safeParse(rawHashes);
-  if (!parsed.success) throw new RenderError('DATASET_TAMPERED');
-  const h = parsed.data;
-  const metrics = sha({ periods: d.periods, records: d.records, languages: d.languages });
-  const coverage = sha(d.coverage);
-  const methodology = sha({
-    schemaVersion: d.schemaVersion,
-    methodologyVersion: d.methodologyVersion,
-    tz: d.displayTimezone,
-    dataScope: d.dataScope,
-    granularity: d.granularity,
-  });
-  if (h.metrics !== metrics || h.coverage !== coverage || h.methodology !== methodology) {
-    throw new RenderError('DATASET_TAMPERED');
-  }
 }
 
 /**
- * Boundary validation: the renderer never trusts a TypeScript brand or plain Zod shape alone.
- * Synthetic data is only accepted in `preview: true`; real data (`preview: false`) must come
- * directly from `publishDataset` (`isApprovedDataset`) or carry matching integrity hashes from
- * the approved publication boundary.
+ * Boundary validation: the renderer never trusts a TypeScript brand, a cast or a plain Zod shape.
+ * Synthetic data is only accepted in `preview: true`. Real data (`preview: false`) must be an
+ * `ApprovedDataset` whose approval is still valid: produced by `publishDataset`, or re-admitted from
+ * storage by `loadSealedDataset` (integrity digest + provenance seal checked with a trusted key),
+ * and not modified afterwards. Hashes supplied by a caller are not accepted as authorization.
  */
 export function prepare(input: unknown, opts: PrepareOptions): PublicDataset {
   const parsed = PublicDatasetSchema.safeParse(input);
   if (!parsed.success) throw new RenderError('DATASET_INVALID');
   if (findSensitiveStrings(input).length > 0) throw new RenderError('SENSITIVE_INPUT');
   if (parsed.data.synthetic !== opts.preview) throw new RenderError('NOT_PREVIEW');
-  if (!opts.preview) {
-    if (opts.hashes !== undefined) verifyHashes(parsed.data, opts.hashes);
-    else if (!isApprovedDataset(input)) throw new RenderError('NOT_APPROVED');
-  }
+  if (!opts.preview && !isApprovedDataset(input)) throw new RenderError('NOT_APPROVED');
   return parsed.data;
 }
 
-const TAG = /<(\/?)([A-Za-z][\w:-]*)([^>]*?)(\/?)>/g;
-const BARE_AMP = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/;
+/** DTDs and entity declarations are refused before parsing: no external entities, no expansion. */
+const DTD = /<!DOCTYPE|<!ENTITY|<!ELEMENT|<!ATTLIST|<\?xml-stylesheet/i;
+const FORBIDDEN_ELEMENTS = new Set([
+  'script',
+  'foreignobject',
+  'iframe',
+  'image',
+  'use',
+  'animate',
+  'set',
+]);
+/** `animate`/`set` may target href/on* attributes; the renderer emits only animateTransform/opacity. */
+const ALLOWED_ANIMATION = new Set(['animatetransform']);
 
-/** Strict XML well-formedness check (balanced tags, no bare `<` or `&`) used by tests and output guard. */
-export function isWellFormed(svg: string): boolean {
-  const body = svg
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<\?xml[^>]*\?>/, '')
-    .trim();
-  if (!body.startsWith('<svg')) return false;
-  const stack: string[] = [];
-  let last = 0;
-  for (const m of body.matchAll(TAG)) {
-    const between = body.slice(last, m.index);
-    if (between.includes('<') || BARE_AMP.test(between)) return false;
-    const attrs = m[3] ?? '';
-    if (BARE_AMP.test(attrs)) return false;
-    last = (m.index ?? 0) + m[0].length;
-    if (m[4] === '/') continue;
-    if (m[1] === '/') {
-      if (stack.pop() !== m[2]) return false;
-    } else stack.push(m[2]!);
+interface XmlNode {
+  nodeType: number;
+  nodeName: string;
+  attributes?: ArrayLike<{ name: string; value: string }>;
+  childNodes?: ArrayLike<XmlNode>;
+}
+
+function safeTree(node: XmlNode): boolean {
+  if (node.nodeType === 1) {
+    const name = node.nodeName.toLowerCase().replace(/^.*:/, '');
+    if (FORBIDDEN_ELEMENTS.has(name) && !ALLOWED_ANIMATION.has(name)) return false;
+    for (const a of Array.from(node.attributes ?? [])) {
+      const n = a.name.toLowerCase();
+      if (n.startsWith('on') || /^(xlink:)?href$/.test(n) || n === 'src') {
+        if (!a.value.startsWith('#')) return false;
+      }
+    }
   }
-  const tail = body.slice(last);
-  return stack.length === 0 && !tail.includes('<') && tail.trim() === '';
+  return Array.from(node.childNodes ?? []).every(safeTree);
+}
+
+/**
+ * Real XML parse (xmldom): any warning, error or fatal error rejects the document. DTD and entity
+ * declarations are refused outright, nothing is fetched from the network, and the resulting tree
+ * must have an `svg` root and contain no forbidden element or active attribute.
+ */
+export function isWellFormed(svg: string): boolean {
+  const body = svg.trim();
+  if (!body.startsWith('<svg') && !body.startsWith('<?xml')) return false;
+  if (DTD.test(body)) return false;
+  let failed = false;
+  const parser = new DOMParser({
+    onError: () => {
+      failed = true;
+    },
+  });
+  try {
+    const doc = parser.parseFromString(body, 'image/svg+xml');
+    if (failed) return false;
+    const root = doc.documentElement;
+    return root !== null && root.nodeName === 'svg' && safeTree(root as unknown as XmlNode);
+  } catch {
+    return false;
+  }
 }
 
 const XMLNS = 'xmlns="http://www.w3.org/2000/svg"';

@@ -7,7 +7,8 @@ export type PrivacyErrorCode =
   | 'SUPPRESSION_FAILED'
   | 'PREVIOUS_STATE_MISSING'
   | 'PREVIOUS_STATE_INVALID'
-  | 'PREVIOUS_STATE_INCONSISTENT';
+  | 'PREVIOUS_STATE_INCONSISTENT'
+  | 'SEAL_INVALID';
 
 export interface Diagnostic {
   /** Rule or validation code (never input text). */
