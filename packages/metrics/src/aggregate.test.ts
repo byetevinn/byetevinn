@@ -58,6 +58,18 @@ describe('day semantics and boundaries', () => {
   });
 });
 
+describe('historical timezone in buckets', () => {
+  it('groups by the real local date across DST (2018) and stays stable across the offset change', () => {
+    const e1 = ev('commit.authored', '2018-12-15T02:30:00Z'); // 00:30 local at -02:00
+    const e2 = ev('commit.authored', '2018-12-15T01:30:00Z'); // 23:30 local the day before
+    const e3 = ev('commit.authored', '2019-02-17T02:30:00Z'); // repeated hour at the end of DST
+    const s = fullAggregate([e1, e2, e3]);
+    expect(s.get('2018-12-15')?.commits).toBe(1);
+    expect(s.get('2018-12-14')?.commits).toBe(1);
+    expect(s.get('2019-02-16')?.commits).toBe(1);
+  });
+});
+
 describe('incremental equals full', () => {
   const all = synthetic(1500, 7, START, 120);
   const reference = snapshot(fullAggregate(all));
