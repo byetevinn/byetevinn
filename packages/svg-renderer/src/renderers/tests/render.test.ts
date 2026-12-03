@@ -11,10 +11,12 @@ const get = (rs: ReturnType<typeof render>, name: string, lang = 'en', theme = '
 function withHistory(name: string) {
   const d = structuredClone(fx[name]!);
   const metrics = Object.fromEntries(
-    Object.entries(d.periods[0]!.metrics).map(([k, v]) => [
-      k,
-      v.status === 'observed' ? { status: 'partial' as const, value: v.value } : v,
-    ]),
+    Object.entries(d.periods[0]!.metrics)
+      .filter((entry): entry is [string, NonNullable<(typeof entry)[1]>] => entry[1] !== undefined)
+      .map(([k, v]) => [
+        k,
+        v.status === 'observed' ? { status: 'partial' as const, value: v.value } : v,
+      ]),
   );
   d.periods.push({
     period: { granularity: 'history', from: '2025-01-01' },
@@ -143,5 +145,39 @@ describe('selective generation by hash', () => {
       ),
     ).toBe(true);
     expect(changed.changed.some((r) => r.path.includes('banner'))).toBe(false); // the banner is data independent
+  });
+});
+
+describe('F33: deterministic records, yearly granularity, and annual history', () => {
+  it('includes yearly records and sorts records deterministically regardless of input order', () => {
+    const base = structuredClone(fx['full']!);
+    const yearRec = {
+      metric: 'commitsObserved' as const,
+      window: { kind: 'history' as const },
+      granularity: 'year' as const,
+      status: 'observed' as const,
+      value: 420,
+      periods: ['2025'],
+      tieCount: 1,
+      coverage: structuredClone(base.records[0]!.coverage),
+    };
+    const perYearRec = {
+      ...yearRec,
+      window: { kind: 'year' as const, year: 2025 },
+      granularity: 'month' as const,
+      value: 95,
+      periods: ['2025-11'],
+    };
+    const a = structuredClone(base);
+    a.records = [...base.records, yearRec, perYearRec];
+    const b = structuredClone(base);
+    b.records = [perYearRec, yearRec, ...[...base.records].reverse()];
+
+    const svgA = get(renderAll(a, { preview: true }), 'analytics', 'en');
+    const svgB = get(renderAll(b, { preview: true }), 'analytics', 'en');
+    expect(svgA).toBe(svgB);
+    expect(svgA).toContain('420');
+    expect(svgA).toContain('2025');
+    expect(svgA).toContain('Lines modified');
   });
 });

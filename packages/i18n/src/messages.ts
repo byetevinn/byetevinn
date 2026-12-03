@@ -123,6 +123,7 @@ const en: Dict = {
   'svg.section.delivery': 'Delivery',
   'svg.section.code': 'Code (adjusted by methodology filters)',
   'svg.section.records': 'Personal records (collected history)',
+  'svg.section.yearly': 'Annual history',
   'svg.section.languages': 'Languages',
   'svg.alt.analytics':
     'Detailed engineering analytics: activity, delivery, code, records, languages and synchronization status',
@@ -215,6 +216,7 @@ const pt: Dict = {
   'svg.section.delivery': 'Entrega',
   'svg.section.code': 'Código (ajustado pelos filtros da metodologia)',
   'svg.section.records': 'Recordes pessoais (histórico coletado)',
+  'svg.section.yearly': 'Histórico anual',
   'svg.section.languages': 'Linguagens',
   'svg.alt.analytics':
     'Analytics detalhado de engenharia: atividade, entrega, código, recordes, linguagens e estado da sincronização',

@@ -9,13 +9,25 @@ import { STATE_MARK } from './overview.js';
 const SECTIONS: Array<[string, readonly MetricId[]]> = [
   [
     'activity',
-    ['activeDays', 'currentStreak', 'longestStreak', 'avgCommitsPerActiveDay', 'avgPrsPerWeek'],
+    [
+      'officialContributions',
+      'commitsObserved',
+      'activeDays',
+      'currentStreak',
+      'longestStreak',
+      'avgCommitsPerActiveDay',
+      'avgPrsPerWeek',
+    ],
   ],
   [
     'delivery',
     [
       'prsCreated',
       'prsMergedAuthored',
+      'issuesCreated',
+      'issuesClosedAuthored',
+      'issuesClosedByMe',
+      'reviewsSubmitted',
       'mergeRate',
       'medianPrCycleSeconds',
       'medianIssueResolutionSeconds',
@@ -23,34 +35,89 @@ const SECTIONS: Array<[string, readonly MetricId[]]> = [
   ],
   [
     'code',
-    ['linesAdded', 'linesRemoved', 'netGrowth', 'rawVolume', 'adjustedVolume', 'excludedVolume'],
+    [
+      'linesAdded',
+      'linesRemoved',
+      'linesModified',
+      'netGrowth',
+      'rawVolume',
+      'adjustedVolume',
+      'excludedVolume',
+    ],
   ],
 ];
 
+const METRIC_ORDER: readonly MetricId[] = [
+  'commitsObserved',
+  'prsCreated',
+  'prsMergedAuthored',
+  'issuesCreated',
+  'issuesClosedAuthored',
+  'issuesClosedByMe',
+  'linesAdded',
+  'linesRemoved',
+  'linesModified',
+  'adjustedVolume',
+  'longestStreak',
+];
+const GRANULARITY_ORDER: Record<string, number> = { day: 0, month: 1, year: 2 };
+
+function selectRecords(records: PublicDataset['records']): PublicDataset['records'] {
+  const rankMetric = (m: MetricId): number => {
+    const idx = METRIC_ORDER.indexOf(m);
+    return idx === -1 ? 999 : idx;
+  };
+  return [...records]
+    .filter((r) => r.status !== 'unavailable')
+    .sort((a, b) => {
+      if (a.window.kind !== b.window.kind) return a.window.kind === 'history' ? -1 : 1;
+      if (a.window.kind === 'year' && b.window.kind === 'year' && a.window.year !== b.window.year)
+        return b.window.year - a.window.year;
+      const ga = GRANULARITY_ORDER[a.granularity] ?? 9;
+      const gb = GRANULARITY_ORDER[b.granularity] ?? 9;
+      if (ga !== gb) return ga - gb;
+      const ma = rankMetric(a.metric);
+      const mb = rankMetric(b.metric);
+      if (ma !== mb) return ma - mb;
+      return (a.periods[0] ?? '').localeCompare(b.periods[0] ?? '');
+    });
+}
+
+function yearlyPeriods(d: PublicDataset) {
+  return d.periods
+    .filter(
+      (p): p is typeof p & { period: { granularity: 'year'; year: number } } =>
+        p.period.granularity === 'year',
+    )
+    .sort((a, b) => b.period.year - a.period.year)
+    .slice(0, 6);
+}
+
 /**
- * Detailed analytics over the collected history: indicators with their data state, personal records
- * (always labeled as collected history, never as career records), the two language distributions
- * (different units, kept apart), coverage and synchronization.
+ * Detailed analytics over the collected history: indicators with their data state, annual history,
+ * deterministic personal records (always labeled as collected history, never as career records),
+ * the two language distributions (different units, kept apart), coverage and synchronization.
  */
 export function renderAnalytics(d: PublicDataset, lang: Lang, c: Ctx): string {
   const W = 800;
   const history = findPeriod(d, (p) => p.granularity === 'history');
+  const years = yearlyPeriods(d);
   const rows = SECTIONS.reduce((a, [, ids]) => a + ids.length, 0);
-  const records = d.records
-    .filter(
-      (r) => r.window.kind === 'history' && r.granularity !== 'year' && r.status !== 'unavailable',
-    )
-    .slice(0, 8);
+  const records = selectRecords(d.records);
   const langs = (basis: string) => d.languages.filter((l) => l.basis === basis);
+  const yearBlockH = years.length > 0 ? 34 + years.length * 20 + 12 : 0;
   const H =
     130 +
     rows * 20 +
     SECTIONS.length * 34 +
+    yearBlockH +
     60 +
-    records.length * 20 +
+    Math.max(1, records.length) * 20 +
     40 +
-    (langs('repository-bytes').length + langs('observed-changes').length) * 20 +
-    180;
+    (Math.max(1, langs('repository-bytes').length) +
+      Math.max(1, langs('observed-changes').length)) *
+      20 +
+    200;
   let out = svgOpen(W, H, t(lang, 'svg.analytics'), t(lang, 'svg.alt.analytics'), c, 'an');
   let y = 36;
   out += text(24, y, t(lang, 'svg.analytics'), c, { size: 20, weight: 700 });
@@ -78,6 +145,26 @@ export function renderAnalytics(d: PublicDataset, lang: Lang, c: Ctx): string {
     });
     y += ids.length * 20 + 12;
   }
+  if (years.length > 0) {
+    y += 26;
+    out += text(24, y, t(lang, 'svg.section.yearly'), c, { size: 13, weight: 600 });
+    y += 8;
+    out += card(24, y, W - 48, years.length * 20 + 12, c);
+    years.forEach((yp, i) => {
+      const ry = y + 24 + i * 20;
+      const cm = show(lang, 'commitsObserved', yp.metrics.commitsObserved).text;
+      const pr = show(lang, 'prsMergedAuthored', yp.metrics.prsMergedAuthored).text;
+      const adj = show(lang, 'adjustedVolume', yp.metrics.adjustedVolume).text;
+      const mark = yp.state === 'partial' ? ' ◐' : '';
+      out += text(40, ry, `${yp.period.year}${mark}`, c, { size: 12, muted: true });
+      out += text(W - 40, ry, `${cm} · ${pr} PRs · ${adj}`, c, {
+        size: 12,
+        weight: 600,
+        anchor: 'end',
+      });
+    });
+    y += years.length * 20 + 12;
+  }
   y += 26;
   out += text(24, y, t(lang, 'svg.section.records'), c, { size: 13, weight: 600 });
   y += 8;
@@ -96,7 +183,8 @@ export function renderAnalytics(d: PublicDataset, lang: Lang, c: Ctx): string {
       r.periods.length > 0
         ? `${r.periods[0]}${r.tieCount > 1 ? ` (+${r.tieCount - 1} ${t(lang, 'records.ties')})` : ''}`
         : '';
-    out += text(40, ry, clip(`${metricLabel(lang, r.metric)} · ${r.granularity}`, 40), c, {
+    const scope = r.window.kind === 'year' ? `${r.window.year} · ` : '';
+    out += text(40, ry, clip(`${scope}${metricLabel(lang, r.metric)} · ${r.granularity}`, 42), c, {
       size: 12,
       muted: true,
     });

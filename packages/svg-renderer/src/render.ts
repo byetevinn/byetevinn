@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PublicDataset } from '@byetevinn/contracts';
 import type { Theme } from '@byetevinn/design';
 import { LANGS, type Lang } from '@byetevinn/i18n';
-import { assertSafeSvg, prepare } from './safety/guard.js';
+import { assertSafeSvg, prepare, type PrepareOptions } from './safety/guard.js';
 import { ctxOf, type Ctx } from './themes/theme.js';
 import { renderAnalytics } from './renderers/analytics.js';
 import { renderBanner } from './renderers/banner.js';
@@ -35,7 +35,7 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
  * against the contract and scanned at this boundary and every output passes the SVG safety guard.
  * Deterministic: the same input always yields byte-identical files.
  */
-export function renderAll(input: unknown, opts: { preview: boolean }): Rendered[] {
+export function renderAll(input: unknown, opts: PrepareOptions): Rendered[] {
   const d = prepare(input, opts);
   const out: Rendered[] = [];
   for (const lang of LANGS) {
@@ -58,7 +58,7 @@ function push(out: Rendered[], path: string, svg: string): void {
 /** Selective generation: only files whose content hash changed are returned for writing. */
 export function renderSelective(
   input: unknown,
-  opts: { preview: boolean },
+  opts: PrepareOptions,
   previous: Record<string, string>,
 ): { changed: Rendered[]; unchanged: string[] } {
   const all = renderAll(input, opts);

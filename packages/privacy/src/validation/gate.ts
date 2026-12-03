@@ -9,6 +9,13 @@ declare const approved: unique symbol;
 /** Only `publishDataset` can produce this type: publishers must accept nothing else. */
 export type ApprovedDataset = PublicDataset & { readonly [approved]: true };
 
+const APPROVED_INSTANCES = new WeakSet<object>();
+
+/** Runtime provenance check: true only for objects returned by `publishDataset` in this process. */
+export function isApprovedDataset(value: unknown): value is ApprovedDataset {
+  return typeof value === 'object' && value !== null && APPROVED_INSTANCES.has(value);
+}
+
 export interface PublishContext {
   /** Explicit maintainer authorization for aggregated disclosure. Fail-closed when false. */
   authorized: boolean;
@@ -88,5 +95,6 @@ export function publishDataset(
   }
   const final = parseStrict(suppressed);
   assertClean(final);
+  APPROVED_INSTANCES.add(final);
   return final as ApprovedDataset;
 }

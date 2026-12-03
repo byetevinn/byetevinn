@@ -1,5 +1,6 @@
 export {
   publishDataset,
+  isApprovedDataset,
   type ApprovedDataset,
   type PublishContext,
   type PublishOptions,
