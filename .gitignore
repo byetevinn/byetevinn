@@ -11,3 +11,5 @@ coverage/
 .private-state/
 
 *.tsbuildinfo
+test-results/
+playwright-report/

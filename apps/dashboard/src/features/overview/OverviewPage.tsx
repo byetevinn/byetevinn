@@ -1,0 +1,98 @@
+import type { MetricId, PublicDataset } from '@byetevinn/contracts';
+import { ArrowRight } from 'lucide-react';
+import type { AreaId } from '../../app/providers/AppContext.js';
+import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
+import { buildSeries, findPeriod } from '../../shared/data/metrics-helpers.js';
+import { formatDate, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
+import { MetricCard } from '../../shared/ui/MetricCard.js';
+
+interface OverviewPageProps {
+  dataset: PublicDataset;
+  lang: Lang;
+  onNavigate: (area: AreaId) => void;
+}
+
+const OVERVIEW_KPIS: readonly MetricId[] = [
+  'officialContributions',
+  'commitsObserved',
+  'prsCreated',
+  'prsMergedAuthored',
+  'issuesCreated',
+  'issuesClosedAuthored',
+  'reviewsSubmitted',
+  'activeDays',
+];
+
+export function OverviewPage({ dataset, lang, onNavigate }: OverviewPageProps) {
+  const rolling = findPeriod(dataset, (p) => p.granularity === 'rolling' && p.days === 30);
+  const prSeries = buildSeries(dataset, 'prsMergedAuthored', 'month');
+  const commitSeries = buildSeries(dataset, 'commitsObserved', 'month');
+  const codeSeries = buildSeries(dataset, 'adjustedVolume', 'month');
+  const lastSync = dataset.sync.lastFullSyncAt ?? dataset.sync.lastPartialSyncAt;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold">{tr(lang, 'svg.overview')}</h2>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {lastSync
+              ? `${tr(lang, 'sync.lastFull')}: ${formatDate(lang, lastSync)}`
+              : tr(lang, 'sync.never')}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {(['activity', 'history', 'code'] as const).map((area) => (
+            <button
+              key={area}
+              type="button"
+              onClick={() => onNavigate(area)}
+              className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium"
+              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              {tr(lang, `nav.${area}`)}
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {OVERVIEW_KPIS.map((id) => (
+          <MetricCard
+            key={id}
+            lang={lang}
+            id={id}
+            value={rolling?.metrics[id]}
+            subtitle={rolling?.state === 'partial' ? tr(lang, 'status.partial') : undefined}
+          />
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <TimeSeriesChart
+          lang={lang}
+          title={`${metricLabel(lang, 'prsMergedAuthored')} (${tr(lang, 'filter.month')})`}
+          data={prSeries}
+          chartType="bar"
+          color="var(--series-2)"
+        />
+        <TimeSeriesChart
+          lang={lang}
+          title={`${metricLabel(lang, 'commitsObserved')} (${tr(lang, 'filter.month')})`}
+          data={commitSeries}
+          chartType="line"
+          color="var(--series-1)"
+        />
+      </div>
+
+      <TimeSeriesChart
+        lang={lang}
+        title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
+        data={codeSeries}
+        chartType="bar"
+        color="var(--accent)"
+      />
+    </div>
+  );
+}
