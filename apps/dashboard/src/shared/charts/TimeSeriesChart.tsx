@@ -106,7 +106,9 @@ export function TimeSeriesChart({
                 <tr key={row.key} style={{ borderBottom: '1px solid var(--border)' }}>
                   <td className="py-1.5 pr-4">{row.label}</td>
                   <td className="py-1.5 pr-4 font-medium">
-                    {row.value === null ? 'n/a' : formatNumber(lang, row.value)}
+                    {row.value === null
+                      ? tr(lang, 'value.unavailable')
+                      : formatNumber(lang, row.value)}
                   </td>
                   <td className="py-1.5" style={{ color: 'var(--text-muted)' }}>
                     {row.state === 'partial' ? '◐ ' : ''}

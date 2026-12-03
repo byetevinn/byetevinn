@@ -156,7 +156,8 @@ export function ActivityPage({ dataset, filters, onChange }: ActivityPageProps) 
             </span>
           ) : (
             <span style={{ color: 'var(--text-muted)' }}>
-              {tr(lang, 'status.unavailable')} ({comparison.reason})
+              {tr(lang, 'status.unavailable')} (
+              {tr(lang, `cmp.reason.${comparison.reason ?? 'unavailable'}`)})
             </span>
           )}
         </div>

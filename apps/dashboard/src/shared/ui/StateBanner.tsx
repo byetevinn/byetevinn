@@ -1,5 +1,5 @@
 import { AlertTriangle, Info, Loader2 } from 'lucide-react';
-import { tr, type Lang } from '../i18n/i18n.js';
+import { errorText, tr, type Lang } from '../i18n/i18n.js';
 
 interface StateBannerProps {
   lang: Lang;
@@ -49,7 +49,7 @@ export function StateBanner({ lang, kind, detail }: StateBannerProps) {
       )}
       <span>
         {tr(lang, key)}
-        {detail ? ` (${detail})` : ''}
+        {detail ? ` (${errorText(lang, detail)})` : ''}
       </span>
     </div>
   );

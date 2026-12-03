@@ -3,7 +3,7 @@ import { initReactI18next } from 'react-i18next';
 import { formatNumber, metricLabel, t as sharedT, type Lang } from '@byetevinn/i18n';
 import type { MetricId } from '@byetevinn/contracts';
 
-const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
+export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
   en: {
     'nav.overview': 'Overview',
     'nav.activity': 'Activity Explorer',
@@ -35,6 +35,46 @@ const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'filter.none': 'No comparison',
     'filter.prevMonth': 'Current vs previous month',
     'filter.prevYear': 'Current vs previous year',
+    'cmp.reason.missing': 'one of the periods has no published data',
+    'cmp.reason.history': 'the whole history cannot be compared',
+    'cmp.reason.incomplete': 'a period is incomplete',
+    'cmp.reason.unavailable': 'the metric is unavailable or suppressed',
+    'cmp.reason.duration': 'the periods have different lengths',
+    'err.TIMEOUT': 'request timed out',
+    'err.NETWORK_ERROR': 'network error',
+    'err.SCHEMA_INVALID': 'dataset failed validation',
+    'err.SYNTHETIC_REJECTED': 'preview data is not accepted here',
+    'err.INVALIDATED': 'dataset invalidated',
+    'err.DATASET_NOT_FOUND': 'dataset not found',
+    'err.PREVIEW_INVALID': 'preview data is invalid',
+    'err.HTTP': 'server response',
+    'err.unknown': 'unknown error',
+    'hist.scope': 'Scope',
+    'hist.scopeAll': 'All scopes',
+    'hist.value': 'Value',
+    'hist.when': 'When',
+    'hist.state': 'State',
+    'hist.coverage': 'Coverage',
+    'hist.calendar': 'Calendar',
+    'value.unavailable': 'n/a',
+    'records.tiesTruncated': 'More tied periods exist than are listed (earliest shown).',
+    'gran.day': 'Day',
+    'gran.month': 'Month',
+    'gran.year': 'Year',
+    'gran.streak': 'Streak',
+    'cal.legend': 'Legend',
+    'cal.tableAlt': 'Show calendar as a table',
+    'cal.basis.activeDays':
+      'Active day, as defined by the dataset methodology (any observed activity).',
+    'cal.basis.commits':
+      'No active-day cells in this dataset: showing commits only, not all activity.',
+    'cal.kind.active': 'Active day',
+    'cal.kind.none-observed': 'No activity observed',
+    'cal.kind.partial': 'Partial day',
+    'cal.kind.no-coverage': 'No coverage',
+    'cal.kind.unavailable': 'Unavailable',
+    'cal.kind.suppressed': 'Suppressed (privacy)',
+    'cal.kind.future': 'Future',
     'filter.monthSel': 'Month',
     'filter.custom': 'Custom range',
     'filter.from': 'Start date',
@@ -104,30 +144,71 @@ const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'filter.none': 'Sem comparação',
     'filter.prevMonth': 'Mês atual vs anterior',
     'filter.prevYear': 'Ano atual vs anterior',
-    'filter.monthSel': 'M�s',
+    'cmp.reason.missing': 'um dos períodos não tem dados publicados',
+    'cmp.reason.history': 'o histórico inteiro não pode ser comparado',
+    'cmp.reason.incomplete': 'um período está incompleto',
+    'cmp.reason.unavailable': 'a métrica está indisponível ou suprimida',
+    'cmp.reason.duration': 'os períodos têm durações diferentes',
+    'err.TIMEOUT': 'tempo esgotado',
+    'err.NETWORK_ERROR': 'erro de rede',
+    'err.SCHEMA_INVALID': 'o dataset não passou na validação',
+    'err.SYNTHETIC_REJECTED': 'dados de prévia não são aceitos aqui',
+    'err.INVALIDATED': 'dataset invalidado',
+    'err.DATASET_NOT_FOUND': 'dataset não encontrado',
+    'err.PREVIEW_INVALID': 'dados de prévia inválidos',
+    'err.HTTP': 'resposta do servidor',
+    'err.unknown': 'erro desconhecido',
+    'hist.scope': 'Escopo',
+    'hist.scopeAll': 'Todos os escopos',
+    'hist.value': 'Valor',
+    'hist.when': 'Quando',
+    'hist.state': 'Estado',
+    'hist.coverage': 'Cobertura',
+    'hist.calendar': 'Calendário',
+    'value.unavailable': 'n/d',
+    'records.tiesTruncated':
+      'Há mais períodos empatados do que os listados (exibidos os mais antigos).',
+    'gran.day': 'Dia',
+    'gran.month': 'Mês',
+    'gran.year': 'Ano',
+    'gran.streak': 'Sequência',
+    'cal.legend': 'Legenda',
+    'cal.tableAlt': 'Ver calendário como tabela',
+    'cal.basis.activeDays':
+      'Dia ativo, conforme a metodologia do dataset (qualquer atividade observada).',
+    'cal.basis.commits':
+      'Este dataset não tem células de dia ativo: exibindo apenas commits, não toda a atividade.',
+    'cal.kind.active': 'Dia ativo',
+    'cal.kind.none-observed': 'Sem atividade observada',
+    'cal.kind.partial': 'Dia parcial',
+    'cal.kind.no-coverage': 'Sem cobertura',
+    'cal.kind.unavailable': 'Indisponível',
+    'cal.kind.suppressed': 'Suprimido (privacidade)',
+    'cal.kind.future': 'Futuro',
+    'filter.monthSel': 'Mês',
     'filter.custom': 'Intervalo personalizado',
     'filter.from': 'Data inicial',
     'filter.to': 'Data final',
-    'sel.requested': 'Per�odo solicitado',
-    'sel.represented': 'Per�odo representado',
+    'sel.requested': 'Período solicitado',
+    'sel.represented': 'Período representado',
     'sel.coverage': 'Cobertura',
-    'sel.coverage.exact': 'Completa para o per�odo solicitado',
-    'sel.coverage.partial': 'Parcial: parte do per�odo solicitado n�o tem c�lulas publicadas',
-    'sel.coverage.none': 'Nenhum per�odo publicado cabe no intervalo solicitado',
-    'sel.issue.invalid_date': 'Data inv�lida.',
-    'sel.issue.inverted_range': 'A data inicial � posterior � data final.',
-    'sel.issue.future_date': 'O per�odo solicitado est� no futuro em rela��o ao snapshot.',
+    'sel.coverage.exact': 'Completa para o período solicitado',
+    'sel.coverage.partial': 'Parcial: parte do período solicitado não tem células publicadas',
+    'sel.coverage.none': 'Nenhum período publicado cabe no intervalo solicitado',
+    'sel.issue.invalid_date': 'Data inválida.',
+    'sel.issue.inverted_range': 'A data inicial é posterior à data final.',
+    'sel.issue.future_date': 'O período solicitado está no futuro em relação ao snapshot.',
     'sel.issue.missing_year': 'Escolha um ano.',
-    'sel.issue.missing_month': 'Escolha um m�s.',
+    'sel.issue.missing_month': 'Escolha um mês.',
     'sel.issue.granularity_unavailable':
-      'A granularidade escolhida n�o � publicada; exibindo mensal.',
+      'A granularidade escolhida não é publicada; exibindo mensal.',
     'sel.issue.boundary_periods_excluded':
-      'Per�odos s� parcialmente dentro do intervalo foram omitidos (sem rateio).',
+      'Períodos só parcialmente dentro do intervalo foram omitidos (sem rateio).',
     'sel.issue.no_covered_period': 'Tente uma granularidade mais ampla ou um intervalo maior.',
-    'sync.lastPartial': '�ltima atualiza��o parcial (n�o � sincroniza��o integral)',
-    'sync.lastAttempt': '�ltima tentativa',
+    'sync.lastPartial': 'Última atualização parcial (não é sincronização integral)',
+    'sync.lastAttempt': 'Última tentativa',
     'state.blocked':
-      'Este dataset foi invalidado ou o acesso foi revogado; o snapshot anterior n�o � exibido.',
+      'Este dataset foi invalidado ou o acesso foi revogado; o snapshot anterior não é exibido.',
     'state.loading': 'Carregando analytics públicos de engenharia…',
     'state.empty': 'Nenhum dataset público aprovado disponível ainda.',
     'state.error': 'Não foi possível carregar o dataset público',
@@ -155,6 +236,23 @@ void i18n.use(initReactI18next).init({
 
 export function tr(lang: Lang, key: string): string {
   return DASHBOARD_KEYS[lang]?.[key] ?? sharedT(lang, key);
+}
+
+const KNOWN_ERRORS = new Set([
+  'TIMEOUT',
+  'NETWORK_ERROR',
+  'SCHEMA_INVALID',
+  'SYNTHETIC_REJECTED',
+  'INVALIDATED',
+  'DATASET_NOT_FOUND',
+  'PREVIEW_INVALID',
+]);
+
+/** Human text for an internal error code (never the raw code as the whole message). */
+export function errorText(lang: Lang, code: string): string {
+  if (KNOWN_ERRORS.has(code)) return tr(lang, `err.${code}`);
+  const http = /^HTTP_(\d{3})$/.exec(code);
+  return http ? `${tr(lang, 'err.HTTP')} ${http[1]}` : tr(lang, 'err.unknown');
 }
 
 export function formatDate(lang: Lang, iso: string): string {

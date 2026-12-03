@@ -5,7 +5,7 @@ import {
   type MetricValue,
   type PublicDataset,
 } from '@byetevinn/contracts';
-import { formatNumber, type Lang } from '../i18n/i18n.js';
+import { formatNumber, tr, type Lang } from '../i18n/i18n.js';
 
 export type PeriodRow = PublicDataset['periods'][number];
 
@@ -27,10 +27,11 @@ export function formatMetricValue(
   id: MetricId,
   v: MetricValue | undefined,
 ): FormattedValue {
-  if (!v || v.status === 'unavailable') return { kind: 'unavailable', text: 'n/a', raw: null };
+  if (!v || v.status === 'unavailable')
+    return { kind: 'unavailable', text: tr(lang, 'value.unavailable'), raw: null };
   if (v.status === 'suppressed') return { kind: 'suppressed', text: '•••', raw: null };
   if (v.status === 'future') return { kind: 'future', text: '—', raw: null };
-  if (v.value === null) return { kind: v.status, text: 'n/a', raw: null };
+  if (v.value === null) return { kind: v.status, text: tr(lang, 'value.unavailable'), raw: null };
   const n = v.value;
   if (id === 'mergeRate') {
     return { kind: v.status, text: `${formatNumber(lang, n * 100, 1)}%`, raw: n };
