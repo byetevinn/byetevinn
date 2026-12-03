@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { createNodeFs } from '@byetevinn/storage';
 import { parseCli, USAGE, UsageError, type CliArgs } from './args.js';
 import { createFileAnchor } from '../publication/anchor.js';
+import { buildOpsRecord } from '../pipeline/ops-record.js';
 import { runPipeline, type PipelineConfig, type RunReport } from '../pipeline/pipeline.js';
 import { buildLiveConfig } from '../collectors/github/runtime.js';
 import { simulatedCollector } from '../collectors/simulation/simulate.js';
@@ -117,7 +118,9 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
       console.error(`BLOCKED: ${cfg.blocked}`);
       return 3;
     }
+    const started = Date.now();
     report = await runPipeline(cfg);
+    const durationMs = Date.now() - started;
     if (parsed.out && report.publish?.written) {
       const data = await cfg.fs.read('published/approved.json');
       if (data !== null) {
@@ -125,7 +128,14 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
         await writeFile(parsed.out, data);
       }
     }
-    console.log(parsed.json ? JSON.stringify(report) : formatReport(report));
+    const runId = /^[A-Za-z0-9_-]{1,40}$/.test(env['GITHUB_RUN_ID'] ?? '')
+      ? (env['GITHUB_RUN_ID'] as string)
+      : 'local';
+    console.log(
+      parsed.json
+        ? JSON.stringify({ ...report, ops: buildOpsRecord(report, runId, durationMs) })
+        : formatReport(report),
+    );
     return report.exitCode;
   } catch (e) {
     if (e instanceof UsageError) {
