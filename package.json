@@ -19,6 +19,7 @@
     "check:contracts": "tsx scripts/checks/check-contracts.ts",
     "check:privacy": "tsx scripts/checks/check-privacy.ts",
     "check:links": "tsx scripts/checks/check-links.ts",
+    "check:workflows": "tsx scripts/checks/check-workflows.ts",
     "check": "tsx scripts/checks/check.ts",
     "doctor": "tsx scripts/diagnostics/doctor.ts",
     "dev": "VITE_PREVIEW_FIXTURE=true pnpm --filter @byetevinn/dashboard dev",
