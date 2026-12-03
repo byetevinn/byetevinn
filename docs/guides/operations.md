@@ -47,3 +47,7 @@ Sem adaptador de repositório privado (apenas o contrato `StateFs`); Actions Cac
 ## Armazenamento remoto (preparado, não ativado)
 
 `packages/storage` define o contrato `ObjectStore` (get/put condicional/delete/list) e o adaptador `createRemoteFs`, que mapeia o estado privado para qualquer backend com escrita condicional (por exemplo, um repositório privado). Foi validado apenas com um backend em memória com semântica de compare-and-swap (commit, reabertura, escritor único, recuperação após queda em cada passo). **Nenhum repositório privado foi criado** e nenhum backend real está implementado: isso exige autorização, credenciais e a Wave 04. Actions Cache/artefatos expirantes não são fonte permanente.
+
+## Automação e publicação (preparadas, desativadas)
+
+Workflows de produção ficam como **templates inativos** em `ops/workflows/` (sync, reconciliação, backfill manual e Pages); a publicação usa `pnpm publish:validate|prepare|dry-run|run` e é desativada por padrão. Procedimento completo de ativação, credenciais, revogação, backup e custos: [Runbook](runbook.md). Decisões: [ADR 0007](../decisions/0007-procedencia-publicacao-e-retencao.md).
