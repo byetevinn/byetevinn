@@ -7,5 +7,6 @@
     "packages/*/src",
     "packages/*/tests",
     "*.config.ts"
-  ]
+  ],
+  "exclude": ["apps/dashboard"]
 }

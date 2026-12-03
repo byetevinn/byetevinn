@@ -1,0 +1,74 @@
+import type { PublicDataset } from '@byetevinn/contracts';
+import { formatNumber, tr, type Lang } from '../../shared/i18n/i18n.js';
+
+interface LanguagesPageProps {
+  dataset: PublicDataset;
+  lang: Lang;
+}
+
+export function LanguagesPage({ dataset, lang }: LanguagesPageProps) {
+  const repoLangs = dataset.languages.filter((l) => l.basis === 'repository-bytes');
+  const changeLangs = dataset.languages.filter((l) => l.basis === 'observed-changes');
+  const coverage = dataset.coverage.find((c) => c.source === 'languages');
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold">{tr(lang, 'svg.section.languages')}</h2>
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          {tr(lang, 'languages.note')}
+        </p>
+        {coverage && (
+          <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+            {tr(lang, 'coverage.title')}: {coverage.status}
+          </p>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {(
+          [
+            ['languages.repository', repoLangs, 'var(--series-1)'],
+            ['languages.changes', changeLangs, 'var(--accent)'],
+          ] as const
+        ).map(([titleKey, list, barColor]) => (
+          <section
+            key={titleKey}
+            className="rounded-lg border p-4"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <h3 className="mb-3 text-sm font-semibold">{tr(lang, titleKey)}</h3>
+            {list.length === 0 ? (
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                {tr(lang, 'status.unavailable')}
+              </p>
+            ) : (
+              <ul className="space-y-2.5 text-xs tabular-nums">
+                {list.map((item) => (
+                  <li key={item.language} className="space-y-1">
+                    <div className="flex justify-between">
+                      <span>{item.language}</span>
+                      <span className="font-semibold">{formatNumber(lang, item.percent, 1)}%</span>
+                    </div>
+                    <div
+                      className="h-2 w-full overflow-hidden rounded"
+                      style={{ backgroundColor: 'var(--bg)' }}
+                    >
+                      <div
+                        className="h-full rounded"
+                        style={{
+                          width: `${Math.min(100, item.percent)}%`,
+                          backgroundColor: barColor,
+                        }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

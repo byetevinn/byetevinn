@@ -21,6 +21,8 @@
     "check:links": "tsx scripts/checks/check-links.ts",
     "check": "tsx scripts/checks/check.ts",
     "doctor": "tsx scripts/diagnostics/doctor.ts",
+    "dev": "VITE_PREVIEW_FIXTURE=true pnpm --filter @byetevinn/dashboard dev",
+    "preview": "VITE_PREVIEW_FIXTURE=true pnpm --filter @byetevinn/dashboard build && pnpm --filter @byetevinn/dashboard preview:app",
     "render": "tsx scripts/render/render-svg.ts",
     "prepare": "husky",
     "metrics:sync": "tsx apps/collector/src/cli/cli.ts sync",
