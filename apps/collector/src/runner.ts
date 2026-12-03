@@ -89,27 +89,27 @@ async function pages(
   return { status: 'failed', delta, gaps, code: 'too-many-pages', pages: MAX_PAGES };
 }
 
+/** Records the failure keeping the latest persisted resume position (pages already committed stay usable). */
 async function failed(
   ctx: RunCtx,
   c: Collector,
   sourceId: string,
   prev: Checkpoint | null,
-  out: Outcome,
 ): Promise<void> {
+  const latest = (await ctx.store.loadCheckpoint(c.name, sourceId)) ?? prev;
   await ctx.store.commit({
     checkpoints: [
       {
         ...base(c, sourceId, ctx),
         state: 'failed',
-        lastSuccessAt: prev?.lastSuccessAt ?? null,
-        cursor: prev?.cursor ?? null,
-        window: prev?.window ?? null,
-        coveredThrough: prev?.coveredThrough ?? null,
-        gaps: prev?.gaps ?? [],
+        lastSuccessAt: latest?.lastSuccessAt ?? null,
+        cursor: latest?.cursor ?? null,
+        window: latest?.window ?? null,
+        coveredThrough: latest?.coveredThrough ?? null,
+        gaps: latest?.gaps ?? [],
       },
     ],
   });
-  void out;
 }
 
 /** Incremental sync: resumes an interrupted window, else starts at the covered edge minus an overlap. */
@@ -163,7 +163,7 @@ export async function syncSource(
       return r.delta;
     },
   );
-  if (out.status === 'failed') await failed(ctx, c, sourceId, prev, out);
+  if (out.status === 'failed') await failed(ctx, c, sourceId, prev);
   return out;
 }
 
@@ -227,8 +227,7 @@ export async function backfillSource(
     total.delta.push(...out.delta);
     total.pages += out.pages;
     if (out.status !== 'complete') {
-      if (out.status === 'failed')
-        await failed(ctx, bc, sourceId, await ctx.store.loadCheckpoint(name, sourceId), out);
+      if (out.status === 'failed') await failed(ctx, bc, sourceId, cp);
       return {
         ...total,
         status: out.status,

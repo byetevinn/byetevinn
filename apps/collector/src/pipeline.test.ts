@@ -95,6 +95,33 @@ describe('sync pipeline', () => {
     expect(await allEvents(fs)).toEqual(await allEvents(ref));
   });
 
+  it('a failure mid-window keeps the already committed pages and resumes from them', async () => {
+    const calls: Array<string | null> = [];
+    const flaky = (failAt: number): Collector => {
+      const inner = simulatedCollector('commits');
+      return {
+        ...inner,
+        async collect(r: CollectRequest): Promise<CollectResult> {
+          calls.push(r.cursor);
+          if (calls.length === failAt) throw new Error('boom');
+          return inner.collect(r);
+        },
+      };
+    };
+    const one = {
+      sources: [SRC[0]!],
+      authorization: { collect: new Set(['sim:1']), disclose: new Set(['sim:1']) },
+    };
+    const fs = createMemoryFs();
+    const bad = await runPipeline(cfg(fs, { ...one, collectors: [flaky(2)], initialDays: 900 }));
+    expect(bad.exitCode).toBe(2);
+    const stored = (await allEvents(fs)).length;
+    expect(stored).toBe(100); // page 1 survived the crash of page 2
+    calls.length = 0;
+    await runPipeline(cfg(fs, { ...one, collectors: [flaky(-1)], initialDays: 900 }));
+    expect(calls[0]).not.toBeNull(); // resumed from the saved position, not from the start
+  });
+
   it('dry-run changes nothing in the state', async () => {
     const fs = createMemoryFs();
     await runPipeline(cfg(fs));
