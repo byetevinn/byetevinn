@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { syntheticFixtures } from '@byetevinn/contracts/fixtures';
 import type { UrlFilterState } from '../../../app/providers/AppContext.js';
-import { buildCsvExport, buildJsonExport, sanitizeCsvCell } from '../export-utils.js';
+import {
+  buildCsvExport,
+  buildJsonExport,
+  safeExportFilename,
+  sanitizeCsvCell,
+  selectionFor,
+} from '../export-utils.js';
 
 const baseFilters: UrlFilterState = {
   area: 'activity',
@@ -11,6 +17,9 @@ const baseFilters: UrlFilterState = {
   chart: 'bar',
   compare: 'none',
   year: '',
+  month: '',
+  from: '',
+  to: '',
   lang: 'en',
 };
 
@@ -32,12 +41,54 @@ describe('export-utils (CSV & JSON)', () => {
     expect(csv).not.toContain('ghp_');
   });
 
-  it('produces versioned filtered JSON export matching active granularity', () => {
+  it('produces versioned filtered JSON matching the selection (not the whole dataset)', () => {
     const full = structuredClone(syntheticFixtures()['full']!);
     const json = buildJsonExport(full, { ...baseFilters, granularity: 'day' });
-    // full fixture does not have daily granularity available -> falls back to month
-    expect(json.exportSchemaVersion).toBe('1.0.0');
-    expect(json.filters.granularity).toBe('month');
+    expect(json.exportSchemaVersion).toBe('2.0.0');
+    expect(json.filters.granularity).toBe('month'); // daily unavailable -> monthly
+    expect(json.selection.issues).toContain('granularity_unavailable');
     expect(json.periods.every((p) => p.period.granularity === 'month')).toBe(true);
+    expect(json.periods.every((p) => p.metric === 'commitsObserved')).toBe(true);
+    expect(JSON.stringify(json)).not.toContain('"sync"');
+  });
+
+  it('CSV, JSON and chart series share the same selection', () => {
+    const full = structuredClone(syntheticFixtures()['full']!);
+    const f = {
+      ...baseFilters,
+      range: 'year' as const,
+      year: '2026',
+      granularity: 'month' as const,
+    };
+    const sel = selectionFor(full, f);
+    const csvRows = buildCsvExport(full, f).trim().split(String.fromCharCode(10)).slice(1);
+    expect(csvRows).toHaveLength(sel.points.length);
+    expect(buildJsonExport(full, f).periods).toHaveLength(sel.points.length);
+    expect(csvRows.every((r) => r.includes('synthetic-preview'))).toBe(true);
+  });
+
+  it('keeps negative values and zero distinct from absence; neutralizes injection', () => {
+    const d = structuredClone(syntheticFixtures()['full']!);
+    const rec = d.periods.find((p) => p.period.granularity === 'month' && p.state === 'complete')!;
+    rec.metrics.netGrowth = { status: 'observed', value: -100 };
+    rec.metrics.issuesCreated = { status: 'zero', value: 0 };
+    const mk = (metric: 'netGrowth' | 'issuesCreated') => ({
+      ...baseFilters,
+      metric,
+      range: 'history' as const,
+    });
+    expect(buildCsvExport(d, mk('netGrowth'))).toContain(',-100,observed,');
+    expect(buildCsvExport(d, mk('issuesCreated'))).toContain(',0,zero,');
+    expect(sanitizeCsvCell('=HYPERLINK("x")')).toMatch(/^"'=/);
+  });
+
+  it('invalid ranges export an empty selection and sanitized file names', () => {
+    const full = structuredClone(syntheticFixtures()['full']!);
+    const f = { ...baseFilters, range: 'custom' as const, from: '2099-01-01', to: '2099-02-01' };
+    expect(buildCsvExport(full, f).trim().split(String.fromCharCode(10))).toHaveLength(1);
+    expect(buildJsonExport(full, f).selection.issues).toContain('future_date');
+    expect(safeExportFilename('csv', { ...baseFilters, year: '../x', range: 'year' })).not.toMatch(
+      /\.\.|\//,
+    );
   });
 });

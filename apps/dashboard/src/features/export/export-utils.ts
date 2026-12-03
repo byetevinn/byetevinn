@@ -1,8 +1,14 @@
-import { periodKey, type PublicDataset } from '@byetevinn/contracts';
+import { periodKey, type MetricId, type PublicDataset } from '@byetevinn/contracts';
 import type { UrlFilterState } from '../../app/providers/AppContext.js';
-import { buildSeries } from '../../shared/data/metrics-helpers.js';
+import {
+  selectSeries,
+  type RangeRequest,
+  type RangeSelection,
+} from '../../shared/data/range-selection.js';
+import { ExportSchema, EXPORT_SCHEMA_VERSION, type FilteredJsonExport } from './export-schema.js';
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 
 /** Neutralizes spreadsheet formula injection (OWASP CSV injection prevention). */
 export function sanitizeCsvCell(raw: string): string {
@@ -11,80 +17,120 @@ export function sanitizeCsvCell(raw: string): string {
   return /[",\n\r]/.test(escaped) ? `"${escaped}"` : escaped;
 }
 
-export function buildCsvExport(dataset: PublicDataset, filters: UrlFilterState): string {
-  const effectiveGran =
-    filters.granularity === 'day' && dataset.granularity.day !== 'available'
-      ? 'month'
-      : filters.granularity;
-  const points = buildSeries(dataset, filters.metric, effectiveGran);
-  const header = ['period', 'granularity', 'metric', 'value', 'status', 'period_state'].join(',');
-  const rows = points.map((p) => {
-    const valueCell =
-      p.metricStatus === 'suppressed'
-        ? 'suppressed'
-        : p.metricStatus === 'unavailable' || p.value === null
-          ? 'unavailable'
-          : String(p.value);
-    return [
-      sanitizeCsvCell(p.label),
-      sanitizeCsvCell(effectiveGran),
-      sanitizeCsvCell(filters.metric),
-      sanitizeCsvCell(valueCell),
-      sanitizeCsvCell(p.metricStatus),
-      sanitizeCsvCell(p.state),
-    ].join(',');
-  });
-  return [header, ...rows].join('\n') + '\n';
+/** Legitimate numbers (including negatives such as net growth) are written as-is; text is sanitized. */
+const cell = (raw: string, numeric = false): string =>
+  numeric && PLAIN_NUMBER.test(raw) ? raw : sanitizeCsvCell(raw);
+
+export function requestOf(filters: UrlFilterState): RangeRequest {
+  return {
+    metric: filters.metric,
+    granularity: filters.granularity,
+    range: filters.range,
+    year: filters.year,
+    month: filters.month,
+    from: filters.from,
+    to: filters.to,
+  };
 }
 
-export interface FilteredJsonExport {
-  exportSchemaVersion: '1.0.0';
-  datasetSchemaVersion: string;
-  methodologyVersion: string;
-  synthetic: boolean;
-  dataScope: PublicDataset['dataScope'];
-  displayTimezone: string;
-  filters: {
-    metric: UrlFilterState['metric'];
-    granularity: UrlFilterState['granularity'];
-    range: UrlFilterState['range'];
-  };
-  coverage: PublicDataset['coverage'];
-  sync: PublicDataset['sync'];
-  periods: PublicDataset['periods'];
+/** The one selection every consumer (chart, table, CSV, JSON) derives from. */
+export const selectionFor = (dataset: PublicDataset, filters: UrlFilterState): RangeSelection =>
+  selectSeries(dataset, requestOf(filters));
+
+const scopeLabel = (d: PublicDataset): string => (d.synthetic ? 'synthetic-preview' : d.dataScope);
+
+const CSV_HEADER = [
+  'period',
+  'granularity',
+  'metric',
+  'value',
+  'status',
+  'period_state',
+  'requested_start',
+  'requested_end',
+  'coverage',
+  'methodology',
+  'data_scope',
+].join(',');
+
+export function buildCsvExport(dataset: PublicDataset, filters: UrlFilterState): string {
+  const sel = selectionFor(dataset, filters);
+  const rows = sel.points.map((p) => {
+    // Zero and absence stay distinct: observed zero is "0", everything else carries its status.
+    const value = p.value === null ? '' : String(p.value);
+    return [
+      cell(p.label),
+      cell(sel.granularity),
+      cell(filters.metric),
+      cell(value, true),
+      cell(p.metricStatus),
+      cell(p.state),
+      cell(sel.requested?.start ?? ''),
+      cell(sel.requested?.end ?? ''),
+      cell(sel.coverage),
+      cell(dataset.methodologyVersion),
+      cell(scopeLabel(dataset)),
+    ].join(',');
+  });
+  return [CSV_HEADER, ...rows].join('\n') + '\n';
 }
+
+export type { FilteredJsonExport };
 
 export function buildJsonExport(
   dataset: PublicDataset,
   filters: UrlFilterState,
 ): FilteredJsonExport {
-  const effectiveGran =
-    filters.granularity === 'day' && dataset.granularity.day !== 'available'
-      ? 'month'
-      : filters.granularity;
+  const sel = selectionFor(dataset, filters);
+  const keys = new Set(sel.points.map((p) => p.key));
   const periods = dataset.periods
-    .filter((p) => p.period.granularity === effectiveGran)
-    .sort((a, b) => periodKey(a.period).localeCompare(periodKey(b.period)));
-  return {
-    exportSchemaVersion: '1.0.0',
+    .filter((rec) => keys.has(periodKey(rec.period)))
+    .sort((a, b) => periodKey(a.period).localeCompare(periodKey(b.period)))
+    .map((rec) => ({
+      period: rec.period,
+      state: rec.state,
+      metric: filters.metric as MetricId,
+      value: rec.metrics[filters.metric] ?? { status: 'unavailable' as const, value: null },
+    }));
+  const out: FilteredJsonExport = {
+    exportSchemaVersion: EXPORT_SCHEMA_VERSION,
     datasetSchemaVersion: dataset.schemaVersion,
     methodologyVersion: dataset.methodologyVersion,
     synthetic: dataset.synthetic,
     dataScope: dataset.dataScope,
     displayTimezone: dataset.displayTimezone,
+    referenceDate: sel.referenceDate,
     filters: {
       metric: filters.metric,
-      granularity: effectiveGran,
+      granularity: sel.granularity,
       range: filters.range,
+      year: filters.year,
+      month: filters.month,
+      from: filters.from,
+      to: filters.to,
     },
-    coverage: dataset.coverage,
-    sync: dataset.sync,
+    selection: {
+      requested: sel.requested,
+      represented: sel.represented,
+      coverage: sel.coverage,
+      boundaryPeriods: sel.boundaryPeriods,
+      issues: sel.issues,
+    },
     periods,
   };
+  // Runtime contract check: never emit something that does not satisfy the schema it declares.
+  return ExportSchema.parse(out);
 }
 
 export function safeExportFilename(ext: 'csv' | 'json', filters: UrlFilterState): string {
-  const g = filters.granularity.replace(/[^a-z0-9-]/gi, '');
-  const m = filters.metric.replace(/[^a-z0-9-]/gi, '');
-  return `byetevinn-${m}-${g}.${ext}`;
+  const clean = (s: string): string => s.replace(/[^a-z0-9-]/gi, '');
+  const span =
+    filters.range === 'custom'
+      ? `${clean(filters.from)}_${clean(filters.to)}`
+      : filters.range === 'year'
+        ? clean(filters.year)
+        : filters.range === 'month'
+          ? clean(filters.month)
+          : clean(filters.range);
+  return `byetevinn-${clean(filters.metric)}-${clean(filters.granularity)}-${span}.${ext}`;
 }

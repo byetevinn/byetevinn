@@ -47,7 +47,11 @@ function DashboardContent() {
   return (
     <AppShell
       onRefresh={() => void refresh()}
-      actions={state.dataset ? <ExportMenu dataset={state.dataset} filters={filters} /> : undefined}
+      actions={
+        state.dataset && filters.area === 'activity' ? (
+          <ExportMenu dataset={state.dataset} filters={filters} />
+        ) : undefined
+      }
     >
       <div className="space-y-4">
         {state.dataset?.synthetic && <StateBanner lang={filters.lang} kind="preview" />}
