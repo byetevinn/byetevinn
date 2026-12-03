@@ -152,6 +152,19 @@ describe('dataset builder', () => {
     expect(rec(buildDataset(input([evs[4]!])).dataset, { kind: 'history' }, 'day')?.value).toBe(1);
   });
 
+  it('code records are incomplete while any commit lacks line statistics', () => {
+    const withCode = ev('commit.authored', '2025-05-10T15:00:00Z', {
+      code: { rawAdded: 5, rawRemoved: 1, adjAdded: 5, adjRemoved: 1 },
+    });
+    const without = ev('commit.authored', '2025-06-11T15:00:00Z');
+    const find = (ds: PublicDataset) =>
+      ds.records.find(
+        (r) => r.metric === 'linesAdded' && r.granularity === 'day' && r.window.kind === 'history',
+      )!;
+    expect(find(buildDataset(input([withCode])).dataset).status).toBe('observed');
+    expect(find(buildDataset(input([withCode, without])).dataset).status).toBe('incomplete');
+  });
+
   it('never claims complete records for partial coverage', () => {
     const partial = ALL.map((c) => ({ ...c, from: '2025-09-01', status: 'partial' as const }));
     const find = (ds: PublicDataset) =>

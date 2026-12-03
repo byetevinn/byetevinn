@@ -165,6 +165,53 @@ describe('sync pipeline', () => {
   });
 });
 
+describe('enrichment is never erased by a poorer re-observation', () => {
+  const code = { rawAdded: 9, rawRemoved: 1, adjAdded: 9, adjRemoved: 1 };
+  const commitEvent = (withCode: boolean) => ({
+    id: 'commit.authored:global:abc',
+    kind: 'commit.authored' as const,
+    occurredAt: '2026-03-09T15:00:00Z',
+    updatedAt: '2026-03-09T15:00:00Z',
+    sourceId: 'sim:1',
+    ...(withCode && { code }),
+  });
+  const once = (withCode: boolean): Collector => ({
+    ...simulatedCollector('commits'),
+    collect: async () => ({
+      events: [commitEvent(withCode)],
+      remove: [],
+      cursor: null,
+      gaps: withCode ? [] : [{ from: 'a', to: 'b', reason: 'code-stats-budget' }],
+    }),
+  });
+  it('keeps stored line statistics when the same commit is re-collected without them', async () => {
+    const one = {
+      sources: [SRC[0]!],
+      authorization: { collect: new Set(['sim:1']), disclose: new Set(['sim:1']) },
+    };
+    const fs = createMemoryFs();
+    await runPipeline(cfg(fs, { ...one, collectors: [once(true)] }));
+    await runPipeline(cfg(fs, { ...one, collectors: [once(false)], now: () => T0 + 3_600_000 }));
+    await runPipeline(
+      cfg(fs, {
+        ...one,
+        collectors: [once(false)],
+        mode: 'reconcile',
+        reconcileDays: 20,
+        now: () => T0 + 7_200_000,
+      }),
+    );
+    const s = await openStore(fs, {
+      owner: 'r',
+      methodologyVersion: 'm1',
+      now: () => T0 + 10 ** 9,
+    });
+    const stored = await s.loadEvents();
+    await s.close();
+    expect(stored.find((e) => e.id.endsWith(':abc'))?.['code']).toEqual(code);
+  });
+});
+
 describe('authorization and privacy', () => {
   it('collection-only sources never influence the public dataset', async () => {
     const only1 = { collect: ids(SRC), disclose: new Set(['sim:1']) };

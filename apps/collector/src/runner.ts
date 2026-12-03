@@ -24,6 +24,24 @@ const MAX_PAGES = 10_000;
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 /** Only a machine code leaves this function: never upstream messages or payloads. */
+/**
+ * A re-collected event without line statistics (budget stop, truncated diff) must never erase
+ * statistics already stored for the same event: richer data survives a poorer re-observation.
+ */
+export async function carryOver<
+  E extends { id: string; occurredAt: string; updatedAt: string; code?: unknown },
+>(store: Store, events: readonly E[]): Promise<E[]> {
+  const missing = events.filter((e) => e.code === undefined && e.id.startsWith('commit.authored:'));
+  if (missing.length === 0) return [...events];
+  const stored = await store.lookup(missing);
+  return events.map((e) => {
+    const old = stored.get(e.id);
+    return e.code === undefined && old?.['code'] !== undefined && old.updatedAt >= e.updatedAt
+      ? { ...e, code: old['code'] }
+      : e;
+  });
+}
+
 export function errorCode(e: unknown): string {
   const raw = (e as { kind?: unknown; code?: unknown } | null) ?? {};
   const code = (
@@ -146,7 +164,7 @@ export async function syncSource(
     async ({ res, next }) => {
       const done = next === null;
       const r = await ctx.store.commit({
-        events: res.events,
+        events: await carryOver(ctx.store, res.events),
         remove: res.remove,
         checkpoints: [
           {
@@ -208,7 +226,7 @@ export async function backfillSource(
       const wdone = next === null;
       if (wdone) gaps = [...gaps.filter((g) => g.to < w.from || g.from > w.to), ...res.gaps];
       const r = await ctx.store.commit({
-        events: res.events,
+        events: await carryOver(ctx.store, res.events),
         remove: res.remove,
         checkpoints: [
           {

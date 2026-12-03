@@ -4,7 +4,7 @@ import {
   type MetricId,
   type PublicRecord,
 } from '@byetevinn/contracts';
-import { rawValue, sourcesOf, sumRange, type Ctx } from './cells.js';
+import { CODE_METRICS, rawValue, sourcesOf, sumRange, type Ctx } from './cells.js';
 import { combined } from './coverage.js';
 import { addDays, lastDayOfMonth, monthOf } from './time.js';
 import { runsIn } from './streaks.js';
@@ -88,8 +88,18 @@ export function buildRecords(
       const stop = to < end ? to : end;
       if (start > stop) continue;
       const level = combined(ctx.coverage, sourcesOf(id), start, stop);
+      // A day with commits lacking line statistics makes code records lower bounds, never complete.
+      const codeGap =
+        CODE_METRICS.has(id) &&
+        ctx.keys.some((k) => {
+          const d = ctx.days.get(k)!;
+          return k >= start && k <= stop && d.commits !== d.commitsWithCode;
+        });
       const complete =
-        level === 'full' && start === (window.kind === 'year' ? wStart : from) && stop === end;
+        !codeGap &&
+        level === 'full' &&
+        start === (window.kind === 'year' ? wStart : from) &&
+        stop === end;
       const base = {
         metric: id,
         window,
