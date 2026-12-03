@@ -56,6 +56,12 @@ export function safeJson(raw: string): unknown {
   }
 }
 
+/** What a commit changed, so callers can recompute only what is affected. */
+export interface Delta {
+  before: StoredEvent | null;
+  after: StoredEvent | null;
+}
+
 export interface ApplyStats {
   added: number;
   updated: number;
@@ -71,11 +77,16 @@ export function applyToPartition(
   removals: string[],
   nowIso: string,
   stats: ApplyStats,
+  delta: Delta[] = [],
 ): Partition {
   const byId = new Map(part.events.map((e) => [e.id, e]));
   const tombstones = { ...part.tombstones };
   for (const id of removals) {
-    if (byId.delete(id)) stats.removed++;
+    const gone = byId.get(id);
+    if (byId.delete(id)) {
+      stats.removed++;
+      delta.push({ before: gone ?? null, after: null });
+    }
     tombstones[id] = nowIso;
   }
   for (const e of upserts) {
@@ -89,11 +100,13 @@ export function applyToPartition(
     if (!prev) {
       byId.set(e.id, e);
       stats.added++;
+      delta.push({ before: null, after: e });
     } else if (prev.updatedAt > e.updatedAt) stats.stale++;
     else if (canonical(prev) === canonical(e)) stats.unchanged++;
     else {
       byId.set(e.id, e);
       stats.updated++;
+      delta.push({ before: prev, after: e });
     }
   }
   return { ...part, events: [...byId.values()], tombstones };

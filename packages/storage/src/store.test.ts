@@ -224,3 +224,17 @@ describe('store: backup, restore, retention', () => {
     expect(await code(applyRetention(fs, s, 'bad'))).toBe('INVALID_INPUT');
   });
 });
+
+describe('store: commit delta', () => {
+  it('reports before/after for added, updated and removed events', async () => {
+    const s = await open(createMemoryFs());
+    const a = ev('a', '2026-01-10T10:00:00Z');
+    const r1 = await s.commit({ events: [a] });
+    expect(r1.delta).toEqual([{ before: null, after: a }]);
+    const a2 = ev('a', '2026-01-10T10:00:00Z', '2026-01-11T00:00:00Z');
+    expect((await s.commit({ events: [a2] })).delta).toEqual([{ before: a, after: a2 }]);
+    expect((await s.commit({ remove: [{ id: 'a', occurredAt: a.occurredAt }] })).delta).toEqual([
+      { before: a2, after: null },
+    ]);
+  });
+});

@@ -1,0 +1,39 @@
+# Operação local do motor de métricas
+
+Tudo abaixo roda **localmente**, sem GitHub Actions. A automação agendada de produção continua reservada à Wave 04. O modo ao vivo (`sync` sem `--fixtures`) fica **bloqueado** até existirem coletores configurados e credenciais autorizadas (#7); a simulação usa dados sintéticos determinísticos.
+
+## Comandos
+
+| Comando                                              | O que faz                                                                                          |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `pnpm check`                                         | formatação, lint, build real, artefatos, typecheck, testes, limites, contratos, privacidade, links |
+| `pnpm metrics:sync [--dry-run] [--fixtures]`         | sincronização incremental (retoma janelas interrompidas)                                           |
+| `pnpm metrics:backfill --from YYYY-MM-DD [--to ...]` | histórico por janela mensal, retomável                                                             |
+| `pnpm metrics:reconcile [--days N]`                  | relê uma janela e corrige atrasados, alterados e removidos                                         |
+| `pnpm run doctor [--online]` / `pnpm metrics:doctor` | diagnóstico (`pnpm doctor` colide com o comando nativo do pnpm; use `run`)                         |
+
+Opções: `--state-dir`, `--out FILE`, `--budget N`, `--json`, `--help`. Códigos de saída: `0` completo, `1` erro, `2` parcial/cobertura incompleta, `3` bloqueado, `64` uso.
+
+Exemplo reproduzível (sintético): `pnpm metrics:sync --fixtures --state-dir .private-state --out out/dataset.json`, depois `pnpm metrics:reconcile --fixtures --days 7`. O dataset gerado tem `synthetic: true` e o gate recusa publicá-lo como real (`SYNTHETIC_MISMATCH`).
+
+## Fluxo
+
+fontes elegíveis (autorizadas para **coleta**) → coletores paginados com orçamento compartilhado → normalização/validação → upsert idempotente + checkpoint **no mesmo commit** → dias afetados → agregados incrementais (somente fontes autorizadas para **divulgação**) → indicadores e recordes → dataset candidato → contrato → gate de privacidade → dataset aprovado → hash de conteúdo (nada é reescrito se o conteúdo efetivo não mudou).
+
+## Estado privado (`.private-state/`, nunca versionado)
+
+`manifest.json`, `events/YYYY/MM.json`, `checkpoints/`, `coverage/`, `indexes/day-state.json` (cache), `published/` (último aprovado e hashes), `journal/` e `staging/` (transitórios). Commit multi-arquivo: staging → marcador de journal (ponto de commit) → roll-forward; uma execução interrompida é recuperada ao abrir o estado. Escritor único por lease (`lock.json`); lease vencido (15 min) é assumido.
+
+## Dry-run
+
+Copia o estado para memória e executa tudo (coleta, agregação, gate). **Não** grava estado, checkpoints, saída nem branches, e não cria commits.
+
+## Recuperação e rollback
+
+- Estado corrompido (manifesto inválido, partição adulterada, checkpoint inválido): a abertura falha com código; nada é "consertado" em silêncio. Restaurar com `restoreBackup` (backup verificado por hash) e reexecutar `reconcile`.
+- Fonte revogada: sai dos agregados públicos na execução seguinte (a lista de divulgação define os agregados); eventos antigos permanecem apenas no estado privado até purga explícita. Dados já publicados no histórico Git público não podem ser retirados por esta ferramenta.
+- Mudança de autorização ou de metodologia invalida o resultado público anterior e reconstrói o cache.
+
+## Limites
+
+Sem adaptador de repositório privado (apenas o contrato `StateFs`); Actions Cache/artefatos não são fonte permanente. Frequência de 5 minutos não está comprovada em produção (ver `docs/benchmarks.md`).

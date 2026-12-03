@@ -1,0 +1,65 @@
+import type { SourceId } from '@byetevinn/contracts';
+import { spDay, type Coverage } from '@byetevinn/metrics';
+import type { Checkpoint } from '@byetevinn/storage';
+import type { Collector, PipelineSource } from './types.js';
+
+interface Interval {
+  from: string;
+  to: string;
+}
+
+/** Merges intervals that overlap or touch (<= 1 day apart). */
+function merge(xs: Interval[]): Interval[] {
+  const sorted = [...xs].sort((a, b) => a.from.localeCompare(b.from));
+  const out: Interval[] = [];
+  for (const x of sorted) {
+    const last = out[out.length - 1];
+    if (last && x.from <= nextDay(last.to)) last.to = x.to > last.to ? x.to : last.to;
+    else out.push({ ...x });
+  }
+  return out;
+}
+
+const nextDay = (d: string): string =>
+  new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Coverage per source kind, from checkpoints of the sources authorized for DISCLOSURE only.
+ * A source contributes the most recent contiguous interval its completed sync/backfill windows
+ * cover; the kind is `complete` only when every expected source has such an interval without
+ * gaps, and the reported range is the intersection (the weakest source).
+ */
+export function coverageFrom(
+  kinds: readonly SourceId[],
+  collectors: readonly Collector[],
+  sources: readonly PipelineSource[],
+  disclosed: ReadonlySet<string>,
+  checkpoints: readonly Checkpoint[],
+): Coverage[] {
+  return kinds.map((kind): Coverage => {
+    const names = collectors.filter((c) => c.kind === kind).map((c) => c.name);
+    const expected = sources.filter((s) => s.kinds.includes(kind) && disclosed.has(s.id));
+    const per = expected.map((s) => {
+      const mine = checkpoints.filter(
+        (cp) =>
+          cp.sourceId === s.id &&
+          names.some((n) => cp.collector === n || cp.collector === `${n}:backfill`),
+      );
+      const intervals = mine
+        .filter((cp) => cp.coveredThrough !== null && cp.window !== null && cp.state !== 'failed')
+        .map((cp) => ({ from: spDay(cp.window!.from), to: spDay(cp.coveredThrough!) }));
+      const best = merge(intervals).pop() ?? null;
+      const gaps = mine.some((cp) => cp.gaps.length > 0);
+      return { best, clean: best !== null && !gaps };
+    });
+    const found = per.filter((p) => p.best !== null);
+    if (expected.length === 0 || found.length === 0)
+      return { source: kind, status: 'unavailable', from: null, to: null };
+    const from = found.map((p) => p.best!.from).reduce((a, b) => (a > b ? a : b));
+    const to = found.map((p) => p.best!.to).reduce((a, b) => (a < b ? a : b));
+    const complete = found.length === expected.length && per.every((p) => p.clean) && from <= to;
+    return from > to
+      ? { source: kind, status: 'unavailable', from: null, to: null }
+      : { source: kind, status: complete ? 'complete' : 'partial', from, to };
+  });
+}

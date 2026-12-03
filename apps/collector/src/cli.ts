@@ -1,0 +1,112 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { createNodeFs } from '@byetevinn/storage';
+import { parseCli, USAGE, UsageError } from './args.js';
+import { runPipeline, type PipelineConfig, type RunReport } from './pipeline.js';
+import { simulatedCollector } from './simulate.js';
+
+const METHODOLOGY = 'm1';
+
+function formatReport(r: RunReport): string {
+  const lines = [
+    `${r.mode}${r.dryRun ? ' (dry-run)' : ''}: exit ${r.exitCode}`,
+    `requests ${r.requests}; events +${r.changes.added} ~${r.changes.updated} -${r.changes.removed}; gaps ${r.gaps}`,
+    ...Object.entries(r.byCollector).map(
+      ([n, c]) => `  ${n}: complete ${c.complete}, partial ${c.partial}, failed ${c.failed}`,
+    ),
+    ...(r.codes.length > 0 ? [`limits: ${r.codes.join(', ')}`] : []),
+    `coverage: ${r.coverage.map((c) => `${c.source}=${c.status}`).join(' ')}`,
+    ...(r.publish
+      ? [`dataset: ${r.publish.change}${r.publish.written ? ' (written)' : ' (not written)'}`]
+      : []),
+    ...(r.reconcile
+      ? [
+          `reconcile: late ${r.reconcile.late}, changed ${r.reconcile.changed}, removed ${r.reconcile.removed}, removal skipped ${r.reconcile.skippedRemoval}`,
+        ]
+      : []),
+    ...(r.blocked ? [`BLOCKED: ${r.blocked}`] : []),
+    ...(r.exitCode === 2
+      ? ['PARTIAL: coverage or collection is incomplete; do not treat as complete']
+      : []),
+  ];
+  return lines.join('\n');
+}
+
+/** Live collectors need the GitHub wiring and credentials; until configured the run is reported as blocked. */
+export function buildConfig(
+  argv: string[],
+  env: NodeJS.ProcessEnv,
+  now: () => number = Date.now,
+): PipelineConfig | { blocked: string } {
+  const a = parseCli(argv);
+  if (a.help) throw new UsageError('help');
+  if (!a.fixtures) {
+    void env;
+    return {
+      blocked:
+        'live-collectors-not-configured (use --fixtures for simulation; see docs/operations.md)',
+    };
+  }
+  const sources = [
+    { id: 'sim:1', kinds: ['commits', 'prs', 'issues', 'reviews'] as const },
+    { id: 'sim:2', kinds: ['commits', 'prs'] as const },
+  ];
+  const ids = new Set(sources.map((s) => s.id));
+  return {
+    mode: a.command,
+    fs: createNodeFs(a.stateDir),
+    now,
+    owner: `cli-${a.command}`,
+    methodologyVersion: METHODOLOGY,
+    collectors: (['commits', 'prs', 'issues', 'reviews'] as const).map(simulatedCollector),
+    sources,
+    authorization: { collect: ids, disclose: ids },
+    authorized: true,
+    synthetic: true,
+    budget: a.budget,
+    dryRun: a.dryRun,
+    ...(a.from && {
+      range: {
+        from: `${a.from}T00:00:00Z`,
+        to: `${a.to ?? new Date(now()).toISOString().slice(0, 10)}T23:59:59Z`,
+      },
+    }),
+    ...(a.days && { reconcileDays: a.days }),
+  };
+}
+
+export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<number> {
+  let report: RunReport;
+  try {
+    const parsed = parseCli(argv);
+    if (parsed.help) {
+      console.log(USAGE);
+      return 0;
+    }
+    const cfg = buildConfig(argv, env);
+    if ('blocked' in cfg) {
+      console.error(`BLOCKED: ${cfg.blocked}`);
+      return 3;
+    }
+    report = await runPipeline(cfg);
+    if (parsed.out && report.publish?.written) {
+      const data = await cfg.fs.read('published/approved.json');
+      if (data !== null) {
+        await mkdir(dirname(parsed.out), { recursive: true });
+        await writeFile(parsed.out, data);
+      }
+    }
+    console.log(parsed.json ? JSON.stringify(report) : formatReport(report));
+    return report.exitCode;
+  } catch (e) {
+    if (e instanceof UsageError) {
+      console.error(`${e.message === 'help' ? '' : `usage error: ${e.message}\n`}${USAGE}`);
+      return 64;
+    }
+    console.error('error: pipeline failed (details withheld; see docs/operations.md)');
+    return 1;
+  }
+}
+
+if (process.argv[1]?.endsWith('cli.ts'))
+  process.exit(await main(process.argv.slice(2), process.env));

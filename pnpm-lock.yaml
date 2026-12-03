@@ -54,9 +54,30 @@ importers:
 
   apps/collector:
     dependencies:
+      '@byetevinn/collection':
+        specifier: workspace:*
+        version: link:../../packages/collection
+      '@byetevinn/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@byetevinn/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@byetevinn/github-client':
+        specifier: workspace:*
+        version: link:../../packages/github-client
+      '@byetevinn/metrics':
+        specifier: workspace:*
+        version: link:../../packages/metrics
+      '@byetevinn/privacy':
+        specifier: workspace:*
+        version: link:../../packages/privacy
+      '@byetevinn/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+      zod:
+        specifier: ^4.0.0
+        version: 4.6.7
 
   packages/collection:
     dependencies:

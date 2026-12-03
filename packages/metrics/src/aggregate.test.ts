@@ -48,14 +48,13 @@ describe('day semantics and boundaries', () => {
     expect(daysOf(e)).toEqual(['2026-01-01']);
     expect(fullAggregate([e]).get('2026-01-01')?.official).toBe(3);
   });
-  it('assigns merged PRs to their merge day and to the creation day (cohort)', () => {
-    const e = ev('pr.merged.authored', '2026-02-02T12:00:00Z', {
-      createdAt: '2026-01-30T12:00:00Z',
-      cycleSeconds: 259200,
-    });
-    const s = fullAggregate([e]);
+  it('keeps the merge cohort on the creation day and the merge on its own day', () => {
+    const created = ev('pr.created', '2026-01-30T12:00:00Z', { mergedAt: '2026-02-02T12:00:00Z' });
+    const merged = ev('pr.merged.authored', '2026-02-02T12:00:00Z', { cycleSeconds: 259200 });
+    const s = fullAggregate([created, merged]);
     expect(s.get('2026-02-02')?.prsMergedAuthored).toBe(1);
     expect(s.get('2026-01-30')?.cohortMerged).toBe(1);
+    expect(daysOf(merged)).toEqual(['2026-02-02']);
   });
 });
 

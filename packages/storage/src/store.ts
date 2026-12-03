@@ -11,6 +11,7 @@ import {
   serialize,
   ymOf,
   type ApplyStats,
+  type Delta,
 } from './partitions.js';
 import { commitFiles, recover, sha256, type TxnFiles } from './txn.js';
 import {
@@ -36,6 +37,8 @@ export interface Changes {
 export interface CommitResult extends ApplyStats {
   generation: number;
   changedPartitions: string[];
+  /** Added, updated and removed events (before/after) for selective recomputation. */
+  delta: Delta[];
 }
 
 export interface Store {
@@ -153,6 +156,7 @@ function buildStore(
       const upByYm = group(events.map((e) => [ymOf(e.occurredAt), e] as const));
       const rmByYm = group((changes.remove ?? []).map((r) => [ymOf(r.occurredAt), r.id] as const));
       const files: TxnFiles = [];
+      const delta: Delta[] = [];
       const partitions = { ...manifest.partitions };
       const changed: string[] = [];
       for (const ym of new Set([...upByYm.keys(), ...rmByYm.keys()])) {
@@ -163,6 +167,7 @@ function buildStore(
           rmByYm.get(ym) ?? [],
           nowIso,
           stats,
+          delta,
         );
         const data = serialize(next);
         if (manifest.partitions[ym] && sha256(data) === manifest.partitions[ym]!.sha256) continue;
@@ -190,7 +195,7 @@ function buildStore(
         files.push([coveragePath(collector), JSON.stringify(history.slice(-200))]);
       }
       if (files.length === 0)
-        return { ...stats, generation: manifest.generation, changedPartitions: [] };
+        return { ...stats, generation: manifest.generation, changedPartitions: [], delta };
       const next: Manifest = {
         ...manifest,
         methodologyVersion: options.methodologyVersion,
@@ -201,7 +206,7 @@ function buildStore(
       files.push(['manifest.json', JSON.stringify(next)]);
       await commitFiles(fs, files);
       set(next);
-      return { ...stats, generation: next.generation, changedPartitions: changed.sort() };
+      return { ...stats, generation: next.generation, changedPartitions: changed.sort(), delta };
     },
     close: () => lock.release(),
   };

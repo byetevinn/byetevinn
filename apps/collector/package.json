@@ -4,7 +4,14 @@
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
-    "@byetevinn/core": "workspace:*"
+    "@byetevinn/collection": "workspace:*",
+    "@byetevinn/contracts": "workspace:*",
+    "@byetevinn/core": "workspace:*",
+    "@byetevinn/github-client": "workspace:*",
+    "@byetevinn/metrics": "workspace:*",
+    "@byetevinn/privacy": "workspace:*",
+    "@byetevinn/storage": "workspace:*",
+    "zod": "^4.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
