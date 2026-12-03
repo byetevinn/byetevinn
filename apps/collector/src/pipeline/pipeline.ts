@@ -1,20 +1,19 @@
 import type { PublicDataset, SourceId } from '@byetevinn/contracts';
-import {
-  createMemoryFs,
-  openStore,
-  stateFiles,
-  type Checkpoint,
-  type Delta,
-  type StateFs,
-} from '@byetevinn/storage';
+import { openStore, type Checkpoint, type Delta, type StateFs } from '@byetevinn/storage';
 import type { SuppressionPolicy } from '@byetevinn/privacy';
 import type { Coverage } from '@byetevinn/metrics';
 import { coverageFrom } from './coverage.js';
-import { cachedLanguages, LANGUAGES_TTL_MS } from './languages-cache.js';
+import {
+  cachedLanguages,
+  LANGUAGES_TTL_MS,
+  languageScope,
+  type LangCacheStatus,
+} from './languages-cache.js';
 import { approveAndStore, PublishStateError } from '../publication/publish.js';
 import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
+import { mergeReconcileTotals, summarizeDelta } from './runner-support.js';
 import { reconcileSource, type ReconcileTotals } from './reconcile.js';
-import { authFingerprint, loadDayState } from '../state/state-cache.js';
+import { authFingerprint, cloneToMemory, loadDayState } from '../state/state-cache.js';
 import {
   createBudget,
   type Budget,
@@ -84,29 +83,8 @@ export interface RunReport {
   publish?: { change: string; written: boolean };
   stateRebuilt?: boolean;
   reconcile?: ReconcileTotals;
+  languagesStatus?: LangCacheStatus;
   blocked?: string;
-}
-
-async function cloneToMemory(from: StateFs): Promise<StateFs> {
-  const mem = createMemoryFs();
-  for (const f of [
-    ...(await stateFiles(from)),
-    'indexes/day-state.json',
-    'published/approved.json',
-    'published/hashes.json',
-  ]) {
-    const d = await from.read(f);
-    if (d !== null) await mem.writeAtomic(f, d);
-  }
-  return mem;
-}
-
-function summarize(delta: readonly Delta[]) {
-  return {
-    added: delta.filter((d) => d.before === null && d.after !== null).length,
-    updated: delta.filter((d) => d.before !== null && d.after !== null).length,
-    removed: delta.filter((d) => d.after === null).length,
-  };
 }
 
 const blocked = (cfg: PipelineConfig, why: string): RunReport => ({
@@ -165,7 +143,7 @@ async function execute(
       if (cfg.mode === 'backfill') out = await backfillSource(ctx, c, s.id, cfg.range!);
       else if (cfg.mode === 'reconcile') {
         const r = await reconcileSource(ctx, c, s.id, cfg.reconcileDays ?? 14);
-        reconcile = merge(reconcile, r.totals);
+        reconcile = mergeReconcileTotals(reconcile, r.totals);
         out = r.outcome;
       } else
         out = await syncSource(ctx, c, s.id, {
@@ -203,22 +181,39 @@ async function execute(
     cfg.authorization.disclose,
     checkpoints,
   ).map((c) => ({ ...c, limits: cfg.coverageLimits?.[c.source] ?? [] }));
+  const dataScope: PublicDataset['dataScope'] = cfg.synthetic
+    ? 'synthetic'
+    : cfg.publicOrigin
+      ? 'public-sources'
+      : 'private-aggregates';
   let languages = cfg.languages ?? [];
+  let languagesStatus: LangCacheStatus = 'not-scheduled';
   if (cfg.languagesProvider) {
-    const l = await cachedLanguages(
-      fs,
-      cfg.languagesProvider,
-      cfg.now(),
-      cfg.languagesTtlMs ?? LANGUAGES_TTL_MS,
-    );
-    if (l) {
-      languages = l.items;
-      coverage = coverage.map((c) => (c.source === 'languages' ? l.coverage : c));
+    const l = await cachedLanguages(fs, cfg.languagesProvider, {
+      now: cfg.now(),
+      ttl: cfg.languagesTtlMs ?? LANGUAGES_TTL_MS,
+      authFingerprint: fingerprint,
+      methodologyVersion: cfg.methodologyVersion,
+      scope: languageScope(cfg.owner, dataScope, cfg.sources, cfg.authorization.disclose),
+    });
+    languagesStatus = l.status;
+    if (l.value) {
+      languages = l.value.items;
+      coverage = coverage.map((c) => (c.source === 'languages' ? l.value!.coverage : c));
+    } else {
+      languages = [];
     }
   }
+  const languagesFailed =
+    languagesStatus === 'refresh-failed' || languagesStatus === 'invalidated-refresh-failed';
+  const hasPartialCoverage = coverage.some((c) => c.status === 'partial');
   const okCount = outcomes.filter((o) => o.out.status === 'complete').length;
   const allClean =
-    outcomes.length > 0 && outcomes.every((o) => o.out.status === 'complete') && gaps.length === 0;
+    outcomes.length > 0 &&
+    outcomes.every((o) => o.out.status === 'complete') &&
+    gaps.length === 0 &&
+    !hasPartialCoverage &&
+    !languagesFailed;
   let published: { change: string; written: boolean } | undefined;
   let block: string | undefined;
   try {
@@ -227,17 +222,14 @@ async function execute(
       state,
       coverage,
       nowIso,
+      owner: cfg.owner,
       methodologyVersion: cfg.methodologyVersion,
       fingerprint,
       authorized: cfg.authorized,
       synthetic: cfg.synthetic,
       languages,
       policy: { minCount: 5, ...cfg.policy, publicOrigin: cfg.publicOrigin === true },
-      dataScope: cfg.synthetic
-        ? 'synthetic'
-        : cfg.publicOrigin
-          ? 'public-sources'
-          : 'private-aggregates',
+      dataScope,
       granularity: {
         day: !cfg.dailyGranularity
           ? 'unavailable'
@@ -266,14 +258,19 @@ async function execute(
     const b = (byCollector[collector] ??= { complete: 0, partial: 0, failed: 0 });
     b[out.status]++;
   }
-  const codes = [...new Set(outcomes.flatMap((o) => (o.out.code ? [o.out.code] : [])))];
-  const incomplete = !allClean || coverage.some((c) => c.status === 'partial');
+  const codes = [
+    ...new Set([
+      ...outcomes.flatMap((o) => (o.out.code ? [o.out.code] : [])),
+      ...(languagesFailed ? [languagesStatus] : []),
+    ]),
+  ];
+  const incomplete = !allClean || hasPartialCoverage || languagesFailed;
   return {
     mode: cfg.mode,
     dryRun: cfg.dryRun,
     exitCode: block ? 3 : incomplete ? 2 : 0,
     requests: budget.spent().rest + budget.spent().graphql,
-    changes: summarize(deltas),
+    changes: summarizeDelta(deltas),
     byCollector,
     codes,
     gaps: gaps.length,
@@ -281,18 +278,7 @@ async function execute(
     ...(published && { publish: published }),
     stateRebuilt: rebuilt,
     ...(reconcile && { reconcile }),
+    ...(cfg.languagesProvider && { languagesStatus }),
     ...(block && { blocked: block }),
   };
-}
-
-function merge(a: ReconcileTotals | undefined, b: ReconcileTotals): ReconcileTotals {
-  return a
-    ? {
-        late: a.late + b.late,
-        changed: a.changed + b.changed,
-        removed: a.removed + b.removed,
-        unchanged: a.unchanged + b.unchanged,
-        skippedRemoval: a.skippedRemoval + b.skippedRemoval,
-      }
-    : b;
 }

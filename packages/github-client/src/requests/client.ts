@@ -41,7 +41,7 @@ export interface GithubClient {
     query: string,
     variables: Record<string, unknown>,
     schema: z.ZodType<T>,
-    opts?: CallOptions & { allowPartial?: boolean },
+    opts?: CallOptions & { allowPartial?: boolean; estimatedCost?: number },
   ): Promise<T>;
   telemetry(): Telemetry;
 }
@@ -144,7 +144,13 @@ export function createGithubClient(options: ClientOptions): GithubClient {
     },
     async graphql(query, variables, schema, opts) {
       const res = await send(
-        { method: 'POST', url: '/graphql', params: { query, variables }, signal: opts?.signal },
+        {
+          method: 'POST',
+          url: '/graphql',
+          params: { query, variables },
+          signal: opts?.signal,
+          estimatedCost: opts?.estimatedCost,
+        },
         opts?.signal,
         graphqlRateLimited,
       );
