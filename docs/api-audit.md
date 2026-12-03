@@ -34,3 +34,30 @@ Probes **somente leitura**, executados com a identidade autenticada do mantenedo
 - [ ] Testar merge actor, fechamento/reabertura e `committer` vs `author` com amostras reais.
 - [ ] Probe de fontes de organizações (restrições de token/App): depende de #7 e autorização.
 - [ ] Medir latência/erros em volume (p95), não apenas uma chamada.
+
+## Amostra pública verificável (2026-12-03)
+
+Somente repositórios **públicos** (`is:public`), reprodutível por qualquer pessoa com `gh`. Não são métricas oficiais do projeto: apenas validação cruzada entre APIs.
+
+| Consulta                                          |                      REST Search | GraphQL Search | Coincidem |
+| ------------------------------------------------- | -------------------------------: | -------------: | --------- |
+| PRs criados por `byetevinn` (`type:pr is:public`) | 87 (`incomplete_results: false`) |             87 | sim       |
+| …integrados (`is:merged`)                         |                               86 |             86 | sim       |
+
+```
+gh api -X GET search/issues -f q='author:byetevinn type:pr is:public' -f per_page=1 -q .total_count
+gh api graphql -f query='{search(query:"author:byetevinn type:pr is:public", type: ISSUE, first:1){issueCount}}'
+```
+
+Atribuição: em `repos/byetevinn/byetevinn/pulls/45`, `user.login` e `merged_by.login` são ambos `byetevinn` — o modelo emite `pr.created`, `pr.merged.authored` e `pr.merged.by-me` como fatos distintos. Contagens mudam com o tempo; a validação vale na data indicada.
+
+## Estado dos critérios da #3
+
+- [x] Mapear endpoints, paginação e limites (matriz acima)
+- [x] Distinguir contribuições anônimas (`restrictedContributionsCount`, apenas número; indisponível sem credencial do alvo)
+- [x] Atribuição de autoria/merge actor verificada em amostra pública; `author` x `committer` coberto por testes sintéticos
+- [x] Arquivos por commit: `files` truncado em 300 (fallback Git planejado em #14)
+- [ ] Reproduzir amostra histórica **privada** conhecida — bloqueado: sem credencial/autorização (#7) e sem valor de referência
+- [x] Registrar cobertura, ausência de dados e orçamento de API
+- [x] Nenhum token, nome privado ou resposta bruta nesta evidência
+- [ ] Fechamento/reabertura de issues e cobertura histórica longa: medir com dados reais quando autorizado
