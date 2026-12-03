@@ -18,6 +18,7 @@ Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar
 | @octokit/core | transporte REST/GraphQL | Cliente oficial (stack obrigatória) |
 | vitest, tsx | testes e scripts | Stack obrigatória; scripts em TS sem nova linguagem |
 | eslint, prettier, husky, @commitlint/* | qualidade e commits | Governança (#2, #6) |
+| `node:fs`, `node:crypto` | persistência local (`packages/storage`) | Biblioteca padrão; sem dependência nova |
 | `node:sqlite` | **apenas** benchmark (`scripts/bench`) | Sem dependência; SQLite não adotado (ADR 0003) |
 
 Pendentes de aprovação ao serem adotadas: React, Vite, Tailwind, Recharts, i18next, Playwright (Wave 03).
