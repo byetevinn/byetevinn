@@ -10,6 +10,8 @@ import {
 } from '@byetevinn/metrics';
 import {
   canonical,
+  createMemoryFs,
+  stateFiles,
   ymOf,
   type Delta,
   type StateFs,
@@ -108,4 +110,21 @@ export async function loadDayState(
   };
   await fs.writeAtomic(CACHE, canonical(next));
   return { state, rebuilt };
+}
+
+/** Clones state, caches, and publication artifacts into an isolated memory filesystem for dry-run. */
+export async function cloneToMemory(from: StateFs): Promise<StateFs> {
+  const mem = createMemoryFs();
+  for (const f of [
+    ...(await stateFiles(from)),
+    'indexes/day-state.json',
+    'indexes/languages.json',
+    'published/approved.json',
+    'published/hashes.json',
+    'published/init.json',
+  ]) {
+    const d = await from.read(f);
+    if (d !== null) await mem.writeAtomic(f, d);
+  }
+  return mem;
 }
