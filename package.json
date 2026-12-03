@@ -42,7 +42,9 @@
   "dependencies": {
     "@byetevinn/contracts": "workspace:*",
     "@byetevinn/github-client": "workspace:*",
+    "@byetevinn/metrics": "workspace:*",
     "@byetevinn/privacy": "workspace:*",
+    "@byetevinn/storage": "workspace:*",
     "zod": "^4.6.7"
   }
 }
