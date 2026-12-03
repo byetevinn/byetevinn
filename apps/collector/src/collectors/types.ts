@@ -31,6 +31,8 @@ export interface CollectResult {
   /** Next page, or null when the window is exhausted. */
   cursor: string | null;
   gaps: Gap[];
+  /** True when the collector stopped mid-page due to budget exhaustion after making partial progress. */
+  pausedByBudget?: boolean;
 }
 
 export interface Collector {
