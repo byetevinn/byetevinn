@@ -27,6 +27,7 @@ interface Hooks {
   fail?: (q: string, req: number) => TransportResponse | null;
   mutate?: (items: Item[], req: number) => Item[];
   totalDrift?: (page: number) => number;
+  trim?: (slice: Item[], req: number, page: number) => Item[];
 }
 
 function fakeSearch(
@@ -50,7 +51,8 @@ function fakeSearch(
       .sort((x, y) => x.id - y.id);
     if (hooks.mutate) hits = hooks.mutate(hits, n);
     const page = req.params?.['page'] as number;
-    const slice = hits.slice(0, 1000).slice((page - 1) * 100, page * 100);
+    let slice = hits.slice(0, 1000).slice((page - 1) * 100, page * 100);
+    if (hooks.trim) slice = hooks.trim(slice, n, page);
     const drift = hooks.totalDrift?.(page) ?? 0;
     return {
       status: 200,
@@ -164,10 +166,120 @@ describe('searchPartitioned coverage', () => {
 
   it('flags short pages before the expected end', async () => {
     const all = mk(250, (i) => DAY + i * 1000);
-    const res = await run(all, { mutate: (hits, n) => (n === 2 ? hits.slice(0, 100 + 40) : hits) })
-      .p;
+    const res = await run(all, { trim: (sl, _n, page) => (page === 2 ? sl.slice(0, 60) : sl) }).p;
     expect(res.gaps.map((g) => g.reason)).toContain('pagination-short');
     expect(res.complete).toBe(false);
+    expect(res.items).toHaveLength(210); // useful partial result is kept
+  });
+
+  it('retries a short last page and recovers', async () => {
+    const all = mk(150, (i) => DAY + i * 1000);
+    const { p, fake } = run(all, { trim: (sl, n, page) => (page === 2 && n === 2 ? [] : sl) });
+    const res = await p;
+    expect(res.complete).toBe(true);
+    expect(fake.requests()).toBe(3);
+  });
+
+  it('flags incomplete_results on intermediate and last pages, not only the first', async () => {
+    const all = mk(250, (i) => DAY + i * 1000);
+    for (const bad of [2, 3]) {
+      const res = await run(
+        all,
+        { incomplete: (n) => n === bad || n === bad + 1 || n === bad + 2 },
+        {
+          incompleteRetries: 1,
+        },
+      ).p;
+      expect(res.gaps.map((g) => g.reason)).toContain('incomplete-results');
+      expect(res.complete).toBe(false);
+    }
+  });
+
+  it('flags duplicates between pages as a coverage mismatch', async () => {
+    const all = mk(250, (i) => DAY + i * 1000);
+    const res = await run(all, {
+      trim: (sl, _n, page) => (page === 2 ? all.slice(0, sl.length) : sl),
+    }).p;
+    expect(res.gaps.map((g) => g.reason)).toContain('coverage-mismatch');
+    expect(res.complete).toBe(false);
+  });
+
+  it('does not treat overlap between fallback sources as loss', async () => {
+    const shared = mk(100, () => DAY + 5000, 'a');
+    const all = [
+      ...shared,
+      ...mk(700, () => DAY + 5000, 'a').map((i) => ({ ...i, id: i.id + 100 })),
+      ...mk(700, () => DAY + 5000, 'b').map((i) => ({ ...i, id: i.id + 10_000 })),
+    ];
+    const res = await run(all, undefined, { fallbackQualifiers: ['repo:a', 'repo:b'] }).p;
+    expect(res.items).toHaveLength(1500);
+    expect(res.complete).toBe(true);
+  });
+
+  it('flags an incomplete fallback when sources do not cover the universe', async () => {
+    const all = [
+      ...mk(750, () => DAY + 5000, 'a'),
+      ...mk(750, () => DAY + 5000, 'c').map((i) => ({ ...i, id: i.id + 10_000 })),
+    ];
+    const res = await run(all, undefined, { fallbackQualifiers: ['repo:a', 'repo:b'] }).p;
+    expect(res.gaps.map((g) => g.reason)).toContain('fallback-incomplete');
+    expect(res.complete).toBe(false);
+  });
+});
+
+describe('searchPartitioned budget', () => {
+  it('never sends a request above the budget, fallbacks and retries included', async () => {
+    const all = [
+      ...mk(750, () => DAY + 5000, 'a'),
+      ...mk(750, () => DAY + 5000, 'b').map((i) => ({ ...i, id: i.id + 10_000 })),
+    ];
+    for (const maxRequests of [1, 2, 5, 12, 20]) {
+      const { p, fake } = run(
+        all,
+        { incomplete: (n) => n % 3 === 0 },
+        {
+          maxRequests,
+          fallbackQualifiers: ['repo:a', 'repo:b'],
+        },
+      );
+      const res = await p;
+      expect(fake.requests()).toBeLessThanOrEqual(maxRequests);
+      expect(res.requests).toBeLessThanOrEqual(maxRequests);
+      if (res.requests === maxRequests) expect(res.complete).toBe(false);
+    }
+  });
+
+  it('does not paginate ranges that will be split again', async () => {
+    const all = mk(2500, (i) => DAY + i * 90_000);
+    const { p, fake } = run(all);
+    await p;
+    // 1 probe for the oversized root + children; a root paginated to the cap would add 9 pages.
+    const rootPages = fake.queries.filter((q) =>
+      q.includes('2026-01-01T00:00:00Z..2026-01-03T23:59:59Z'),
+    );
+    expect(rootPages).toHaveLength(1);
+  });
+
+  it('reports logical and transport requests separately', async () => {
+    const all = mk(10, (i) => DAY + i * 1000);
+    const res = await run(all).p;
+    expect(res.requests).toBe(1);
+    expect(res.transportRequests).toBe(1);
+  });
+
+  it('rejects invalid budget parameters', async () => {
+    const fake = fakeSearch([]);
+    const client = createGithubClient({ transport: fake.transport, retry, env });
+    const r = { from: '2026-01-01', to: '2026-01-01' };
+    for (const bad of [0, -1, 1.5, Number.NaN]) {
+      await expect(
+        searchPartitioned(client, '/s', 'q', r, item, { keyOf, maxRequests: bad }),
+      ).rejects.toThrow(RangeError);
+    }
+    await expect(
+      searchPartitioned(client, '/s', 'q', r, item, { keyOf, incompleteRetries: 99 }),
+    ).rejects.toThrow(RangeError);
+    expect(fake.requests()).toBe(0);
   });
 });
 
@@ -228,6 +340,6 @@ describe('searchPartitioned failures and bounds', () => {
 
   it('empty result is complete', async () => {
     const res = await run([]).p;
-    expect(res).toEqual({ items: [], gaps: [], complete: true });
+    expect(res).toMatchObject({ items: [], gaps: [], complete: true });
   });
 });
