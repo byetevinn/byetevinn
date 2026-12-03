@@ -1,82 +1,16 @@
 import { z } from 'zod';
-import {
-  isValidValue,
-  LANGUAGES,
-  METRICS,
-  METRIC_IDS,
-  RECORDABLE,
-  SOURCES,
-  type MetricId,
-} from './catalog.js';
-import { DateString, MonthString, UtcTimestamp } from './dates.js';
-import { MetricValueSchema } from './metric-value.js';
-import { PeriodSchema } from './period.js';
+import { LANGUAGES, SOURCES } from './catalog.js';
+import { DateString, UtcTimestamp } from './dates.js';
+import { datasetIssues } from './invariants.js';
+import { PeriodRecordSchema } from './period-record.js';
+import { RecordSchema } from './records.js';
+
+export { PeriodRecordSchema, definedMetrics, type PeriodRecord } from './period-record.js';
+export { RecordSchema, type PublicRecord } from './records.js';
 
 /** Bump MAJOR on breaking changes; consumers must reject other majors. */
-export const SCHEMA_VERSION = '1.0.0';
-export const SCHEMA_MAJOR = 1;
-
-const metricsShape = Object.fromEntries(
-  METRIC_IDS.map((id) => [id, MetricValueSchema.optional()]),
-) as Record<MetricId, z.ZodOptional<typeof MetricValueSchema>>;
-
-/** Strict: only catalog metrics, no extra keys. */
-const MetricsSchema = z.object(metricsShape).strict();
-
-const PeriodRecordSchema = z
-  .object({
-    period: PeriodSchema,
-    /** Completeness of the period itself. */
-    state: z.enum(['complete', 'partial', 'future']),
-    metrics: MetricsSchema,
-  })
-  .strict()
-  .superRefine((rec, ctx) => {
-    for (const [id, v] of Object.entries(rec.metrics) as Array<
-      [MetricId, z.infer<typeof MetricValueSchema>]
-    >) {
-      if (v.value !== null && !isValidValue(METRICS[id], v.value)) {
-        ctx.addIssue({ code: 'custom', message: 'value_out_of_range', path: ['metrics', id] });
-      }
-      if (rec.state === 'future' && v.status !== 'future') {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'future_period_requires_future_status',
-          path: ['metrics', id],
-        });
-      }
-      if (rec.state !== 'future' && v.status === 'future') {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'future_status_outside_future_period',
-          path: ['metrics', id],
-        });
-      }
-    }
-    const p = rec.period;
-    if (p.granularity === 'custom' && p.from > p.to) {
-      ctx.addIssue({ code: 'custom', message: 'range_inverted', path: ['period'] });
-    }
-  });
-
-const RecordSchema = z
-  .object({
-    metric: z.enum(RECORDABLE),
-    scope: z.enum(['day', 'month', 'year', 'history']),
-    value: z.number().int().nonnegative(),
-    date: DateString.nullable(),
-    month: MonthString.nullable(),
-    year: z.number().int().min(2000).max(2200).nullable(),
-  })
-  .strict()
-  .superRefine((r, ctx) => {
-    const ok =
-      (r.scope === 'day' && r.date !== null) ||
-      (r.scope === 'month' && r.month !== null) ||
-      (r.scope === 'year' && r.year !== null) ||
-      (r.scope === 'history' && r.date !== null);
-    if (!ok) ctx.addIssue({ code: 'custom', message: 'record_missing_period' });
-  });
+export const SCHEMA_VERSION = '2.0.0';
+export const SCHEMA_MAJOR = 2;
 
 const CoverageSchema = z
   .object({
@@ -124,7 +58,12 @@ export const PublicDatasetSchema = z
     const total = d.languages.reduce((a, l) => a + l.percent, 0);
     if (total > 100.0001)
       ctx.addIssue({ code: 'custom', message: 'languages_exceed_100', path: ['languages'] });
+    try {
+      for (const i of datasetIssues(d)) ctx.addIssue({ code: 'custom', ...i });
+    } catch {
+      // Never fail open: unparseable inputs are already invalid; a bug must reject, not publish.
+      ctx.addIssue({ code: 'custom', message: 'invariant_check_failed' });
+    }
   });
 
 export type PublicDataset = z.infer<typeof PublicDatasetSchema>;
-export type PeriodRecord = z.infer<typeof PeriodRecordSchema>;

@@ -27,7 +27,10 @@ describe('public dataset contract', () => {
 
   it('enforces per-metric constraints', () => {
     const set = (id: string, value: number) =>
-      mutate((d) => (d.periods[0].metrics[id] = { status: 'observed', value }));
+      mutate((d) => {
+        d.periods[0].metrics = {};
+        d.periods[0].metrics[id] = { status: 'observed', value };
+      });
     expect(valid(set('prsCreated', -1))).toBe(false);
     expect(valid(set('prsCreated', 1.5))).toBe(false);
     expect(valid(set('netGrowth', -250))).toBe(true);
@@ -48,7 +51,8 @@ describe('public dataset contract', () => {
     expect(valid(st({ status: 'suppressed', value: 3 }))).toBe(false);
     expect(valid(st({ status: 'observed', value: null }))).toBe(false);
     expect(valid(st({ status: 'incomplete', value: null }))).toBe(true);
-    expect(valid(st({ status: 'partial', value: 3 }))).toBe(true);
+    expect(valid(st({ status: 'partial', value: 3 }))).toBe(false); // complete period
+    expect(valid(st({ status: 'incomplete', value: 3 }))).toBe(true);
     expect(valid(st({ status: 'observed', value: 3, suppressed: false }))).toBe(false);
   });
 
@@ -62,23 +66,27 @@ describe('public dataset contract', () => {
   });
 
   it('validates real dates, ranges and period shapes', () => {
-    const p = (period: object) => mutate((d) => (d.periods[0].period = period));
+    const p = (period: object, state = 'complete') =>
+      mutate((d) => {
+        d.periods[0].period = period;
+        d.periods[0].state = state;
+        d.periods[0].metrics = {};
+      });
     expect(valid(p({ granularity: 'day', date: '2026-02-30' }))).toBe(false);
-    expect(valid(p({ granularity: 'day', date: '2026-02-28' }))).toBe(true);
+    expect(valid(p({ granularity: 'day', date: '2025-02-28' }))).toBe(true);
     expect(valid(p({ granularity: 'day', date: '2024-02-29' }))).toBe(true);
     expect(valid(p({ granularity: 'month', month: '2026-13' }))).toBe(false);
     expect(valid(p({ granularity: 'year', year: 1999 }))).toBe(false);
-    expect(valid(p({ granularity: 'rolling', days: 30, asOf: '2026-01-31' }))).toBe(true);
-    expect(valid(p({ granularity: 'rolling', days: 7, asOf: '2026-01-31' }))).toBe(false);
+    expect(valid(p({ granularity: 'rolling', days: 30, asOf: '2026-02-04' }))).toBe(true);
+    expect(valid(p({ granularity: 'rolling', days: 7, asOf: '2026-02-04' }))).toBe(false);
     expect(valid(p({ granularity: 'custom', from: '2026-01-02', to: '2026-01-01' }))).toBe(false);
     expect(valid(p({ granularity: 'custom', from: '2026-01-01', to: '2026-01-31' }))).toBe(true);
-    expect(valid(p({ granularity: 'history', from: null }))).toBe(true);
-    expect(valid(p({ granularity: 'day', date: '2026-01-01', extra: 1 }))).toBe(false);
+    expect(valid(p({ granularity: 'history', from: null }, 'partial'))).toBe(true);
+    expect(valid(p({ granularity: 'day', date: '2025-01-01', extra: 1 }))).toBe(false);
   });
 
-  it('validates records, coverage, sync and languages', () => {
-    expect(valid(mutate((d) => (d.records[0].metric = 'linesAdded')))).toBe(false);
-    expect(valid(mutate((d) => (d.records[0].date = null)))).toBe(false);
+  it('validates coverage, sync and languages', () => {
+    expect(valid(mutate((d) => (d.records[0].metric = 'activeDays')))).toBe(false);
     expect(valid(mutate((d) => (d.records[0].value = -1)))).toBe(false);
     expect(valid(mutate((d) => (d.coverage[0].from = '2027-01-01')))).toBe(false);
     expect(valid(mutate((d) => (d.coverage[0].source = 'private-repo')))).toBe(false);
@@ -90,8 +98,9 @@ describe('public dataset contract', () => {
   });
 
   it('versions the schema by major', () => {
-    expect(valid(mutate((d) => (d.schemaVersion = '1.4.2')))).toBe(true);
-    expect(valid(mutate((d) => (d.schemaVersion = '2.0.0')))).toBe(false);
+    expect(valid(mutate((d) => (d.schemaVersion = '2.4.2')))).toBe(true);
+    expect(valid(mutate((d) => (d.schemaVersion = '1.0.0')))).toBe(false);
+    expect(valid(mutate((d) => (d.schemaVersion = '3.0.0')))).toBe(false);
     expect(valid(mutate((d) => (d.displayTimezone = 'UTC')))).toBe(false);
   });
 
