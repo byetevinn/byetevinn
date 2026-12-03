@@ -9,7 +9,6 @@ export {
   assertSafeSvg,
   isWellFormed,
   prepare,
-  type ApprovedHashes,
   type PrepareOptions,
   type RenderErrorCode,
 } from './safety/guard.js';

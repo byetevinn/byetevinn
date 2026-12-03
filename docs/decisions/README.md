@@ -15,6 +15,7 @@ Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar
 |---|---|---|
 | typescript (6.0), typescript-eslint | tipagem estrita, lint | Base obrigatória; 7.x ignorada até suporte do typescript-eslint |
 | zod | contratos e validação de respostas | Schemas explícitos (stack obrigatória) |
+| @xmldom/xmldom 0.9.12 | parser XML real no guard de SVG | Substitui verificação por regex; sem rede, DTD/entidades recusados antes do parse (ADR/F38) |
 | @octokit/core | transporte REST/GraphQL | Cliente oficial (stack obrigatória) |
 | vitest, tsx | testes e scripts | Stack obrigatória; scripts em TS sem nova linguagem |
 | eslint, prettier, husky, @commitlint/* | qualidade e commits | Governança (#2, #6) |

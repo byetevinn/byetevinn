@@ -9,12 +9,19 @@ import {
   type Coverage,
   type DayState,
 } from '@byetevinn/metrics';
-import { publishDataset, type SuppressionPolicy } from '@byetevinn/privacy';
+import {
+  publishDataset,
+  sealApproved,
+  type ApprovedDataset,
+  type SuppressionPolicy,
+} from '@byetevinn/privacy';
 import { canonical, commitFiles, sha256, type StateFs } from '@byetevinn/storage';
 import { z } from 'zod';
 
 const APPROVED = 'published/approved.json';
 const HASHES = 'published/hashes.json';
+/** Provenance seal (HMAC under a key of the trusted boundary); written only when a key is given. */
+const SEAL = 'published/seal.json';
 /** Written with the first publication: its presence makes a missing snapshot a loss, not a beginning. */
 const MARKER = 'published/init.json';
 
@@ -70,6 +77,8 @@ export interface PublishInput {
   dataScope?: PublicDataset['dataScope'];
   granularity?: PublicDataset['granularity'];
   policy?: SuppressionPolicy | undefined;
+  /** Trusted-boundary key (>= 32 chars) used to seal the approved snapshot; never persisted. */
+  sealKey?: string | undefined;
   dryRun: boolean;
 }
 
@@ -225,11 +234,14 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
       snapshotHash: sha256(canonical(approved)),
       lastPublishedAt: i.nowIso,
     };
-    await commitFiles(i.fs, [
+    const files: Array<[string, string]> = [
       [APPROVED, canonical(approved)],
       [HASHES, canonical(hashes)],
       [MARKER, canonical(marker)],
-    ]);
+    ];
+    if (i.sealKey)
+      files.push([SEAL, canonical(sealApproved(approved as ApprovedDataset, i.sealKey))]);
+    await commitFiles(i.fs, files);
   }
   return { approved, change, written, hashes };
 }

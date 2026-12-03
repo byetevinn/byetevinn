@@ -3,17 +3,66 @@ import { PrivacyError, type Diagnostic, type PrivacyErrorCode } from './errors.j
 import { DEFAULT_POLICY, validatePolicy, type SuppressionPolicy } from '../suppression/policy.js';
 import { safePath } from './safe-path.js';
 import { findSensitiveStrings } from './scan.js';
+import { canonicalDigest, deepFreeze, sealDigest, verifySeal } from './integrity.js';
 import { applySuppression } from '../suppression/suppress.js';
 
 declare const approved: unique symbol;
 /** Only `publishDataset` can produce this type: publishers must accept nothing else. */
 export type ApprovedDataset = PublicDataset & { readonly [approved]: true };
 
-const APPROVED_INSTANCES = new WeakSet<object>();
+/** Instance -> canonical digest taken at approval time (identity AND content are checked). */
+const APPROVED_INSTANCES = new WeakMap<object, string>();
 
-/** Runtime provenance check: true only for objects returned by `publishDataset` in this process. */
+function register(final: PublicDataset): ApprovedDataset {
+  const frozen = deepFreeze(final);
+  APPROVED_INSTANCES.set(frozen, canonicalDigest(frozen));
+  return frozen as ApprovedDataset;
+}
+
+/**
+ * Runtime check: the object was produced by this module AND its content still matches the digest
+ * recorded at approval (any later mutation, nested or not, is detected). The object is also deeply
+ * frozen, so in-place mutation throws in strict mode.
+ */
 export function isApprovedDataset(value: unknown): value is ApprovedDataset {
-  return typeof value === 'object' && value !== null && APPROVED_INSTANCES.has(value);
+  if (typeof value !== 'object' || value === null) return false;
+  const digest = APPROVED_INSTANCES.get(value);
+  return digest !== undefined && digest === canonicalDigest(value);
+}
+
+export interface PublicationSeal {
+  digest: string;
+  mac: string;
+}
+
+/** Seals an approved dataset (trusted boundary only: needs the key). */
+export function sealApproved(approvedData: ApprovedDataset, key: string): PublicationSeal {
+  if (!isApprovedDataset(approvedData)) throw new PrivacyError('NOT_AUTHORIZED');
+  const digest = canonicalDigest(approvedData);
+  return { digest, mac: sealDigest(digest, key) };
+}
+
+/**
+ * Persisted flow: re-admits a stored snapshot only if schema, sensitive-content scan, digest and
+ * provenance seal all check out. The seal is verified with a key from the trusted boundary; hashes
+ * declared by the caller alone are never enough.
+ */
+export function loadSealedDataset(
+  raw: unknown,
+  seal: unknown,
+  key: string,
+  opts: { allowSynthetic?: boolean } = {},
+): ApprovedDataset {
+  const s = seal as Partial<PublicationSeal> | null;
+  if (!s || typeof s.digest !== 'string' || typeof s.mac !== 'string')
+    throw new PrivacyError('SEAL_INVALID');
+  assertClean(raw);
+  const data = parseStrict(raw);
+  if (data.synthetic !== (opts.allowSynthetic === true))
+    throw new PrivacyError('SYNTHETIC_MISMATCH');
+  if (canonicalDigest(data) !== s.digest || !verifySeal(s.digest, s.mac, key))
+    throw new PrivacyError('SEAL_INVALID');
+  return register(data);
 }
 
 export interface PublishContext {
@@ -95,6 +144,5 @@ export function publishDataset(
   }
   const final = parseStrict(suppressed);
   assertClean(final);
-  APPROVED_INSTANCES.add(final);
-  return final as ApprovedDataset;
+  return register(final);
 }

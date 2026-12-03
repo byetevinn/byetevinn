@@ -49,6 +49,8 @@ export interface PipelineConfig {
   /** One meter shared by every collector and API-consuming helper of the credential (built by the live runtime). */
   sharedBudget?: Budget;
   dryRun: boolean;
+  /** Trusted-boundary key sealing the approved snapshot (>= 32 chars). Never logged or persisted. */
+  sealKey?: string;
   range?: { from: string; to: string };
   reconcileDays?: number;
   initialDays?: number;
@@ -239,6 +241,7 @@ async function execute(
         month: 'available',
         year: 'available',
       },
+      ...(cfg.sealKey !== undefined && { sealKey: cfg.sealKey }),
       dryRun: cfg.dryRun,
       sync: {
         outcome:

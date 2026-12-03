@@ -52,6 +52,12 @@ describe('publishDataset: fail-closed basics', () => {
       [
         'DEFAULT_POLICY',
         'PolicySchema',
+        'canonicalDigest',
+        'canonicalJson',
+        'loadSealedDataset',
+        'sealApproved',
+        'sealDigest',
+        'verifySeal',
         'PrivacyError',
         'escapeXml',
         'findSensitiveStrings',

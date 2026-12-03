@@ -17,7 +17,8 @@
     "@byetevinn/contracts": "workspace:*",
     "@byetevinn/design": "workspace:*",
     "@byetevinn/i18n": "workspace:*",
-    "@byetevinn/privacy": "workspace:*"
+    "@byetevinn/privacy": "workspace:*",
+    "@xmldom/xmldom": "0.9.12"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts"

@@ -1,6 +1,9 @@
 export {
   publishDataset,
   isApprovedDataset,
+  sealApproved,
+  loadSealedDataset,
+  type PublicationSeal,
   type ApprovedDataset,
   type PublishContext,
   type PublishOptions,
@@ -10,3 +13,4 @@ export { DEFAULT_POLICY, PolicySchema, type SuppressionPolicy } from './suppress
 export { findSensitiveStrings, type Finding } from './validation/scan.js';
 export { safePath } from './validation/safe-path.js';
 export { escapeXml } from './escaping/xml.js';
+export { canonicalDigest, canonicalJson, sealDigest, verifySeal } from './validation/integrity.js';

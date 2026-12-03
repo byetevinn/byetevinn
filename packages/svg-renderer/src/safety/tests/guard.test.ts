@@ -1,7 +1,11 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { syntheticFixtures } from '@byetevinn/contracts/fixtures';
-import { publishDataset, type ApprovedDataset } from '@byetevinn/privacy';
+import {
+  loadSealedDataset,
+  publishDataset,
+  sealApproved,
+  type ApprovedDataset,
+} from '@byetevinn/privacy';
 import { RenderError, assertSafeSvg, isWellFormed, prepare } from '../guard.js';
 
 const fx = () => structuredClone(syntheticFixtures()['full']!);
@@ -10,35 +14,6 @@ const realCandidate = () => ({
   synthetic: false,
   dataScope: 'private-aggregates' as const,
 });
-function canonical(v: unknown): string {
-  const sort = (x: unknown): unknown =>
-    Array.isArray(x)
-      ? x.map(sort)
-      : x !== null && typeof x === 'object'
-        ? Object.fromEntries(
-            Object.entries(x as Record<string, unknown>)
-              .filter(([, y]) => y !== undefined)
-              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-              .map(([k, y]) => [k, sort(y)]),
-          )
-        : x;
-  return JSON.stringify(sort(v));
-}
-const sha = (v: unknown) => createHash('sha256').update(canonical(v)).digest('hex');
-function hashesFor(d: ReturnType<typeof realCandidate>) {
-  const metrics = sha({ periods: d.periods, records: d.records, languages: d.languages });
-  const coverage = sha(d.coverage);
-  const methodology = sha({
-    schemaVersion: d.schemaVersion,
-    methodologyVersion: d.methodologyVersion,
-    tz: d.displayTimezone,
-    dataScope: d.dataScope,
-    granularity: d.granularity,
-  });
-  const authorization = sha('auth');
-  const content = sha({ metrics, coverage, methodology, authorization });
-  return { metrics, coverage, methodology, authorization, content };
-}
 const code = (fn: () => unknown): string => {
   try {
     fn();
@@ -66,20 +41,56 @@ describe('prepare (input boundary)', () => {
     expect(code(() => prepare(approved, { preview: true }))).toBe('NOT_PREVIEW');
   });
 
-  it('accepts persisted approved JSON with valid hashes and rejects tampered datasets', () => {
-    const approved = publishDataset(
-      realCandidate(),
-      { authorized: true },
-      { previous: 'first-publication' },
-    );
-    const persisted = JSON.parse(JSON.stringify(approved)) as ReturnType<typeof realCandidate>;
-    const hashes = hashesFor(persisted);
-    expect(code(() => prepare(persisted, { preview: false, hashes }))).toBe('NONE');
+  const KEY = 'k'.repeat(40);
+  const approvedOf = () =>
+    publishDataset(realCandidate(), { authorized: true }, { previous: 'first-publication' });
+  const bad = (fn: () => unknown): string => {
+    try {
+      fn();
+    } catch (e) {
+      return (e as { code?: string }).code ?? 'OTHER';
+    }
+    return 'NONE';
+  };
 
+  it('re-admits persisted JSON only with a valid provenance seal (trusted key)', () => {
+    const approved = approvedOf();
+    const seal = sealApproved(approved, KEY);
+    const persisted = JSON.parse(JSON.stringify(approved)) as unknown;
+    const again = loadSealedDataset(persisted, seal, KEY);
+    expect(code(() => prepare(again, { preview: false }))).toBe('NONE');
+    // plain parsed JSON (no seal check) is not approved, even though its content is identical
+    expect(code(() => prepare(persisted, { preview: false }))).toBe('NOT_APPROVED');
+  });
+
+  it('rejects self-declared hashes, wrong key, tampered content and malformed seals', () => {
+    const approved = approvedOf();
+    const seal = sealApproved(approved, KEY);
+    const persisted = JSON.parse(JSON.stringify(approved)) as ReturnType<typeof realCandidate>;
+    const forged = { digest: seal.digest, mac: '0'.repeat(64) };
+    expect(bad(() => loadSealedDataset(persisted, forged, KEY))).toBe('SEAL_INVALID');
+    expect(bad(() => loadSealedDataset(persisted, seal, 'x'.repeat(40)))).toBe('SEAL_INVALID');
+    expect(bad(() => loadSealedDataset(persisted, { digest: 'zz', mac: 'zz' }, KEY))).toBe(
+      'SEAL_INVALID',
+    );
+    expect(bad(() => loadSealedDataset(persisted, null, KEY))).toBe('SEAL_INVALID');
     const tampered = structuredClone(persisted);
     tampered.periods[0]!.metrics.commitsObserved = { status: 'observed', value: 999999 };
-    expect(code(() => prepare(tampered, { preview: false, hashes }))).toBe('DATASET_TAMPERED');
+    expect(bad(() => loadSealedDataset(tampered, seal, KEY))).toBe('SEAL_INVALID');
+    expect(bad(() => loadSealedDataset(fx(), seal, KEY))).toBe('SYNTHETIC_MISMATCH');
   });
+
+  it('prevents and detects mutation of an approved dataset, nested included', () => {
+    const approved = approvedOf() as unknown as ReturnType<typeof realCandidate>;
+    expect(() => {
+      approved.periods[0]!.metrics.commitsObserved = { status: 'observed', value: 1 };
+    }).toThrow();
+    expect(() => {
+      approved.coverage.push(approved.coverage[0]!);
+    }).toThrow();
+    expect(code(() => prepare(structuredClone(approved), { preview: false }))).toBe('NOT_APPROVED');
+  });
+
   it('rejects invalid structure, extra fields and sensitive strings (TypeScript brands are not trusted)', () => {
     expect(code(() => prepare({}, { preview: true }))).toBe('DATASET_INVALID');
     expect(code(() => prepare({ ...fx(), extra: 1 }, { preview: true }))).toBe('DATASET_INVALID');
@@ -115,6 +126,20 @@ describe('assertSafeSvg (output guard)', () => {
   ])('rejects %s', (_n, svg) => {
     expect(code(() => assertSafeSvg(svg))).toBe('UNSAFE_SVG');
   });
+  it.each([
+    ['DOCTYPE', '<!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]><svg>&x;</svg>'],
+    ['entity declaration', '<svg><!ENTITY a "b"></svg>'],
+    ['mismatched tags', '<svg><g></rect></svg>'],
+    ['not svg root', '<html><svg/></html>'],
+    [
+      'xlink external',
+      '<svg xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="http://x.test"/></svg>',
+    ],
+    ['use', '<svg><use href="http://x.test/a.svg#b"/></svg>'],
+  ])('real XML parser rejects %s', (_n, svg) => {
+    expect(code(() => assertSafeSvg(svg))).toBe('UNSAFE_SVG');
+  });
+
   it('allows internal fragment references', () => {
     expect(() =>
       assertSafeSvg('<svg><defs><pattern id="p"/></defs><rect fill="url(#p)"/></svg>'),
