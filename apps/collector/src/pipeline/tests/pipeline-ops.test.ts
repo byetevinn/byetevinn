@@ -278,3 +278,29 @@ describe('F25: daily granularity policy', () => {
     expect(d.dataScope).toBe('synthetic');
   });
 });
+
+describe('Bounded source concurrency and phase timings', () => {
+  it('matches sequential output across multiple sources and records phases', async () => {
+    const sources = ['repo:1', 'repo:2', 'repo:3', 'repo:4', 'repo:5'].map((id) => ({
+      id,
+      kinds: ['commits', 'prs', 'issues', 'reviews'] as const,
+    }));
+    const allow = {
+      collect: new Set(sources.map((s) => s.id)),
+      disclose: new Set(sources.map((s) => s.id)),
+    };
+    const fsSeq = createMemoryFs();
+    const fsPar = createMemoryFs();
+    const seq = await runPipeline(cfg(fsSeq, { sources, authorization: allow, concurrency: 1 }));
+    const par = await runPipeline(cfg(fsPar, { sources, authorization: allow, concurrency: 4 }));
+    expect(par.exitCode).toBe(seq.exitCode);
+    expect(par.changes).toEqual(seq.changes);
+    expect(par.coverage).toEqual(seq.coverage);
+    expect(par.byCollector).toEqual(seq.byCollector);
+    expect(par.phases).toBeDefined();
+    expect(par.phases!.collectorsMs).toBeGreaterThanOrEqual(0);
+    expect(par.phases!.stateLoadMs).toBeGreaterThanOrEqual(0);
+    expect(par.phases!.languagesMs).toBeGreaterThanOrEqual(0);
+    expect(par.phases!.publishMs).toBeGreaterThanOrEqual(0);
+  });
+});

@@ -1,6 +1,6 @@
 import type { PublicDataset, SourceId } from '@byetevinn/contracts';
 import { blocked, revoked } from './blocked.js';
-import { openStore, type Checkpoint, type Delta, type StateFs } from '@byetevinn/storage';
+import { openStore, type StateFs } from '@byetevinn/storage';
 import type { SuppressionPolicy } from '@byetevinn/privacy';
 import type { Coverage } from '@byetevinn/metrics';
 import { coverageFrom } from './coverage.js';
@@ -12,16 +12,16 @@ import {
 } from './languages-cache.js';
 import type { AnchorStore } from '../publication/anchor.js';
 import { approveAndStore, PublishStateError } from '../publication/publish.js';
-import { backfillSource, errorCode, syncSource, type Outcome, type RunCtx } from './runner.js';
-import { mergeReconcileTotals, summarizeDelta } from './runner-support.js';
-import { reconcileSource, type ReconcileTotals } from './reconcile.js';
+import { collectSources, loadCheckpoints } from './collect-sources.js';
+import { errorCode, type RunCtx } from './runner.js';
+import { serializeStoreCommits, summarizeDelta } from './runner-support.js';
+import type { ReconcileTotals } from './reconcile.js';
 import { authFingerprint, cloneToMemory, loadDayState } from '../state/state-cache.js';
 import {
   createBudget,
   type Budget,
   type Authorization,
   type Collector,
-  type Gap,
   type PipelineSource,
 } from '../collectors/types.js';
 
@@ -78,6 +78,15 @@ export interface PipelineConfig {
   >;
   languagesProvider?: () => Promise<{ items: PublicDataset['languages']; coverage: Coverage }>;
   policy?: SuppressionPolicy | undefined;
+  /** Max concurrent source workers during collection (default 1). */
+  concurrency?: number;
+}
+
+export interface PipelinePhases {
+  collectorsMs: number;
+  stateLoadMs: number;
+  languagesMs: number;
+  publishMs: number;
 }
 
 export interface RunReport {
@@ -95,6 +104,7 @@ export interface RunReport {
   stateRebuilt?: boolean;
   reconcile?: ReconcileTotals;
   languagesStatus?: LangCacheStatus;
+  phases?: PipelinePhases;
   blocked?: string;
 }
 
@@ -127,42 +137,32 @@ async function execute(
   store: Awaited<ReturnType<typeof openStore>>,
 ): Promise<RunReport> {
   const budget = cfg.sharedBudget ?? createBudget(cfg.budget);
-  const ctx: RunCtx = { store, budget, now: cfg.now, methodologyVersion: cfg.methodologyVersion };
+  const concurrency = Math.max(1, Math.floor(cfg.concurrency ?? 1));
+  const safeStore = concurrency > 1 ? serializeStoreCommits(store) : store;
+  const ctx: RunCtx = {
+    store: safeStore,
+    budget,
+    now: cfg.now,
+    methodologyVersion: cfg.methodologyVersion,
+  };
   const baseGeneration = store.manifest().generation;
   const eligible = cfg.sources.filter((s) => cfg.authorization.collect.has(s.id));
-  const deltas: Delta[] = [];
-  const outcomes: Array<{ collector: string; out: Outcome }> = [];
-  const gaps: Gap[] = [];
-  let reconcile: ReconcileTotals | undefined;
   const nowIso = new Date(cfg.now()).toISOString();
-  for (const c of cfg.collectors) {
-    for (const s of eligible.filter((x) => x.kinds.includes(c.kind))) {
-      let out: Outcome;
-      if (cfg.mode === 'backfill') out = await backfillSource(ctx, c, s.id, cfg.range!);
-      else if (cfg.mode === 'reconcile') {
-        const r = await reconcileSource(ctx, c, s.id, cfg.reconcileDays ?? 14);
-        reconcile = mergeReconcileTotals(reconcile, r.totals);
-        out = r.outcome;
-      } else
-        out = await syncSource(ctx, c, s.id, {
-          initialDays: cfg.initialDays ?? 30,
-          overlapMs: (cfg.overlapHours ?? 24) * 3_600_000,
-        });
-      outcomes.push({ collector: c.name, out });
-      deltas.push(...out.delta);
-      gaps.push(...out.gaps);
-    }
-  }
-  const checkpoints: Checkpoint[] = [];
-  for (const c of cfg.collectors) {
-    for (const s of cfg.sources.filter((x) => x.kinds.includes(c.kind))) {
-      for (const n of [c.name, `${c.name}:backfill`, `${c.name}:reconcile`]) {
-        const cp = await store.loadCheckpoint(n, s.id);
-        if (cp) checkpoints.push(cp);
-      }
-    }
-  }
+  const tCollectors = performance.now();
+  const { outcomes, deltas, gaps, reconcile } = await collectSources(ctx, {
+    mode: cfg.mode,
+    collectors: cfg.collectors,
+    eligible,
+    concurrency,
+    range: cfg.range,
+    reconcileDays: cfg.reconcileDays,
+    initialDays: cfg.initialDays,
+    overlapHours: cfg.overlapHours,
+  });
+  const collectorsMs = Math.round(performance.now() - tCollectors);
+  const checkpoints = await loadCheckpoints(store, cfg.collectors, cfg.sources);
   const fingerprint = authFingerprint(cfg.authorization, cfg.authorized);
+  const tState = performance.now();
   const { state, rebuilt } = await loadDayState(
     fs,
     store,
@@ -172,6 +172,7 @@ async function execute(
     baseGeneration,
     deltas,
   );
+  const stateLoadMs = Math.round(performance.now() - tState);
   let coverage: Coverage[] = coverageFrom(
     SOURCE_KINDS,
     cfg.collectors,
@@ -186,6 +187,7 @@ async function execute(
       : 'private-aggregates';
   let languages = cfg.languages ?? [];
   let languagesStatus: LangCacheStatus = 'not-scheduled';
+  const tLang = performance.now();
   if (cfg.languagesProvider) {
     const l = await cachedLanguages(fs, cfg.languagesProvider, {
       now: cfg.now(),
@@ -202,6 +204,7 @@ async function execute(
       languages = [];
     }
   }
+  const languagesMs = Math.round(performance.now() - tLang);
   const languagesFailed =
     languagesStatus === 'refresh-failed' || languagesStatus === 'invalidated-refresh-failed';
   const hasPartialCoverage = coverage.some((c) => c.status === 'partial');
@@ -214,6 +217,7 @@ async function execute(
     !languagesFailed;
   let published: { change: string; written: boolean } | undefined;
   let block: string | undefined;
+  const tPub = performance.now();
   try {
     const r = await approveAndStore({
       fs,
@@ -262,6 +266,7 @@ async function execute(
     // Operational/state failures and privacy gate refusals are reported distinctly.
     block = `publication-blocked:${e instanceof PublishStateError ? 'state' : 'privacy'}:${code}`;
   }
+  const publishMs = Math.round(performance.now() - tPub);
   const byCollector: RunReport['byCollector'] = {};
   for (const { collector, out } of outcomes) {
     const b = (byCollector[collector] ??= { complete: 0, partial: 0, failed: 0 });
@@ -288,6 +293,7 @@ async function execute(
     stateRebuilt: rebuilt,
     ...(reconcile && { reconcile }),
     ...(cfg.languagesProvider && { languagesStatus }),
+    phases: { collectorsMs, stateLoadMs, languagesMs, publishMs },
     ...(block && { blocked: block }),
   };
 }

@@ -201,6 +201,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     authorized: auth.authorized,
     synthetic: false,
     ...(auth.purpose === 'local-only' && { localOnly: true, allMonths: true }),
+    concurrency: o.base.budget > 4 ? 4 : 1,
     languagesProvider: () => repositoryLanguages(client, ctx, repoKeys(disclose), today),
   } as PipelineConfig;
   return {
