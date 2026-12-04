@@ -1,5 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -39,6 +39,26 @@ describe('local-view read-only server', () => {
       expect((await fetch(`${base}/authorization.json`)).status).toBe(404);
       expect((await fetch(`${base}/data/approved.json`, { method: 'POST' })).status).toBe(405);
       expect(await (await fetch(`${base}/`)).text()).toBe('<html>ok</html>');
+
+      // Blocks non-loopback Host header (DNS rebinding guard)
+      const badHostStatus = await new Promise<number>((resolveStatus, reject) => {
+        const req = request(
+          {
+            hostname: '127.0.0.1',
+            port: addr.port,
+            path: '/byetevinn/',
+            headers: { Host: 'evil.example' },
+          },
+          (res) => resolveStatus(res.statusCode ?? 0),
+        );
+        req.on('error', reject);
+        req.end();
+      });
+      expect(badHostStatus).toBe(403);
+
+      // Blocks symlinks inside dist/data
+      symlinkSync(join(dataDir, 'data/secret.json'), join(distDir, 'leak.json'));
+      expect((await fetch(`${base}/leak.json`)).status).toBe(404);
     } finally {
       server.close();
     }
