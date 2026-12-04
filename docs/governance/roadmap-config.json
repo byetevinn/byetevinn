@@ -11,12 +11,12 @@
   "snapshots": [
     {
       "date": "2026-12-04",
-      "totalPoints": 213,
-      "donePoints": 85,
-      "remainingPoints": 128,
-      "doneCount": 14,
-      "totalDeliveries": 36,
-      "note": "Baseline inicial observada na migração Roadmap v2 (32 EPs + #131-#134)."
+      "totalPoints": 221,
+      "donePoints": 98,
+      "remainingPoints": 123,
+      "doneCount": 16,
+      "totalDeliveries": 37,
+      "note": "Observação consolidada do dia. Baseline inicial da migração v2: 85/213 SP (14/36); antes da ampliação: 98/213 SP (16/36); #162 acrescentou 8 SP. Status de execução dos abertos usa fallback versionado quando campo nativo inacessível."
     }
   ],
   "scopeChanges": [
@@ -25,6 +25,12 @@
       "deltaPoints": 29,
       "issues": [131, 132, 133, 134],
       "reason": "Inclusão das entregas incrementais da Rodada 04.2 (UX/Layout Stability, DateRangePicker, Identidade Semântica e Local Real Preview)."
+    },
+    {
+      "date": "2026-12-04",
+      "deltaPoints": 8,
+      "issues": [162],
+      "reason": "Ampliação aprovada: comparação multidimensional de atividade e produtividade (Wave 03). Correções da comparação existente em #26/#28 e granularidade em #134 mantêm seus pesos."
     }
   ],
   "items": [
@@ -170,7 +176,7 @@
       "stateReason": null,
       "needsMaintainer": true,
       "blockedBy": [2],
-      "prs": []
+      "prs": [145]
     },
     {
       "number": 10,
@@ -346,7 +352,7 @@
       "stateReason": null,
       "needsMaintainer": true,
       "blockedBy": [2],
-      "prs": []
+      "prs": [157]
     },
     {
       "number": 21,
@@ -362,7 +368,7 @@
       "stateReason": "reopened",
       "needsMaintainer": false,
       "blockedBy": [131, 133],
-      "prs": []
+      "prs": [158]
     },
     {
       "number": 22,
@@ -437,12 +443,12 @@
       "weight": 8,
       "includedInDenominator": true,
       "parent": 1,
-      "nativeStatus": "In review",
+      "nativeStatus": "In progress",
       "state": "open",
       "stateReason": "reopened",
       "needsMaintainer": false,
       "blockedBy": [132, 133, 134],
-      "prs": []
+      "prs": [139, 146, 148, 151]
     },
     {
       "number": 27,
@@ -537,7 +543,9 @@
       "state": "open",
       "stateReason": null,
       "needsMaintainer": false,
-      "blockedBy": [3, 9, 17, 19, 20, 21, 22, 23, 25, 26, 27, 28, 29, 30, 31, 131, 132, 133, 134],
+      "blockedBy": [
+        3, 9, 17, 19, 20, 21, 22, 23, 25, 26, 27, 28, 29, 30, 31, 131, 132, 133, 134, 162
+      ],
       "prs": []
     },
     {
@@ -586,7 +594,7 @@
       "stateReason": null,
       "needsMaintainer": false,
       "blockedBy": [24],
-      "prs": [125, 126, 129]
+      "prs": [125, 126, 129, 138, 139, 143, 146, 148, 149, 154, 156, 160]
     },
     {
       "number": 132,
@@ -597,12 +605,12 @@
       "weight": 8,
       "includedInDenominator": true,
       "parent": 1,
-      "nativeStatus": "In review",
-      "state": "open",
-      "stateReason": null,
+      "nativeStatus": "Done",
+      "state": "closed",
+      "stateReason": "completed",
       "needsMaintainer": false,
       "blockedBy": [16, 24],
-      "prs": [130]
+      "prs": [130, 143, 146, 148, 151, 153]
     },
     {
       "number": 133,
@@ -613,12 +621,12 @@
       "weight": 5,
       "includedInDenominator": true,
       "parent": 1,
-      "nativeStatus": "In review",
-      "state": "open",
-      "stateReason": null,
+      "nativeStatus": "Done",
+      "state": "closed",
+      "stateReason": "completed",
       "needsMaintainer": false,
       "blockedBy": [24],
-      "prs": [127, 135]
+      "prs": [127, 135, 139, 147, 152, 155]
     },
     {
       "number": 134,
@@ -629,12 +637,28 @@
       "weight": 8,
       "includedInDenominator": true,
       "parent": 1,
-      "nativeStatus": "In review",
+      "nativeStatus": "In progress",
       "state": "open",
       "stateReason": null,
       "needsMaintainer": false,
       "blockedBy": [8, 15],
-      "prs": [128]
+      "prs": [128, 141, 142, 150, 159, 161]
+    },
+    {
+      "number": 162,
+      "title": "Feature — Comparação multidimensional de atividade e produtividade",
+      "type": "Feature",
+      "wave": 3,
+      "priority": "P1",
+      "weight": 8,
+      "includedInDenominator": true,
+      "parent": 1,
+      "nativeStatus": "In progress",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [26, 28, 134],
+      "prs": []
     }
   ]
 }

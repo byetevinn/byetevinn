@@ -69,7 +69,7 @@ function runSync(): void {
       'X-GitHub-Api-Version: 2026-03-10',
       `/repos/${raw.repository}/issues?state=all&per_page=100`,
     ],
-    { encoding: 'utf8' },
+    { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
   );
   // gh --paginate may emit concatenated JSON arrays; parse via jq-free bracket split or JSON lines
   const pages = JSON.parse(`[${out.replace(/\]\s*\[/g, ',')}]`).flat() as GhIssueRow[];

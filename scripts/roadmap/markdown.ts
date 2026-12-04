@@ -14,8 +14,10 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '',
     `- **Progresso ponderado atual**: **${fmtPct(summary.percent)}%** (**${summary.donePoints} / ${summary.totalPoints} SP** Fibonacci; **${summary.doneDeliveries}/${summary.totalDeliveries}** entregas formalmente aceitas; **${summary.remainingPoints} SP** restantes).`,
     `- **Baseline histórica v1 (preservada para referência)**: **${fmtPct(config.historicalV1Baseline.percent)}%** (${config.historicalV1Baseline.completed}/${config.historicalV1Baseline.total}). ${config.historicalV1Baseline.note}`,
-    `- **Estrutura verificada**: **38** issues totais (#1 epic + 32 EPs #2–#33 + 4 incrementais #131–#134 + #64 histórico transversal fora do denominador), **${summary.subIssuesCount}** sub-issues diretas de #1 e **${summary.blockedByEdgesCount}** relações \`blocked_by\` acíclicas.`,
-    `- **Status nativos**: ${Object.entries(summary.statusCounts)
+    `- **Estrutura verificada**: **${config.items.length}** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **${summary.subIssuesCount}** sub-issues diretas de #1 e **${summary.blockedByEdgesCount}** relações \`blocked_by\` acíclicas.`,
+    `- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: ${Object.entries(
+      summary.statusCounts,
+    )
       .map(([k, v]) => `${k}: **${v}**`)
       .join(' · ')}.`,
     '',
@@ -28,7 +30,7 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
         `| Wave ${String(w.wave).padStart(2, '0')} | ${w.deliveries} | ${w.doneDeliveries} | ${w.totalPoints} | ${w.donePoints} |`,
     ),
     '',
-    '## Entregas ponderadas (36 itens no denominador)',
+    `## Entregas ponderadas (${summary.totalDeliveries} itens no denominador)`,
     '',
     '| Issue | Onda | Tipo | Prioridade | SP | Status nativo | PRs / Notas | Dependências (`blocked_by`) |',
     '| ---: | :---: | --- | :---: | ---: | --- | --- | --- |',
@@ -68,12 +70,16 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '  I132 --> I32',
     '  I133 --> I32',
     '  I134 --> I32',
+    '  I26["#26 Atividade"] --> I162["#162 Comparação multidimensional"]',
+    '  I28["#28 Exportação e navegação"] --> I162',
+    '  I134 --> I162',
+    '  I162 --> I32',
     '  I32 --> I33["#33 Release v1.0.0"]',
     '```',
     '',
     '## Burnup / Burndown e alterações de escopo',
     '',
-    `Baseline observada em **${latest.date}**: **${latest.totalPoints} SP** totais, **${latest.donePoints} SP** concluídos, **${latest.remainingPoints} SP** restantes. Com apenas ${config.snapshots.length} ponto observado, não há série histórica de tendência nem curva ideal/prazo aprovado.`,
+    `Última observação em **${latest.date}**: **${latest.totalPoints} SP** totais, **${latest.donePoints} SP** concluídos, **${latest.remainingPoints} SP** restantes. Com apenas ${config.snapshots.length} ponto observado, não há série histórica de tendência nem curva ideal/prazo aprovado.`,
     '',
     '- ![Roadmap Burnup](governance/roadmap-burnup.svg)',
     '- ![Roadmap Burndown](governance/roadmap-burndown.svg)',
@@ -96,14 +102,14 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '',
     '## Decisões pendentes do mantenedor (`needs:maintainer` e release gates)',
     '',
-    '1. **#7** — Autorizar (ou não) coleta privada e configurar secrets documentados (`docs/security/auth.md`).',
+    '1. **#7** — Definir autorização por fonte/finalidade e credenciais de produção (`docs/security/auth.md`); coleta local própria não autoriza publicação ou terceiros.',
     '2. **#9** — Escolher a licença do projeto.',
     '3. **#20** — Confirmar dados/conteúdo profissional público.',
     '4. **#32 e #33** — Homologação final, ativação de automação (Wave 04 desativada) e release `v1.0.0`.',
     '',
-    '## Consolidação técnica recente (Rodada 04.2 — PRs #122–#136)',
+    '## Consolidação técnica e ampliação do escopo',
     '',
-    'Entregas A–K integradas e validadas em ambiente local/sintético (#122–#130, #135, #136); #131–#134 permanecem abertas em `In review` aguardando critérios finais e homologação em #32. Nenhuma ativação de produção; Wave 05 não iniciada.',
+    'Consultar estados, PRs e dependências da tabela acima. Comparação existente permanece na #26/#28; dados locais na #134; evolução multidimensional na #162. A homologação global #32 sucede o aceite individual. Nenhuma ativação de produção antecipada.',
   );
 
   return lines.join('\n') + '\n';
