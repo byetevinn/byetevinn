@@ -7,8 +7,9 @@ import {
   type GranularityPref,
   type UrlFilterState,
 } from '../../app/providers/AppContext.js';
-import { ComparisonChart } from '../../shared/charts/ComparisonChart.js';
-import { buildComparisonModel } from '../../shared/data/comparison-engine.js';
+import { MultiMetricPicker } from './MultiMetricPicker.js';
+import { buildMultiComparison, buildSelectionSeries } from './multi-comparison.js';
+import { SelectionSection } from './SelectionSection.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { metricLabel, tr } from '../../shared/i18n/i18n.js';
 import { granularityOptions } from '../../shared/ui/control-options.js';
@@ -17,8 +18,7 @@ import { MetricSelect } from '../../shared/ui/MetricSelect.js';
 import { StateBanner } from '../../shared/ui/StateBanner.js';
 import { selectionFor } from '../export/export-utils.js';
 import { CompareFields } from './CompareFields.js';
-import { ComparisonPanel } from './ComparisonPanel.js';
-import { pickComparison } from './pick-comparison.js';
+import { ComparisonSection } from './ComparisonSection.js';
 import { Field, RangeFields } from './RangeFields.js';
 import { SeriesStatsPanel } from './SeriesStatsPanel.js';
 import { SelectionSummary } from './SelectionSummary.js';
@@ -64,8 +64,9 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
     ),
   ).sort((a, b) => b.localeCompare(a));
 
-  const outcome = pickComparison(dataset, filters, selection.granularity);
-  const comparison = outcome ? buildComparisonModel(dataset, metric, outcome) : null;
+  const multi = buildMultiComparison(dataset, filters, selection.granularity);
+  const selection2 = multi ? null : buildSelectionSeries(dataset, filters);
+  const selected = filters.metrics.length >= 2 ? filters.metrics : [metric];
   const color = metricSemanticColor(metric, theme);
 
   return (
@@ -86,7 +87,7 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
             lang={lang}
             value={metric}
             options={EXPLORER_METRICS}
-            onChange={(next) => onChange({ metric: next })}
+            onChange={(next) => onChange({ metric: next, metrics: [] })}
           />
         </Field>
 
@@ -110,21 +111,34 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
         />
       </div>
 
-      <SelectionSummary lang={lang} selection={selection} />
+      <MultiMetricPicker
+        lang={lang}
+        options={EXPLORER_METRICS}
+        selected={selected}
+        mode={filters.cmode}
+        onSelect={(next) =>
+          onChange(
+            next.length >= 2
+              ? { metrics: next, metric: next[0]! }
+              : { metrics: [], metric: next[0]! },
+          )
+        }
+        onMode={(next) => onChange({ cmode: next })}
+      />
 
-      {comparison && <ComparisonPanel lang={lang} metric={metric} model={comparison} />}
+      <SelectionSummary lang={lang} selection={selection} />
 
       <SeriesStatsPanel lang={lang} metric={metric} points={selection.points} />
 
-      {comparison && comparison.rows.length > 0 ? (
-        <ComparisonChart
+      {multi ? (
+        <ComparisonSection lang={lang} multi={multi} chart={chart} theme={theme} />
+      ) : selection2 ? (
+        <SelectionSection
           lang={lang}
-          title={metricLabel(lang, metric)}
-          rows={comparison.rows}
-          chartType={chart}
-          color={color}
-          labelA={comparison.outcome.a.label}
-          labelB={comparison.outcome.b.label}
+          series={selection2.series}
+          chart={chart}
+          theme={theme}
+          onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
         />
       ) : (
         <TimeSeriesChart

@@ -28,6 +28,8 @@ export interface ComparisonSummary {
   totalRatioPercent: number | null;
   ratioNote: RatioNote;
   durationMismatch: boolean;
+  /** A side still contains an open (partial) period: observed values are shown, never compared. */
+  openPeriod: boolean;
   /** Per-day normalization: only when both sides are complete, additive and have a known length. */
   avg: { a: number; b: number; delta: number; ratioPercent: number | null } | null;
 }
@@ -69,7 +71,11 @@ function sidePoints(
   return out;
 }
 
-function summarize(metric: MetricId, o: CompareOutcome): ComparisonSummary {
+export function summarize(
+  metric: MetricId,
+  o: CompareOutcome,
+  rows: readonly AlignedRow[] = [],
+): ComparisonSummary {
   const { a, b } = o;
   const additive = seriesStats(metric, []).additive;
   const exact = (s: CompareSide): boolean => s.coverage === 'exact' && s.interval !== null;
@@ -100,6 +106,7 @@ function summarize(metric: MetricId, o: CompareOutcome): ComparisonSummary {
     totalDelta,
     totalRatioPercent,
     ratioNote,
+    openPeriod: rows.some((r) => r.a?.state === 'partial' || r.b?.state === 'partial'),
     durationMismatch: days.a !== null && days.b !== null && days.a !== days.b,
     avg,
   };
@@ -122,5 +129,5 @@ export function buildComparisonModel(
   const rows: AlignedRow[] = [];
   for (let index = 0; index <= max; index++)
     rows.push({ index, a: sa.get(index) ?? null, b: sb.get(index) ?? null });
-  return { outcome, rows, summary: summarize(metric, outcome) };
+  return { outcome, rows, summary: summarize(metric, outcome, rows) };
 }

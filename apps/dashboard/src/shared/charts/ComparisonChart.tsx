@@ -16,31 +16,50 @@ import type { AlignedRow } from '../data/comparison-engine.js';
 import type { SeriesPoint } from '../data/metrics-helpers.js';
 import { formatNumber, tr, type Lang } from '../i18n/i18n.js';
 
+/** One drawn series: A is solid, B dashed/translucent, both in the metric's semantic color. */
+export interface ChartSeries {
+  id: string;
+  label: string;
+  color: string;
+  rows: readonly AlignedRow[];
+}
+
 interface ComparisonChartProps {
   lang: Lang;
   title: string;
-  rows: readonly AlignedRow[];
+  series: readonly ChartSeries[];
   chartType: 'bar' | 'line';
-  color: string;
   labelA: string;
   labelB: string;
 }
 
-interface Datum {
-  position: string;
-  a: number | null;
-  b: number | null;
-  pa: SeriesPoint | null;
-  pb: SeriesPoint | null;
-}
+type Datum = { position: string } & Record<string, unknown>;
+const pointAt = (d: Datum, key: string): SeriesPoint | null =>
+  (d[key] as SeriesPoint | null | undefined) ?? null;
 
-const fmt = (lang: Lang, v: number | null): string =>
-  v === null ? tr(lang, 'value.unavailable') : formatNumber(lang, v);
+const fmt = (lang: Lang, v: number | null | undefined): string =>
+  v == null ? tr(lang, 'value.unavailable') : formatNumber(lang, v);
 
 const statusText = (lang: Lang, p: SeriesPoint | null): string =>
   p ? `${p.state === 'partial' ? '◐ ' : ''}${tr(lang, `status.${p.metricStatus}`)}` : '';
 
-function tooltipContent(lang: Lang, labelA: string, labelB: string) {
+/** Flat recharts rows: `a<i>/b<i>` hold values, `pa<i>/pb<i>` keep the full points (real dates, status). */
+function toData(series: readonly ChartSeries[]): Datum[] {
+  const max = Math.max(0, ...series.map((s) => s.rows.length));
+  return Array.from({ length: max }, (_, index) => {
+    const d: Datum = { position: String(index + 1) };
+    series.forEach((s, i) => {
+      const r = s.rows[index];
+      d[`a${i}`] = r?.a?.value ?? null;
+      d[`b${i}`] = r?.b?.value ?? null;
+      d[`pa${i}`] = r?.a ?? null;
+      d[`pb${i}`] = r?.b ?? null;
+    });
+    return d;
+  });
+}
+
+function tooltipContent(lang: Lang, series: readonly ChartSeries[]) {
   return function Content({
     active,
     payload,
@@ -60,21 +79,29 @@ function tooltipContent(lang: Lang, labelA: string, labelB: string) {
         }}
       >
         <p className="font-semibold">#{d.position}</p>
-        <p className="tabular-nums">
-          {labelA} · {d.pa?.label ?? '—'}: {fmt(lang, d.a)}
-        </p>
-        <p className="tabular-nums">
-          {labelB} · {d.pb?.label ?? '—'}: {fmt(lang, d.b)}
-        </p>
-        <p style={{ color: 'var(--text-muted)' }}>
-          {[statusText(lang, d.pa), statusText(lang, d.pb)].filter(Boolean).join(' / ')}
-        </p>
+        {series.map((s, i) => (
+          <div key={s.id} className="mt-1 tabular-nums">
+            {series.length > 1 && <p style={{ color: s.color }}>{s.label}</p>}
+            <p>
+              A · {pointAt(d, `pa${i}`)?.label ?? '—'}: {fmt(lang, d[`a${i}`] as number | null)}{' '}
+              <span style={{ color: 'var(--text-muted)' }}>
+                {statusText(lang, pointAt(d, `pa${i}`))}
+              </span>
+            </p>
+            <p>
+              B · {pointAt(d, `pb${i}`)?.label ?? '—'}: {fmt(lang, d[`b${i}`] as number | null)}{' '}
+              <span style={{ color: 'var(--text-muted)' }}>
+                {statusText(lang, pointAt(d, `pb${i}`))}
+              </span>
+            </p>
+          </div>
+        ))}
       </div>
     );
   };
 }
 
-function ComparisonTable({ lang, rows }: { lang: Lang; rows: readonly AlignedRow[] }) {
+function ComparisonTable({ lang, series }: { lang: Lang; series: readonly ChartSeries[] }) {
   const delta = (r: AlignedRow): string =>
     r.a?.value != null && r.b?.value != null
       ? formatNumber(lang, r.a.value - r.b.value)
@@ -84,6 +111,7 @@ function ComparisonTable({ lang, rows }: { lang: Lang; rows: readonly AlignedRow
       <table className="w-full text-left text-xs tabular-nums">
         <thead>
           <tr style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+            {series.length > 1 && <th className="py-2 pr-3">{tr(lang, 'filter.metric')}</th>}
             <th className="py-2 pr-3">{tr(lang, 'cmp.col.index')}</th>
             <th className="py-2 pr-3">A</th>
             <th className="py-2 pr-3">{tr(lang, 'table.value')} A</th>
@@ -94,19 +122,22 @@ function ComparisonTable({ lang, rows }: { lang: Lang; rows: readonly AlignedRow
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.index} style={{ borderBottom: '1px solid var(--border)' }}>
-              <td className="py-1.5 pr-3">{r.index + 1}</td>
-              <td className="py-1.5 pr-3">{r.a?.label ?? '—'}</td>
-              <td className="py-1.5 pr-3 font-medium">{fmt(lang, r.a?.value ?? null)}</td>
-              <td className="py-1.5 pr-3">{r.b?.label ?? '—'}</td>
-              <td className="py-1.5 pr-3 font-medium">{fmt(lang, r.b?.value ?? null)}</td>
-              <td className="py-1.5 pr-3">{delta(r)}</td>
-              <td className="py-1.5" style={{ color: 'var(--text-muted)' }}>
-                {[statusText(lang, r.a), statusText(lang, r.b)].filter(Boolean).join(' / ')}
-              </td>
-            </tr>
-          ))}
+          {series.flatMap((s) =>
+            s.rows.map((r) => (
+              <tr key={`${s.id}-${r.index}`} style={{ borderBottom: '1px solid var(--border)' }}>
+                {series.length > 1 && <td className="py-1.5 pr-3">{s.label}</td>}
+                <td className="py-1.5 pr-3">{r.index + 1}</td>
+                <td className="py-1.5 pr-3">{r.a?.label ?? '—'}</td>
+                <td className="py-1.5 pr-3 font-medium">{fmt(lang, r.a?.value)}</td>
+                <td className="py-1.5 pr-3">{r.b?.label ?? '—'}</td>
+                <td className="py-1.5 pr-3 font-medium">{fmt(lang, r.b?.value)}</td>
+                <td className="py-1.5 pr-3">{delta(r)}</td>
+                <td className="py-1.5" style={{ color: 'var(--text-muted)' }}>
+                  {[statusText(lang, r.a), statusText(lang, r.b)].filter(Boolean).join(' / ')}
+                </td>
+              </tr>
+            )),
+          )}
         </tbody>
       </table>
     </div>
@@ -115,34 +146,33 @@ function ComparisonTable({ lang, rows }: { lang: Lang; rows: readonly AlignedRow
 
 /**
  * A/B chart aligned by relative position (day 1 of A against day 1 of B, never by absolute date).
- * A is solid, B is dashed/outlined so the distinction does not rely on colour; gaps stay gaps; a
- * pair of isolated points renders as side-by-side bars.
+ * A is solid, B dashed/outlined, so the distinction never relies on colour; gaps stay gaps; a pair of
+ * isolated points renders as side-by-side bars. Several series share one axis only inside one unit.
  */
 export function ComparisonChart({
   lang,
   title,
-  rows,
+  series,
   chartType,
-  color,
   labelA,
   labelB,
 }: ComparisonChartProps) {
   const [showTable, setShowTable] = useState(false);
-  const data: Datum[] = rows.map((r) => ({
-    position: String(r.index + 1),
-    a: r.a?.value ?? null,
-    b: r.b?.value ?? null,
-    pa: r.a,
-    pb: r.b,
-  }));
-  const asBars = chartType === 'bar' || rows.length < 3;
-  const content = tooltipContent(lang, 'A', 'B');
-  const legendFormatter = (v: string): string => (v === 'a' ? `A ${labelA}` : `B ${labelB}`);
+  const data = toData(series);
+  const asBars = chartType === 'bar' || data.length < 3;
+  const content = tooltipContent(lang, series);
+  const multi = series.length > 1;
+  const dense = data.length > 90;
+  const legend = (value: string): string => {
+    const i = Number(value.slice(1));
+    const name = multi ? `${series[i]?.label} · ` : '';
+    return `${name}${value.startsWith('a') ? `A ${labelA}` : `B ${labelB}`}`;
+  };
   return (
     <section
       className="rounded-lg border p-4"
       style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-      aria-label={tr(lang, 'cmp.chartLabel')}
+      aria-label={`${tr(lang, 'cmp.chartLabel')}: ${title}`}
       data-testid="comparison-chart"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -158,12 +188,12 @@ export function ComparisonChart({
           {tr(lang, showTable ? 'action.chartView' : 'action.tableView')}
         </button>
       </div>
-      {rows.length === 0 ? (
+      {data.length === 0 ? (
         <p className="py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
           {tr(lang, 'chart.noData')}
         </p>
       ) : showTable ? (
-        <ComparisonTable lang={lang} rows={rows} />
+        <ComparisonTable lang={lang} series={series} />
       ) : (
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -173,16 +203,26 @@ export function ComparisonChart({
                 <XAxis dataKey="position" stroke="var(--text-muted)" fontSize={11} />
                 <YAxis stroke="var(--text-muted)" fontSize={11} />
                 <Tooltip cursor={{ fill: 'var(--chart-hover)' }} content={content} />
-                <Legend formatter={legendFormatter} />
-                <Bar dataKey="a" fill={color} radius={[3, 3, 0, 0]} />
-                <Bar
-                  dataKey="b"
-                  fill={color}
-                  fillOpacity={0.35}
-                  stroke={color}
-                  strokeDasharray="4 2"
-                  radius={[3, 3, 0, 0]}
-                />
+                <Legend formatter={legend} />
+                {series.flatMap((s, i) => [
+                  <Bar
+                    key={`a${i}`}
+                    dataKey={`a${i}`}
+                    fill={s.color}
+                    radius={[3, 3, 0, 0]}
+                    isAnimationActive={!dense}
+                  />,
+                  <Bar
+                    key={`b${i}`}
+                    dataKey={`b${i}`}
+                    fill={s.color}
+                    fillOpacity={0.35}
+                    stroke={s.color}
+                    strokeDasharray="4 2"
+                    radius={[3, 3, 0, 0]}
+                    isAnimationActive={!dense}
+                  />,
+                ])}
               </BarChart>
             ) : (
               <LineChart data={data}>
@@ -193,22 +233,28 @@ export function ComparisonChart({
                   cursor={{ stroke: 'var(--chart-hover-stroke)', strokeWidth: 1 }}
                   content={content}
                 />
-                <Legend formatter={legendFormatter} />
-                <Line
-                  dataKey="a"
-                  stroke={color}
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                  connectNulls={false}
-                />
-                <Line
-                  dataKey="b"
-                  stroke={color}
-                  strokeWidth={2}
-                  strokeDasharray="6 4"
-                  dot={{ r: 3 }}
-                  connectNulls={false}
-                />
+                <Legend formatter={legend} />
+                {series.flatMap((s, i) => [
+                  <Line
+                    key={`a${i}`}
+                    dataKey={`a${i}`}
+                    stroke={s.color}
+                    strokeWidth={2}
+                    dot={dense ? false : { r: 3 }}
+                    connectNulls={false}
+                    isAnimationActive={!dense}
+                  />,
+                  <Line
+                    key={`b${i}`}
+                    dataKey={`b${i}`}
+                    stroke={s.color}
+                    strokeWidth={2}
+                    strokeDasharray="6 4"
+                    dot={dense ? false : { r: 3 }}
+                    connectNulls={false}
+                    isAnimationActive={!dense}
+                  />,
+                ])}
               </LineChart>
             )}
           </ResponsiveContainer>
