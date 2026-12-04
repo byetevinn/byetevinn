@@ -51,6 +51,10 @@ export interface RangeSelection {
   referenceDate: string;
 }
 
+/** Inclusive number of calendar days of an interval. */
+export const dayCount = (i: Interval): number =>
+  (Date.parse(`${i.end}T00:00:00Z`) - Date.parse(`${i.start}T00:00:00Z`)) / 86_400_000 + 1;
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Calendar-valid `YYYY-MM-DD` (never throws: `2026-99-99` and `2026-02-30` are simply not real dates). */

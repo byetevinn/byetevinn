@@ -56,6 +56,25 @@ function preset(dataset: PublicDataset, f: UrlFilterState): CompareOutcome | nul
   };
 }
 
+/**
+ * Two explicit intervals. When the chart granularity cannot cover them exactly (e.g. 30 days with
+ * monthly bars) and daily data exist, the comparison itself uses days; the outcome states which
+ * granularity was used, so the fallback is never silent.
+ */
+function comparePeriods(
+  dataset: PublicDataset,
+  f: UrlFilterState,
+  granularity: SeriesGranularity,
+): CompareOutcome {
+  const a = { start: f.af, end: f.at };
+  const b = { start: f.bf, end: f.bt };
+  const first = compareIntervals(dataset, f.metric, granularity, a, b);
+  const exact = first.a.coverage === 'exact' && first.b.coverage === 'exact';
+  if (exact || granularity === 'day' || dataset.granularity.day !== 'available') return first;
+  const daily = compareIntervals(dataset, f.metric, 'day', a, b);
+  return daily.a.coverage === 'exact' && daily.b.coverage === 'exact' ? daily : first;
+}
+
 /** The comparison selected in the URL (preset, two explicit years, or two explicit intervals). */
 export function pickComparison(
   dataset: PublicDataset,
@@ -68,13 +87,7 @@ export function pickComparison(
     case 'years':
       return compareYears(dataset, f.metric, f.ya, f.yb);
     case 'periods':
-      return compareIntervals(
-        dataset,
-        f.metric,
-        granularity,
-        { start: f.af, end: f.at },
-        { start: f.bf, end: f.bt },
-      );
+      return comparePeriods(dataset, f, granularity);
     default:
       return preset(dataset, f);
   }
