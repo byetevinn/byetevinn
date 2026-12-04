@@ -3,6 +3,7 @@ import type { Lang } from '@byetevinn/i18n';
 /** Keys for the series totals panel and the chart data table (merged into DASHBOARD_KEYS). */
 export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
   en: {
+    'ov.choose': 'Period',
     'cmp.title': 'Comparison between two periods',
     'cmp.years': 'Two years (choose)',
     'cmp.periods': 'Two periods (choose dates)',
@@ -36,6 +37,7 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'table.status': 'Status',
   },
   'pt-BR': {
+    'ov.choose': 'Período',
     'cmp.title': 'Comparação entre dois períodos',
     'cmp.years': 'Dois anos (escolher)',
     'cmp.periods': 'Dois períodos (escolher datas)',
