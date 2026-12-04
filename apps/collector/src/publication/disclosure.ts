@@ -170,7 +170,8 @@ export async function abandonPending(fs: StateFs): Promise<void> {
 
 /** The withdrawal was published and verified: the disclosure is kept as history but marked invalidated. */
 export async function confirmInvalidated(fs: StateFs, commit: string, at: string): Promise<void> {
-  const cur = await readDisclosure(fs);
+  // An unreadable disclosure record is left as is (never rewritten from nothing).
+  const cur = await readDisclosure(fs).catch(() => null);
   const next = cur
     ? EntrySchema.parse({
         record: { ...cur.record, commit, at, state: 'invalidated' },

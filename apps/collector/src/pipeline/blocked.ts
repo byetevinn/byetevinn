@@ -1,5 +1,6 @@
 import { withStateLock } from '@byetevinn/storage';
 import { effectivePrevious, requestInvalidation } from '../publication/disclosure.js';
+import { MARKER } from '../publication/state.js';
 import type { PipelineConfig, RunReport } from './pipeline.js';
 
 export const blocked = (cfg: PipelineConfig, why: string): RunReport => ({
@@ -23,7 +24,8 @@ export async function revoked(cfg: PipelineConfig): Promise<RunReport> {
   if (cfg.dryRun) return blocked(cfg, 'disclosure-not-authorized');
   try {
     await withStateLock(cfg.fs, cfg.owner, cfg.now, async (fs) => {
-      if ((await effectivePrevious(fs)) !== null)
+      // Anything ever approved for publication may be public (a push can succeed without its private record).
+      if ((await effectivePrevious(fs)) !== null || (await fs.read(MARKER)) !== null)
         await requestInvalidation(fs, 'authorization-revoked', new Date(cfg.now()).toISOString());
     });
   } catch {
