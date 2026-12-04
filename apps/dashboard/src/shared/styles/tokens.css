@@ -52,3 +52,9 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A tooltip positioned for a wider viewport must never widen the page after a resize (it is hidden
+   but still laid out). `clip` does not create a scroll container. */
+.recharts-wrapper {
+  overflow: clip;
+}
