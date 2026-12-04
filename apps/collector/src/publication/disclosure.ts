@@ -1,4 +1,9 @@
-import { PublicDatasetSchema, type PublicDataset } from '@byetevinn/contracts';
+import {
+  periodKey,
+  PublicDatasetSchema,
+  recordKey,
+  type PublicDataset,
+} from '@byetevinn/contracts';
 import { canonical, commitFiles, type StateFs } from '@byetevinn/storage';
 import { z } from 'zod';
 
@@ -93,10 +98,52 @@ async function readMaybe(fs: StateFs): Promise<DisclosureEntry[]> {
   return out;
 }
 
+function mergeInferenceHistory(
+  best: DisclosureEntry,
+  others: readonly DisclosureEntry[],
+): PublicDataset {
+  const compatible = others.filter(
+    (o) =>
+      o !== best &&
+      o.record.authorizationHash === best.record.authorizationHash &&
+      o.record.methodologyVersion === best.record.methodologyVersion,
+  );
+  if (compatible.length === 0) return best.dataset;
+  const periods = new Map(
+    best.dataset.periods.map((p) => [periodKey(p.period), structuredClone(p)]),
+  );
+  const records = new Map(best.dataset.records.map((r) => [recordKey(r), structuredClone(r)]));
+  for (const o of compatible) {
+    for (const p of o.dataset.periods) {
+      const k = periodKey(p.period);
+      const cur = periods.get(k);
+      if (!cur) periods.set(k, structuredClone(p));
+      else {
+        for (const [mId, val] of Object.entries(p.metrics)) {
+          if (
+            val?.status === 'suppressed' &&
+            cur.metrics[mId as keyof typeof cur.metrics]?.status !== 'suppressed'
+          ) {
+            (cur.metrics as Record<string, unknown>)[mId] = val;
+          }
+        }
+      }
+    }
+    for (const r of o.dataset.records) {
+      const k = recordKey(r);
+      const cur = records.get(k);
+      if (!cur || (r.status === 'suppressed' && cur.status !== 'suppressed')) {
+        records.set(k, structuredClone(r));
+      }
+    }
+  }
+  return { ...best.dataset, periods: [...periods.values()], records: [...records.values()] };
+}
+
 /**
  * The reference for the privacy gate: the most recent snapshot that is certainly public OR may be
- * (pending intent, or an intent replaced before confirmation). Ties are broken deterministically
- * (higher sequence, then the one closest to the push: pending before archived before disclosed).
+ * (pending intent, or an intent replaced before confirmation), enriched with any periods/records
+ * (especially suppressed ones) from other possibly-disclosed entries of the same auth & methodology.
  */
 export async function effectivePrevious(
   fs: StateFs,
@@ -113,7 +160,14 @@ export async function effectivePrevious(
       b.rank - a.rank,
   );
   const best = ranked[0]?.e;
-  return best ? { dataset: best.dataset, record: best.record } : null;
+  if (!best) return null;
+  return {
+    dataset: mergeInferenceHistory(
+      best,
+      ranked.map((r) => r.e),
+    ),
+    record: best.record,
+  };
 }
 
 /** Write-ahead intent: durable BEFORE the public push. */

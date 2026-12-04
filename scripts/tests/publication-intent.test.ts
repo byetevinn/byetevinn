@@ -1,4 +1,5 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createNodeFs } from '@byetevinn/storage';
@@ -95,6 +96,66 @@ describe('F45: the durable intent is bound to the bundle that is pushed', () => 
     const first = await effectivePrevious(fs);
     for (let i = 0; i < 5; i++) expect(await effectivePrevious(fs)).toEqual(first);
     expect(first?.record.manifestSha256).toBe(pending?.record.manifestSha256);
+  });
+
+  it('aborts --phase push (stale-base) if a conflict changes the bundle so it no longer matches the persisted intent', async () => {
+    const { fs, repo, pub } = await ready();
+    await pub('run', ['--phase', 'begin']);
+    const pendingBefore = await fs.read(PENDING);
+    const bare = git(repo, 'remote', 'get-url', 'origin');
+    const seed = mkdtempSync(join(tmpdir(), 'byetevinn-seed-'));
+    git(seed, 'clone', '--quiet', '--branch', 'generated', bare, '.');
+    mkdirSync(join(seed, 'data'), { recursive: true });
+    writeFileSync(
+      join(seed, 'data/status.json'),
+      JSON.stringify({
+        schemaVersion: '1.0.0',
+        state: 'ok',
+        snapshotSha256: 'b'.repeat(64),
+        methodologyVersion: 'm1',
+        lastAttemptAt: '2026-02-05T00:00:00Z',
+        lastPartialSyncAt: null,
+        lastFullSyncAt: '2026-02-05T00:00:00Z',
+        lastChangeAt: null,
+        lastFullReconcileAt: null,
+        invalidated: false,
+      }),
+    );
+    git(seed, 'add', '-A');
+    git(seed, '-c', 'user.name=t', '-c', 'user.email=t@e.test', 'commit', '-q', '-m', 'concurrent');
+    git(seed, 'push', '-q', 'origin', 'generated');
+    const r = await pub('run', ['--phase', 'push']);
+    expect(r).toMatchObject({ code: 5 });
+    // Local pending intent was NOT silently overwritten without remote persistence
+    expect(await fs.read(PENDING)).toBe(pendingBefore);
+    rmSync(seed, { recursive: true, force: true });
+  });
+
+  it('effectivePrevious preserves periods from compatible disclosed/archived entries absent in the latest pending', async () => {
+    const { fs, pub } = await ready();
+    await pub('run', ['--phase', 'begin']);
+    const pending = JSON.parse((await fs.read(PENDING))!);
+    const older = structuredClone(pending);
+    older.record.sequence = Math.max(1, pending.record.sequence - 1);
+    older.record.manifestSha256 = 'c'.repeat(64);
+    pending.dataset.generatedAt = new Date(
+      Date.parse(pending.dataset.generatedAt) + 1000,
+    ).toISOString();
+    const monthPeriod = pending.dataset.periods.find(
+      (p: { period: { granularity: string } }) => p.period.granularity === 'month',
+    );
+    expect(monthPeriod).toBeDefined();
+    pending.dataset.periods = pending.dataset.periods.filter(
+      (p: { period: { granularity: string; month?: string } }) =>
+        !(p.period.granularity === 'month' && p.period.month === monthPeriod.period.month),
+    );
+    await fs.writeAtomic(PENDING, JSON.stringify(pending));
+    await fs.writeAtomic(`${MAYBE_DIR}/${'c'.repeat(64)}.json`, JSON.stringify(older));
+    const eff = await effectivePrevious(fs);
+    const kept = eff?.dataset.periods.find(
+      (p) => p.period.granularity === 'month' && p.period.month === monthPeriod.period.month,
+    );
+    expect(kept).toBeDefined();
   });
 });
 
