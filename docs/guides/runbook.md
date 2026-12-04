@@ -40,7 +40,20 @@ Variáveis: `BYETEVINN_STATE_REPO` (`owner/nome`), `BYETEVINN_AUTOMATION_ENABLED
 
 ## 4. Publicação
 
-`pnpm publish:validate --state .private-state` (valida, não grava) → `pnpm publish:dry-run --state .private-state --repo <cópia da generated>` → `publish:run` exige `BYETEVINN_PUBLISH_ENABLED=1` e `BYETEVINN_SEAL_KEY`. Crie a branch `generated` (órfã, só `data/` e `svg/`) **[mantenedor]** antes do primeiro `publish:run`.
+Sequência operacional (o template do workflow faz exatamente isto):
+
+1. `pnpm metrics:sync …` com `BYETEVINN_SEAL_KEY` (≥ 32 caracteres): sem ela uma execução real que persiste **bloqueia** (`seal-key-missing`, saída 3); chave curta → `seal-key-invalid`. O valor nunca é impresso.
+2. Persistir o estado privado (**sempre**, inclusive após saída 2: os checkpoints parciais não podem se perder).
+3. `pnpm publish:run --state .private-state --repo <cópia da generated> --phase begin` grava a **intenção** (`published/pending.json`) antes de qualquer push; persistir o estado de novo.
+4. `… --phase push` envia, **verifica o que o remoto contém** (cada arquivo, byte a byte) e só então registra a divulgação (`published/disclosed.json`); persistir o estado de novo. `--phase all` (padrão) executa 3 e 4 em sequência.
+
+Estados de um snapshot: candidato → aprovado (`approved.json`, interno) → pendente (`pending.json`) → divulgado (`disclosed.json`) → invalidado (`invalidation.json`). O gate de privacidade usa o histórico **divulgado** (ou pendente, de forma conservadora), nunca um aprovado que não foi publicado.
+
+`pnpm publish:validate` e `pnpm publish:dry-run` não gravam nada. `publish:run` e `publish:invalidate` exigem `BYETEVINN_PUBLISH_ENABLED=1` e `BYETEVINN_SEAL_KEY`. Crie a branch `generated` (órfã, só `data/` e `svg/`) **[mantenedor]** antes do primeiro `publish:run`.
+
+Códigos de saída do publicador: **0** publicado, inalterado (no-op legítimo), dry-run, recuperado, invalidado ou intenção registrada · **1** erro (selo inválido, estado adulterado, fronteira Git violada) · **3** desativado · **4** rejeitado (`conflict`: o remoto recusou como não fast-forward; `refused`: recusa não recuperável, p.ex. permissão) · **5** base obsoleta após as tentativas · **64** uso. Conflitos recuperáveis re-sincronizam, reconstroem e revalidam até 3 vezes; nunca há force push.
+
+Recuperação (a próxima execução decide pelo conteúdo remoto, sem intervenção): push falhou → a intenção permanece e o envio se repete; push ok mas o registro privado se perdeu → o publicador vê que o remoto já contém exatamente o pacote e registra (`recovered`). Fronteira Git: só a branch autorizada (nunca `main`/`master`), nada pré-staged, symlinks recusados, só `data/` e `svg/`.
 
 ## 5. Ativar a sincronização [mantenedor]
 
@@ -64,18 +77,21 @@ Só após a publicação autorizada: CORS (`raw.githubusercontent.com`), cache d
 
 ## 9. Monitoramento e falhas
 
-`status.json` público: `ok|partial|stale|failed|blocked|unavailable|never`, sem motivo de falha. Códigos de saída do coletor: 0 completo, 2 parcial, 3 bloqueado. Ação por tipo: transitória/limite de API → aguardar a próxima execução; autorização → revisar `authorization.json`; integridade/privacidade → **não** publicar, investigar o estado privado; push recusado/base movida → reexecutar (a execução reconstrói a partir do remoto).
+`status.json` público: `ok|partial|stale|failed|blocked|unavailable|never`, sem motivo de falha. Códigos do coletor: **0** completo, **2** parcial (não tratar como completo; o job registra um aviso e o estado é persistido), **3** bloqueado, **1** erro, **64** uso; o job do workflow nunca engole o código (sem `continue-on-error`) e propaga o resultado real. Ação por tipo: transitória/limite de API → aguardar a próxima execução (a retomada usa os checkpoints; orçamento esgotado = parcial); autorização → revisar `authorization.json`; integridade/privacidade → **não** publicar, investigar o estado privado; push recusado/base movida → ver seção 4.
 
-## 10. Revogação, rollback e desativação emergencial
+## 10. Revogação, invalidação, rollback e desativação emergencial
 
-- **Revogar fonte**: remova-a de `collect`/`disclose`; o próximo snapshot não a contém e o anterior é invalidado no uso local.
-- **Invalidar o snapshot atual**: publique `status.json` com `invalidated: true`; o dashboard bloqueia o uso do anterior. Não apaga cópias já públicas.
+- **Revogar a autorização** (`authorized: false`): a coleta bloqueia (saída 3) e, se algo já foi divulgado (ou está pendente), registra `published/invalidation.json`; o próximo `publish:run` **retira** os dados.
+- **Invalidar manualmente**: `pnpm publish:invalidate --state … --repo …` (mesma chave/chave de liberação). O pacote de retirada remove `data/approved.json` e todos os SVGs da cabeça da `generated`, deixa o manifesto vazio e um `status.json` com `invalidated: true`, `status: unavailable`, sem motivo nem fonte. Repetir é um no-op.
+- **Efeito no dashboard** (política fail-closed): `invalidated`, status ausente/corrompido e HTTP 401/403/410 bloqueiam e descartam o snapshot anterior; só falha **transitória** (rede, 429, 5xx, timeout) mantém um snapshot já validado, marcado como obsoleto. Há uma segunda leitura do status após ler os dados (corrida).
+- **Fim da invalidação**: um snapshot **novo**, gerado depois dela e re-aprovado pelo gate (com histórico `invalidated`), é publicado normalmente e encerra a invalidação.
+- **Limite**: a retirada **não apaga** cópias públicas anteriores (histórico Git, forks, caches de CDN/navegador, capturas de tela, SVGs já embutidos em README). Não prometa apagamento.
 - **Rollback**: pelo histórico da `generated`, **nunca** para um snapshot cuja autorização foi revogada.
-- **Desativação emergencial**: defina `BYETEVINN_AUTOMATION_ENABLED=false` (efeito imediato nas próximas execuções) e/ou desative o workflow.
+- **Desativação emergencial**: `BYETEVINN_AUTOMATION_ENABLED=false` e/ou desativar o workflow.
 
 ## 11. Backup, restore e recuperação
 
-`createBackup` grava `backup-meta.json` por último (backup incompleto é rejeitado). `restoreBackup` é transacional e nunca rebaixa o estado publicado: a ordem usa a sequência monotônica, não timestamps. Perda do estado com âncora disponível bloqueia (`previous-state-lost`); sem âncora, é preciso um bootstrap explícito após conferir o que já foi divulgado.
+O estado tem **escritor único** com lease renovável (identidade única, TTL de abandono de 30 min, retomada por compare-and-swap); toda escrita é precedida de checagem de posse (fencing), então um escritor que perdeu o lock recebe `LOCK_LOST` e não escreve. Backup, restore e retenção exigem o lease (`withStateLock`). `createBackup` grava `backup-meta.json` por último (backup incompleto é rejeitado). `restoreBackup` é transacional e nunca rebaixa o estado publicado: a ordem usa a sequência monotônica, não timestamps. Perda do estado com âncora disponível bloqueia (`previous-state-lost`); sem âncora, é preciso um bootstrap explícito após conferir o que já foi divulgado.
 
 ## 12. Custos e limites
 
@@ -83,7 +99,7 @@ Veja `docs/quality/benchmarks.md` (seção de custo). Resumo: 8.640 execuções/
 
 ## 13. Rotação de credenciais
 
-Revogue e recrie o token afetado, atualize o secret do ambiente e execute um `dry_run`. Para `PUBLICATION_SEAL_KEY`: gere outra chave, rode um `publish:run` (o selo novo é gravado na próxima publicação).
+Revogue e recrie o token afetado, atualize o secret do ambiente e execute um `dry_run`. Para `PUBLICATION_SEAL_KEY`: gere outra chave e rode `metrics:sync`: o selo do snapshot armazenado é **regenerado** para a nova chave mesmo sem mudança de conteúdo (o selo da chave antiga deixa de verificar); depois um `publish:run`.
 
 ## 14. Troubleshooting
 

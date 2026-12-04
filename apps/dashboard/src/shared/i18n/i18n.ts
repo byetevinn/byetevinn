@@ -58,6 +58,9 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'hist.when': 'When',
     'hist.state': 'State',
     'hist.coverage': 'Coverage',
+    'ov.period': 'Effective period',
+    'ov.coverage': 'Source coverage',
+    'ov.noPeriod': 'No published rolling period',
     'hist.calendar': 'Calendar',
     'value.unavailable': 'n/a',
     'records.tiesTruncated': 'More tied periods exist than are listed (earliest shown).',
@@ -114,6 +117,7 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'cal.unavailable': 'No coverage',
     'cal.suppressed': 'Suppressed',
     'cal.future': 'Future',
+    'footer.profile': 'GitHub profile README',
     'footer.note': 'Public aggregates only · UTC stored, America/Sao_Paulo displayed',
   },
   'pt-BR': {
@@ -171,6 +175,9 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'hist.when': 'Quando',
     'hist.state': 'Estado',
     'hist.coverage': 'Cobertura',
+    'ov.period': 'Período efetivo',
+    'ov.coverage': 'Cobertura por fonte',
+    'ov.noPeriod': 'Nenhum período móvel publicado',
     'hist.calendar': 'Calendário',
     'value.unavailable': 'n/d',
     'records.tiesTruncated':
@@ -227,6 +234,7 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'cal.unavailable': 'Sem cobertura',
     'cal.suppressed': 'Suprimido',
     'cal.future': 'Futuro',
+    'footer.profile': 'README do perfil no GitHub',
     'footer.note': 'Apenas agregados públicos · UTC armazenado, America/Sao_Paulo exibido',
   },
 };

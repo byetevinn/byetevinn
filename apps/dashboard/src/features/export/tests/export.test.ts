@@ -91,4 +91,22 @@ describe('export-utils (CSV & JSON)', () => {
       /\.\.|\//,
     );
   });
+
+  it('canaries injected through filters/URL never reach CSV values, headers, JSON selection or file names', () => {
+    const full = structuredClone(syntheticFixtures()['full']!);
+    const canary = 'CANARY=cmd|calc!A1';
+    const f = {
+      ...baseFilters,
+      range: 'custom' as const,
+      from: canary,
+      to: canary,
+      year: canary,
+      month: canary,
+    };
+    expect(buildCsvExport(full, f)).not.toContain('CANARY');
+    // the JSON contract refuses (fail closed) instead of echoing free text
+    expect(() => buildJsonExport(full, f)).toThrow();
+    for (const kind of ['csv', 'json'] as const)
+      expect(safeExportFilename(kind, f)).toMatch(/^[A-Za-z0-9._-]+$/);
+  });
 });

@@ -22,10 +22,11 @@ export const ExportSchema = z
         metric: z.enum(METRIC_IDS),
         granularity: z.enum(['day', 'month', 'year']),
         range: z.enum(['30d', '365d', 'history', 'year', 'month', 'custom']),
-        year: z.string(),
-        month: z.string(),
-        from: z.string(),
-        to: z.string(),
+        // Echoed filters are format-validated (or empty): free text never reaches an export.
+        year: z.string().regex(/^(\d{4})?$/),
+        month: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/),
+        from: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/),
+        to: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/),
       })
       .strict(),
     selection: z

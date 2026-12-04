@@ -1,4 +1,4 @@
-import type { MetricId, PublicDataset } from '@byetevinn/contracts';
+import { periodInterval, type MetricId, type PublicDataset } from '@byetevinn/contracts';
 import { ArrowRight } from 'lucide-react';
 import type { AreaId } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
@@ -27,6 +27,8 @@ const OVERVIEW_KPIS: readonly MetricId[] = [
 export function OverviewPage({ dataset, lang, onNavigate }: OverviewPageProps) {
   const rolling = findPeriod(dataset, (p) => p.granularity === 'rolling' && p.days === 30);
   const prSeries = buildSeries(dataset, 'prsMergedAuthored', 'month');
+  const prCreatedSeries = buildSeries(dataset, 'prsCreated', 'month');
+  const window = rolling ? periodInterval(rolling.period) : null;
   const commitSeries = buildSeries(dataset, 'commitsObserved', 'month');
   const codeSeries = buildSeries(dataset, 'adjustedVolume', 'month');
   const sync = describeSync(dataset.sync);
@@ -59,6 +61,21 @@ export function OverviewPage({ dataset, lang, onNavigate }: OverviewPageProps) {
         </div>
       </div>
 
+      <div
+        className="space-y-1 rounded-lg border px-4 py-2 text-xs"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        role="status"
+      >
+        <p>
+          <strong>{tr(lang, 'ov.period')}:</strong>{' '}
+          {window ? `${window.start} → ${window.end}` : tr(lang, 'ov.noPeriod')}
+        </p>
+        <p>
+          <strong>{tr(lang, 'ov.coverage')}:</strong>{' '}
+          {dataset.coverage.map((c) => `${c.source}: ${c.status}`).join(' · ')}
+        </p>
+      </div>
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {OVERVIEW_KPIS.map((id) => (
           <MetricCard
@@ -72,6 +89,13 @@ export function OverviewPage({ dataset, lang, onNavigate }: OverviewPageProps) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <TimeSeriesChart
+          lang={lang}
+          title={`${metricLabel(lang, 'prsCreated')} (${tr(lang, 'filter.month')})`}
+          data={prCreatedSeries}
+          chartType="bar"
+          color="var(--series-1)"
+        />
         <TimeSeriesChart
           lang={lang}
           title={`${metricLabel(lang, 'prsMergedAuthored')} (${tr(lang, 'filter.month')})`}
