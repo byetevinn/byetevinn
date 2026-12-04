@@ -139,7 +139,7 @@ export function publishDataset(
   const data = parseStrict(input);
   if (data.synthetic !== (ctx.allowSynthetic === true))
     throw new PrivacyError('SYNTHETIC_MISMATCH');
-  if (data.localOnly === true && ctx.allowLocalOnly !== true)
+  if ((data.localOnly === true || policy.localOnly) && ctx.allowLocalOnly !== true)
     throw new PrivacyError('NOT_AUTHORIZED');
   const previous = resolvePrevious(options?.previous, data);
   let suppressed: PublicDataset;

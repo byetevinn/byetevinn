@@ -35,7 +35,7 @@ export function initialMarks(
     const key = periodKey(rec.period);
     for (const [id, v] of definedMetrics(rec.metrics)) {
       const small =
-        !policy.publicOrigin &&
+        !(policy.publicOrigin || policy.localOnly) &&
         METRICS[id] === 'count' &&
         v.value !== null &&
         v.value > 0 &&
@@ -85,7 +85,7 @@ export function propagate(data: PublicDataset, marks: Marks, policy: ResolvedPol
         marks.add(mark(key, d.derived));
     }
   });
-  if (policy.publicOrigin) return marks.size !== before;
+  if (policy.publicOrigin || policy.localOnly) return marks.size !== before;
   // Totals and overlapping windows: any published cell that overlaps a hidden one (and is not
   // strictly inside it) could be differenced against its neighbours, so it is hidden too.
   data.periods.forEach((rec, i) => {

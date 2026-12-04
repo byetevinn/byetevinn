@@ -229,7 +229,8 @@ async function execute(
       policy: {
         minCount: 5,
         ...cfg.policy,
-        publicOrigin: cfg.publicOrigin === true || cfg.localOnly === true,
+        publicOrigin: cfg.publicOrigin === true,
+        localOnly: cfg.localOnly === true,
       },
       dataScope,
       ...(cfg.localOnly && { localOnly: true }),

@@ -24,7 +24,7 @@ export function applySuppression(
   previous?: PublicDataset,
 ): PublicDataset {
   const held =
-    previous && !policy.publicOrigin
+    previous && !(policy.publicOrigin || policy.localOnly)
       ? holdSmallChanges(input, previous, policy)
       : { data: input, extra: new Set<string>() };
   const data = held.data;
