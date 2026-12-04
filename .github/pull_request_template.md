@@ -2,6 +2,12 @@
 
 <!-- Finalidade objetiva do PR. -->
 
+## Assignee
+
+<!-- Todo PR (inclusive draft) deve ter o assignee `byetevinn` (`gh pr create --assignee byetevinn`); preserve outros assignees. -->
+
+- [ ] Assignee `byetevinn` verificado (`gh pr view N --json assignees`)
+
 ## Issues relacionadas
 
 <!-- `Closes #N` somente se todos os critérios de aceite da issue forem comprovados; para entregas parciais usar `Refs #N` (não usar `gh issue develop` se o PR for parcial). -->
