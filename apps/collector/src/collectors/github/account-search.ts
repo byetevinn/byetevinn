@@ -1,0 +1,160 @@
+import { z } from 'zod';
+import type { NormalizedEvent } from '@byetevinn/collection';
+import { GithubError, type GithubClient } from '@byetevinn/github-client';
+import type { Budget, CollectResult, Gap } from '../types.js';
+
+export interface SearchSlice {
+  kind: string;
+  from: string;
+  to: string;
+  page: number;
+}
+
+const MAX_RESULTS = 900;
+const HARD_CAP = 1000;
+const PER_PAGE = 100;
+const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+export const packSearchCursor = (stack: readonly SearchSlice[]): string | null =>
+  stack.length === 0 ? null : JSON.stringify(stack);
+
+export function unpackSearchCursor(
+  cursor: string | null,
+  initial: readonly SearchSlice[],
+): SearchSlice[] {
+  if (!cursor) return [...initial];
+  try {
+    const parsed = z
+      .array(
+        z.object({
+          kind: z.string(),
+          from: z.string(),
+          to: z.string(),
+          page: z.number().int().min(1),
+        }),
+      )
+      .parse(JSON.parse(cursor));
+    return parsed.length > 0 ? parsed : [...initial];
+  } catch {
+    return [...initial];
+  }
+}
+
+/** Splits `[from, to]` into two contiguous whole-second sub-windows, or `null` if <= 1 s. */
+export function splitIsoRange(from: string, to: string): [string, string] | null {
+  const a = Date.parse(from);
+  const b = Date.parse(to);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b - a <= 1000) return null;
+  const mid = Math.floor((a + b) / 2000) * 1000;
+  if (mid <= a || mid + 1000 > b) return null;
+  return [iso(mid), iso(mid + 1000)];
+}
+
+export const IssueSearchSchema = z.object({
+  total_count: z.number().int().min(0),
+  incomplete_results: z.boolean(),
+  items: z.array(
+    z.object({
+      id: z.number(),
+      number: z.number().int().positive(),
+      repository_url: z.string(),
+      created_at: z.iso.datetime(),
+      updated_at: z.iso.datetime(),
+      closed_at: z.iso.datetime().nullable().optional(),
+      user: z.object({ login: z.string() }).nullable(),
+      pull_request: z.object({ merged_at: z.iso.datetime().nullable().optional() }).optional(),
+    }),
+  ),
+});
+
+export const ReviewsListSchema = z.array(
+  z.object({
+    id: z.number(),
+    state: z.string().optional(),
+    submitted_at: z.iso.datetime().nullable().optional(),
+    user: z.object({ login: z.string() }).nullable(),
+  }),
+);
+
+export const repoFullNameFromApiUrl = (url: string): string | undefined =>
+  /\/repos\/([^/]+\/[^/]+)$/.exec(url)?.[1];
+
+export const cycleSec = (from: string, to: string): number =>
+  Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+
+export interface SearchPageOpts<T> {
+  client: GithubClient;
+  url: string;
+  buildQuery: (slice: SearchSlice) => string;
+  stack: SearchSlice[];
+  schema: z.ZodType<{ total_count: number; incomplete_results: boolean; items: T[] }>;
+  budget: Budget;
+  signal?: AbortSignal | undefined;
+  onItems: (
+    slice: SearchSlice,
+    items: readonly T[],
+  ) =>
+    | Promise<{ events: NormalizedEvent[]; gaps: Gap[] }>
+    | { events: NormalizedEvent[]; gaps: Gap[] };
+}
+
+/** Executes one adaptive-windowed GitHub Search step, returning a deterministic resumable cursor. */
+export async function stepSearchWindow<T>(opts: SearchPageOpts<T>): Promise<CollectResult> {
+  const stack = [...opts.stack];
+  const slice = stack.pop();
+  if (!slice) return { events: [], remove: [], gaps: [], cursor: null };
+  if (opts.budget.remaining() <= 0) {
+    stack.push(slice);
+    return {
+      events: [],
+      remove: [],
+      gaps: [],
+      cursor: packSearchCursor(stack),
+      pausedByBudget: true,
+    };
+  }
+  let data: { total_count: number; incomplete_results: boolean; items: T[] };
+  try {
+    const res = await opts.client.rest(
+      opts.url,
+      { q: opts.buildQuery(slice), per_page: PER_PAGE, page: slice.page },
+      opts.schema,
+      { signal: opts.signal },
+    );
+    data = res.data;
+  } catch (e) {
+    if (e instanceof GithubError && e.kind === 'budget-exhausted') {
+      stack.push(slice);
+      return {
+        events: [],
+        remove: [],
+        gaps: [],
+        cursor: packSearchCursor(stack),
+        pausedByBudget: true,
+      };
+    }
+    throw e;
+  }
+  const gaps: Gap[] = [];
+  if (slice.page === 1 && (data.total_count > MAX_RESULTS || data.incomplete_results)) {
+    const split = splitIsoRange(slice.from, slice.to);
+    if (split) {
+      const [leftEnd, rightStart] = split;
+      stack.push({ kind: slice.kind, from: rightStart, to: slice.to, page: 1 });
+      stack.push({ kind: slice.kind, from: slice.from, to: leftEnd, page: 1 });
+      return { events: [], remove: [], gaps: [], cursor: packSearchCursor(stack) };
+    }
+    gaps.push({
+      from: slice.from,
+      to: slice.to,
+      reason: data.incomplete_results ? 'incomplete-results' : 'search-limit',
+    });
+  }
+  const out = await opts.onItems(slice, data.items);
+  gaps.push(...out.gaps);
+  const ceiling = Math.min(data.total_count, HARD_CAP);
+  if (slice.page * PER_PAGE < ceiling && data.items.length > 0) {
+    stack.push({ ...slice, page: slice.page + 1 });
+  }
+  return { events: out.events, remove: [], gaps, cursor: packSearchCursor(stack) };
+}
