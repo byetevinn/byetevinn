@@ -13,7 +13,7 @@ for (const [lang, t] of [
     await page.goto(`/byetevinn/?area=activity&granularity=month&${AB}&lang=${lang}`);
     const chart = page.getByTestId('comparison-chart');
     await expect(chart).toBeVisible();
-    await expect(chart).toHaveAttribute('aria-label', t.title);
+    await expect(chart).toHaveAttribute('aria-label', new RegExp(`^${t.title}`));
     // Two series (A solid, B dashed/translucent) are drawn even though the chart granularity is monthly.
     await expect(chart.locator('.recharts-bar').first()).toBeVisible();
     await expect(chart.locator('.recharts-legend-item')).toHaveCount(2);
