@@ -26,7 +26,7 @@
 - [ ] Testes unitários
 - [ ] Testes de integração aplicáveis
 - [ ] Build
-- [ ] `pnpm check`
+- [ ] `pnpm check` (uma vez no estado final do código; informe duração e, se repetido, o motivo)
 - [ ] Validações específicas da issue
 
 ## Segurança e privacidade
@@ -47,7 +47,7 @@
 
 ## Evidências
 
-<!-- Resultados de testes, screenshots (alterações visuais). Sanitizados. -->
+<!-- Resultados de testes (focados e `pnpm check`) com duração, screenshots (alterações visuais). Sanitizados. -->
 
 ## Pendências e limitações
 

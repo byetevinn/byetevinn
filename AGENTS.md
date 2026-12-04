@@ -54,6 +54,7 @@ Pequenos, objetivos, rastreáveis; mais de uma issue só se o escopo for diretam
 - **CI local obrigatória** (`pnpm check`) antes de abrir ou integrar PR. `pnpm check` cobre formatação, lint, build real, verificação de artefatos, typecheck, testes, limites de linhas, contratos, privacidade e links.
 - Dependências somente quando justificadas; versões fixadas; decisões relevantes em ADRs (`docs/decisions/`). Sem novas linguagens, servidores dedicados, bancos externos ou infraestrutura paga.
 - Versionamento SemVer; alvo `v1.0.0`.
+- **Testes por impacto** (detalhes e medição em `docs/quality/testing-and-timing.md`): durante o desenvolvimento, só testes diretamente ligados ao código alterado, agrupando mudanças coerentes; testes do domínio/integrações afetadas ao concluir a funcionalidade; `pnpm check` completo **uma vez por estado final de código do PR**, repetido só se mudança relevante, atualização da base ou falha invalidar a evidência. Componentes críticos (segurança, privacidade, HMAC, revogação, concorrência, atomicidade, restore, publicação) exigem validação mais ampla. Nunca reduzir cobertura nem enfraquecer assertions; a CI remota (Node 22/24) segue obrigatória e sem bypass. Playwright: smoke focado no dia a dia, matriz visual completa em marcos e homologação. Registrar duração das validações no PR quando relevante, sem rodar suítes só para medir.
 
 ## 7. Segurança e privacidade
 
@@ -78,7 +79,7 @@ Nunca inventar dados. Distinguir zero observado, indisponível, incompleto, parc
 
 ## 10. Revisão e integração
 
-1. Rodar validações locais. 2. Abrir PR com template preenchido. 3. Revisar o diff (correção, segurança, limites de linhas). 4. Corrigir findings. 5. Checks obrigatórios verdes. 6. Squash merge. 7. Atualizar issue (checklist/evidências), `docs/roadmap.md` e roadmap #1.
+1. Rodar validações locais (focadas durante o desenvolvimento; `pnpm check` uma vez por estado final). 2. Abrir PR com template preenchido. 3. Revisar o diff (correção, segurança, limites de linhas). 4. Corrigir findings. 5. Checks obrigatórios verdes. 6. Squash merge. 7. Atualizar issue (checklist/evidências), `docs/roadmap.md` e roadmap #1.
 
 ## 11. Status e fechamento de issues
 

@@ -9,7 +9,7 @@
 | [Decisões](decisions/)         | [ADRs](decisions/README.md)                                                                                                                                                             |
 | [Governança](governance/)      | [Proposta de licença](governance/license-proposal.md) · regras operacionais em [`../AGENTS.md`](../AGENTS.md)                                                                          |
 | [Guias](guides/)               | [Setup](guides/setup.md) · [Operação](guides/operations.md) · [Runbook de ativação](guides/runbook.md)                                                                                                                             |
-| [Qualidade](quality/)          | [Benchmarks e custos](quality/benchmarks.md) · [Auditoria 2026-12](quality/audit-2026-12.md)                                                                                                                                                     |
+| [Qualidade](quality/)          | [Benchmarks e custos](quality/benchmarks.md) · [Auditoria 2026-12](quality/audit-2026-12.md) · [Testes e medição de tempo](quality/testing-and-timing.md)                                                                                                                                                     |
 | [Segurança](security/)         | [Privacidade](security/privacy.md) · [Autenticação e permissões](security/auth.md)                                                                                                      |
 | [Design](design/)              | [Design System](design/design-system.md) · [Conteúdo profissional (preview)](design/profile-content.md) · [Mapeamento dos READMEs](preview/README-mapping.md) |
 
