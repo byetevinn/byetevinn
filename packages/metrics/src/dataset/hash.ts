@@ -1,21 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { PublicDataset } from '@byetevinn/contracts';
+import { canonicalJson } from '@byetevinn/privacy';
 
-/** Deterministic JSON (sorted keys, `undefined` dropped). */
-export function canonicalJson(value: unknown): string {
-  const sort = (v: unknown): unknown =>
-    Array.isArray(v)
-      ? v.map(sort)
-      : v !== null && typeof v === 'object'
-        ? Object.fromEntries(
-            Object.entries(v as Record<string, unknown>)
-              .filter(([, x]) => x !== undefined)
-              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-              .map(([k, x]) => [k, sort(x)]),
-          )
-        : v;
-  return JSON.stringify(sort(value));
-}
+export { canonicalJson };
 
 const h = (v: unknown): string => createHash('sha256').update(canonicalJson(v)).digest('hex');
 

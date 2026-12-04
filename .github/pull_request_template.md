@@ -41,6 +41,7 @@
 - [ ] Arquitetura respeitada
 - [ ] Modularização validada
 - [ ] Limites de linhas respeitados (300 código / 400 testes)
+- [ ] Duplicação de produção ≤ 3% (reutilização antes de implementar; sem manipular a métrica)
 - [ ] Commits padronizados
 - [ ] Documentação atualizada
 - [ ] Roadmap atualizado

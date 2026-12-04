@@ -19,6 +19,7 @@ Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar
 | @xmldom/xmldom 0.9.12 | parser XML real no guard de SVG | Substitui verificação por regex; sem rede, DTD/entidades recusados antes do parse (ADR/F38) |
 | @octokit/core | transporte REST/GraphQL | Cliente oficial (stack obrigatória) |
 | vitest, tsx | testes e scripts | Stack obrigatória; scripts em TS sem nova linguagem |
+| jscpd 5.4.3 (dev, raiz) | gate de duplicação ≤ 3% (`check:duplication`) | Detecção entre workspaces em uma execução; sem serviço externo, credenciais ou custo (`docs/quality/duplication.md`) |
 | eslint, prettier, husky, @commitlint/* | qualidade e commits | Governança (#2, #6) |
 | `node:fs`, `node:crypto` | persistência local (`packages/storage`) | Biblioteca padrão; sem dependência nova |
 | `node:sqlite` | **apenas** benchmark (`scripts/bench`) | Sem dependência; SQLite não adotado (ADR 0003) |
