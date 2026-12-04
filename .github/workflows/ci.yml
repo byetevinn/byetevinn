@@ -14,8 +14,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  classify:
+    name: classify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.cls.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: cls
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node --experimental-strip-types scripts/checks/classify-ci.ts
+
   check:
     name: check (node ${{ matrix.node }})
+    needs: classify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -32,12 +53,22 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
+      - if: needs.classify.outputs.mode == 'governance'
+        run: |
+          pnpm format:check
+          pnpm check:links
+          pnpm check:privacy
+          pnpm check:workflows
+          pnpm roadmap:validate
+          pnpm exec vitest run scripts/tests/roadmap-v2.test.ts scripts/tests/classify-ci.test.ts
+      - if: needs.classify.outputs.mode != 'governance'
+        run: pnpm check
 
   # Smoke visual focado (dados sintéticos de prévia): todas as áreas, EN/PT-BR, claro/escuro, 5 larguras,
-  # sem overflow e contraste WCAG AA automatizado. Não é um check obrigatório da `main`.
+  # sem overflow e contraste WCAG AA automatizado. Em PRs estritamente de governança, valida o roadmap offline.
   e2e:
     name: e2e (dashboard smoke)
+    needs: classify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -50,10 +81,25 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @byetevinn/dashboard exec playwright install --with-deps chromium
-      - run: pnpm build
+      - if: needs.classify.outputs.mode == 'governance'
+        run: |
+          pnpm roadmap:validate
+          echo "E2E browser smoke dispensado: PR classificado estritamente como governança." >> "$GITHUB_STEP_SUMMARY"
+      - if: needs.classify.outputs.mode != 'governance'
+        id: pw-cache
+        uses: actions/cache@0057852bfaa89a56745cba84669699e88726d3bd # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: needs.classify.outputs.mode != 'governance' && steps.pw-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter @byetevinn/dashboard exec playwright install-deps chromium
+      - if: needs.classify.outputs.mode != 'governance' && steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @byetevinn/dashboard exec playwright install --with-deps chromium
+      - if: needs.classify.outputs.mode != 'governance'
+        run: pnpm build
         env:
           VITE_PREVIEW_FIXTURE: 'true'
-      - run: pnpm --filter @byetevinn/dashboard test:e2e
+      - if: needs.classify.outputs.mode != 'governance'
+        run: pnpm --filter @byetevinn/dashboard test:e2e
         env:
           CI: 'true'

@@ -1,0 +1,64 @@
+name: roadmap-sync
+
+# Automação dedicada exclusivamente à governança do roadmap (sem segredos de coleta ou publicação).
+# Limitação conhecida do GITHUB_TOKEN: PRs abertos por este token não disparam workflows `pull_request`
+# automaticamente; a integração na `main` exige execução manual da CI ou push subsequente do mantenedor.
+on:
+  issues:
+    types: [closed, reopened, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: roadmap-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: sync roadmap governance
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Sync and validate roadmap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pnpm roadmap:sync
+          pnpm roadmap:validate
+      - name: Open or update governance PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Nenhuma alteração de governança necessária."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BRANCH="chore/roadmap-sync"
+          git checkout -B "$BRANCH"
+          git add docs/governance/roadmap-config.json docs/roadmap.md docs/governance/roadmap-burnup.svg docs/governance/roadmap-burndown.svg
+          git commit -m "chore(roadmap): sincronizar estado e gráficos do roadmap"
+          git push --force-with-lease origin "$BRANCH"
+          OPEN_PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$OPEN_PR" ]; then
+            gh pr create --repo "$REPO" --base main --head "$BRANCH" --assignee byetevinn \
+              --title "chore(roadmap): sincronizar estado e gráficos do roadmap" \
+              --body "Atualização automática de governança (\`pnpm roadmap:sync\` + \`pnpm roadmap:validate\`). Nota: PRs criados por \`GITHUB_TOKEN\` exigem disparo manual/push para executar CI obrigatória antes do merge."
+          else
+            gh pr comment "$OPEN_PR" --repo "$REPO" --body "Branch \`$BRANCH\` atualizada após nova reconciliação."
+          fi
