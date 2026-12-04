@@ -129,18 +129,27 @@ export function commitsCollector(
       // Cursor: `<branchIndex>:<page>` or `<branchIndex>:<page>:<itemOffset>`.
       const { bi, pg, offset } = parseCommitCursor(req.cursor);
       const branch = branches[bi] ?? null;
-      const res = await client.rest(
-        `/repos/${name[0]}/${name[1]}/commits`,
-        {
-          since: req.window.from,
-          until: req.window.to,
-          per_page: PER_PAGE,
-          page: pg,
-          ...(branch && { sha: branch }),
-        },
-        z.array(Item),
-        { signal: req.signal },
-      );
+      const nextBranch = bi + 1 < branches.length ? `${bi + 1}:1` : null;
+      let res;
+      try {
+        res = await client.rest(
+          `/repos/${name[0]}/${name[1]}/commits`,
+          {
+            since: req.window.from,
+            until: req.window.to,
+            per_page: PER_PAGE,
+            page: pg,
+            ...(branch && { sha: branch }),
+          },
+          z.array(Item),
+          { signal: req.signal },
+        );
+      } catch (e) {
+        // GitHub returns 409 ("Git Repository is empty.") for uninitialized repos with 0 commits.
+        if (e instanceof GithubError && e.status === 409)
+          return { events: [], remove: [], cursor: nextBranch, gaps: [] };
+        throw e;
+      }
       const gaps: Gap[] = [];
       const mine: Array<{ e: NormalizedEvent; sha: string }> = [];
       for (const c of res.data) {
@@ -160,7 +169,6 @@ export function commitsCollector(
         if (e) mine.push({ e, sha: c.sha });
       }
       const nextPage = res.data.length < PER_PAGE ? null : `${bi}:${pg + 1}`;
-      const nextBranch = bi + 1 < branches.length ? `${bi + 1}:1` : null;
       const pageAfter = nextPage ?? nextBranch;
       if (offset >= mine.length) return { events: [], remove: [], cursor: pageAfter, gaps };
       const slice = mine.slice(offset);
