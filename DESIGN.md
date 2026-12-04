@@ -24,6 +24,12 @@ Fonte de verdade visual: [design system existente](docs/design/design-system.md)
 - Controles persistentes do cabeçalho (refresh, seletor de idioma, tema segmentado) mantêm dimensões estáveis entre EN e PT-BR; troca de idioma atualiza textos in-place sem remount de `<main>`, sem nova coleta e sem reanimar gráficos.
 - Todos os controles habilitados exibem `cursor: pointer`, estados hover/active/focus-visible, e alvos confortáveis (`>= 32 px` desktop, `>= 44 px` mobile nos principais alvos).
 
+## Iconografia, cores semânticas e seletor temporal
+
+- Toda métrica publicada em `METRIC_IDS` possui identidade visual única e centralizada em `METRIC_VISUAL_CATALOG` (`packages/design/src/metric-visuals.ts`), com ícone Lucide no dashboard, `svgPaths` 24×24 sem React para os SVGs e pares de cores semânticas para `light` e `dark` com contraste >= 4,5:1 sobre superfície e fundo.
+- Nunca atribuir cores ou ícones ad-hoc em componentes ou renderizadores SVG; usar `getMetricVisual` e `metricSemanticColor`. Ex.: PRs criados usam verde (`GitPullRequest`), PRs integrados usam violeta (`GitMerge`), PRs fechados sem merge usam vermelho (`GitPullRequestClosed`).
+- Seleção temporal unificada via `DateRangePicker` (`@daypicker/react` v10 + `TZDate` em `America/Sao_Paulo`, carregado sob demanda em `DateRangePopover`), com abas Dias / Meses / Anos, presets contextuais e agregação estrita de células completas sem pro-rata nem soma de métricas não aditivas.
+
 ## Critérios de aceite visual
 
 - WCAG 2.2 AA como referência: texto normal 4,5:1, texto grande e componentes pertinentes 3:1, teclado, foco visível e não encoberto, nomes acessíveis e alternativa textual/tabular para gráficos. Não declarar conformidade integral sem evidência.
