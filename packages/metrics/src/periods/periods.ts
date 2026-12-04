@@ -27,6 +27,7 @@ export function standardPeriods(
   firstDay: string | null,
   withDays = false,
   allMonths = false,
+  allDays = false,
 ): Period[] {
   const periods: Period[] = [{ granularity: 'history', from: firstDay }];
   const firstYear = Number((firstDay ?? today).slice(0, 4));
@@ -40,9 +41,10 @@ export function standardPeriods(
     month = monthOf(addDays(`${month}-01`, -1));
   }
   for (const m of months.reverse()) periods.push({ granularity: 'month', month: m });
-  if (withDays)
-    for (const d of eachDay(addDays(today, -30), today))
-      periods.push({ granularity: 'day', date: d });
+  if (withDays) {
+    const dayFrom = allDays && firstDay ? firstDay : addDays(today, -30);
+    for (const d of eachDay(dayFrom, today)) periods.push({ granularity: 'day', date: d });
+  }
   periods.push(
     { granularity: 'rolling', days: 30, asOf: today },
     { granularity: 'rolling', days: 365, asOf: today },

@@ -56,6 +56,7 @@ export interface PublishInput {
   dataScope?: PublicDataset['dataScope'];
   localOnly?: boolean;
   allMonths?: boolean;
+  allDays?: boolean;
   granularity?: PublicDataset['granularity'];
   policy?: SuppressionPolicy | undefined;
   /** Trusted-boundary key (>= 32 chars) used to seal the approved snapshot; never persisted. */
@@ -150,6 +151,7 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
           ...(i.dataScope && { dataScope: i.dataScope }),
           ...(i.localOnly && { localOnly: true }),
           ...(i.allMonths && { allMonths: true }),
+          ...(i.allDays && { allDays: true }),
           ...(i.granularity && { granularity: i.granularity }),
         },
         i.state,

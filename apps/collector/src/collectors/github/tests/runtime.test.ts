@@ -278,4 +278,42 @@ describe('live runtime (fake GitHub)', () => {
     expect(rawApproved).not.toContain('acme');
     expect(rawApproved).not.toContain('repo:4');
   });
+
+  it('A8: enables daily granularity locally for local-only own repos while keeping public private-daily blocked', async () => {
+    const fs = createMemoryFs();
+    const w: FakeState = {
+      ...world(),
+      repos: [
+        ...world().repos,
+        {
+          id: 4,
+          full: 'me/my-private-secret',
+          private: true,
+          commits: [commit('p1', { date: '2026-03-07T15:00:00Z' })],
+          details: { p1: detail([['private-file.ts', 12, 2]]) },
+        },
+      ],
+    };
+    fs.files.set(
+      'authorization.json',
+      authFile({
+        purpose: 'local-only',
+        dailyGranularity: true,
+        collect: ['repo:1', 'repo:4'],
+        disclose: ['repo:1', 'repo:4'],
+        baselines: {
+          'repo:1': { private: false, ownerLogin: 'me' },
+          'repo:4': { private: true, ownerLogin: 'me' },
+        },
+      }),
+    );
+    const localCfg = await live(fs, w);
+    const res = await runPipeline({ ...localCfg.config!, bootstrap: true, initialDays: 20 });
+    expect(res.exitCode).toBe(0);
+    const approved = JSON.parse(fs.files.get('published/approved.json')!);
+    expect(approved.localOnly).toBe(true);
+    expect(approved.granularity.day).toBe('available');
+    const hist = approved.periods.find((p: any) => p.period.granularity === 'history');
+    expect(hist.metrics.commitsObserved).toEqual({ status: 'partial', value: 3 });
+  });
 });
