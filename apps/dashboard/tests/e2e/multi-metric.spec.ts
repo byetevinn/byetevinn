@@ -111,3 +111,20 @@ for (const theme of ['light', 'dark'] as const) {
     await ctx.close();
   });
 }
+
+test('grouped without A/B: one aggregated series, its own totals and its composition (B11)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(
+    '/byetevinn/?area=activity&lang=en&metrics=commitsObserved,prsCreated,reviewsSubmitted',
+  );
+  // Selected events chart + stats panel are named after the aggregated series, not the first metric.
+  await expect(page.getByRole('region', { name: 'Selected events' })).toBeVisible();
+  await expect(
+    page.getByLabel('Totals and highlights for the selected periods: Selected events'),
+  ).toBeVisible();
+  await expect(page.getByText(/Selected events = /)).toContainText('Commits');
+  // reviews carry no value in the early months but are published later: still grouped, honestly.
+  await expect(page.getByTestId('comparison-chart')).toHaveCount(0);
+});

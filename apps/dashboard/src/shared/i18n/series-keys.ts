@@ -34,6 +34,9 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'multi.events': 'Selected events',
     'multi.eventsHelp':
       'Sum of compatible events (commits observed, PRs created, issues created, reviews submitted). Not unique deliveries and not official contributions.',
+    'multi.notIncluded': 'Not included (no published value)',
+    'multi.block.unavailable':
+      'Fewer than two of these metrics have published values: shown separately.',
     'multi.keepOne': 'At least one metric stays selected.',
     'multi.unitsSplit':
       'Metrics with different units are drawn in separate charts, never on a shared axis.',
@@ -153,6 +156,9 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'multi.events': 'Eventos selecionados',
     'multi.eventsHelp':
       'Soma de eventos compatíveis (commits observados, PRs criados, issues criadas, reviews enviados). Não são entregas únicas nem contribuições oficiais.',
+    'multi.notIncluded': 'Não incluídas (sem valor publicado)',
+    'multi.block.unavailable':
+      'Menos de duas destas métricas têm valores publicados: exibidas separadamente.',
     'multi.keepOne': 'Pelo menos uma métrica permanece selecionada.',
     'multi.unitsSplit':
       'Métricas com unidades diferentes são desenhadas em gráficos separados, nunca em um eixo compartilhado.',

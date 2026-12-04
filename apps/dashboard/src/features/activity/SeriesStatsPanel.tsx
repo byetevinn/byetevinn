@@ -7,9 +7,11 @@ interface Props {
   lang: Lang;
   metric: MetricId;
   points: readonly SeriesPoint[];
+  /** Names the series when several are shown (multi-selection). */
+  title?: string;
 }
 
-export function SeriesStatsPanel({ lang, metric, points }: Props) {
+export function SeriesStatsPanel({ lang, metric, points, title }: Props) {
   const s = seriesStats(metric, points);
   const none = tr(lang, 'value.unavailable');
   const num = (v: number | null): string => (v === null ? none : formatNumber(lang, v, 1));
@@ -17,7 +19,7 @@ export function SeriesStatsPanel({ lang, metric, points }: Props) {
     <dl
       className="grid grid-cols-2 gap-3 rounded-lg border px-4 py-3 text-xs sm:grid-cols-4"
       style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-      aria-label={tr(lang, 'stats.title')}
+      aria-label={title ? `${tr(lang, 'stats.title')}: ${title}` : tr(lang, 'stats.title')}
     >
       <div>
         <dt style={{ color: 'var(--text-muted)' }}>{tr(lang, 'stats.total')}</dt>
