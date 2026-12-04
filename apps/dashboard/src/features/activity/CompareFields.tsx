@@ -10,7 +10,7 @@ interface Props {
   onChange: (patch: Partial<UrlFilterState>) => void;
 }
 
-const base = 'rounded border px-2 py-1.5 text-sm';
+const base = 'ui-control rounded border px-2 py-1.5 text-sm';
 
 /** Compare selector plus the parameters of an explicit comparison (two years or two intervals). */
 export function CompareFields({ lang, filters, years, maxDate, onChange }: Props) {

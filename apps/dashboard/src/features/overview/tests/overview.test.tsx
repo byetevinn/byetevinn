@@ -28,8 +28,7 @@ describe('OverviewPage', () => {
     expect(screen.queryByText(/→/) !== null).toBe(rolling);
     expect(screen.queryByText('No published rolling period') !== null).toBe(!rolling);
     expect(screen.getByText('Source coverage:')).toBeTruthy();
-    expect(screen.getByText(/PRs created \(/)).toBeTruthy();
-    expect(screen.getByText(/Authored PRs merged \(/)).toBeTruthy();
+    expect(screen.getByText(/PRs created vs\. authored merged \(/)).toBeTruthy();
   });
 
   it('renders in Portuguese (pt-BR)', () => {

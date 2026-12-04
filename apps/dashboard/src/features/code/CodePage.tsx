@@ -9,15 +9,14 @@ interface CodePageProps {
   lang: Lang;
 }
 
-const CODE_IDS: readonly MetricId[] = [
+const AUTHORIAL_IDS: readonly MetricId[] = [
   'linesAdded',
   'linesRemoved',
   'linesModified',
   'netGrowth',
-  'rawVolume',
-  'adjustedVolume',
-  'excludedVolume',
 ];
+
+const VOLUME_IDS: readonly MetricId[] = ['rawVolume', 'adjustedVolume', 'excludedVolume'];
 
 export function CodePage({ dataset, lang }: CodePageProps) {
   const history = findPeriod(dataset, (p) => p.granularity === 'history');
@@ -25,6 +24,9 @@ export function CodePage({ dataset, lang }: CodePageProps) {
   const excl = formatMetricValue(lang, 'excludedVolume', history?.metrics.excludedVolume).raw;
   const exclPct = raw !== null && raw > 0 && excl !== null ? (excl / raw) * 100 : null;
   const series = buildSeries(dataset, 'adjustedVolume', 'month');
+  const hasAnyCode = [...AUTHORIAL_IDS, ...VOLUME_IDS].some(
+    (id) => history?.metrics[id] && history.metrics[id]?.value !== null,
+  );
 
   return (
     <div className="space-y-6">
@@ -40,11 +42,40 @@ export function CodePage({ dataset, lang }: CodePageProps) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {CODE_IDS.map((id) => (
-          <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
-        ))}
-      </div>
+      {!hasAnyCode ? (
+        <div
+          className="rounded-lg border p-6 text-center text-sm"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            color: 'var(--text-muted)',
+          }}
+        >
+          {tr(lang, 'status.unavailable')}
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {AUTHORIAL_IDS.map((id) => (
+              <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+            ))}
+          </div>
+
+          <section
+            className="space-y-3 rounded-lg border p-4"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+              {tr(lang, 'code.formula')}
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {VOLUME_IDS.map((id) => (
+                <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+              ))}
+            </div>
+          </section>
+        </>
+      )}
 
       <TimeSeriesChart
         lang={lang}

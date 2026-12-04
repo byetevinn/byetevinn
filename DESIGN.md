@@ -17,6 +17,13 @@ Fonte de verdade visual: [design system existente](docs/design/design-system.md)
 - Preferir transform e opacity, easing de saída para entrada, sem transition: all ou layout thrashing. Interações devem poder ser interrompidas; não atrasar acesso ao conteúdo nem reanimar toda a página a cada filtro.
 - Respeitar prefers-reduced-motion em CSS e JS. Valores finais permanecem legíveis; não anunciar cada frame ao leitor de tela. Nada de loops decorativos contínuos. SVGs do README mantêm fallback estático e dados íntegros.
 
+## Estabilidade de layout
+
+- Container único compartilhado (`.ui-container`, `max-width: 1920px`, padding `16px` mobile / `24px` tablet / `32px` desktop) para cabeçalho, navegação, conteúdo principal e rodapé; todas as páginas alinham à mesma coluna inicial e final, sem `max-width` divergente por área.
+- Estabilidade de scrollbar com `html { scrollbar-gutter: stable both-edges; }` (diferença horizontal `<= 1 px` entre páginas curtas e longas, com scrollbars clássicas ou overlay).
+- Controles persistentes do cabeçalho (refresh, seletor de idioma, tema segmentado) mantêm dimensões estáveis entre EN e PT-BR; troca de idioma atualiza textos in-place sem remount de `<main>`, sem nova coleta e sem reanimar gráficos.
+- Todos os controles habilitados exibem `cursor: pointer`, estados hover/active/focus-visible, e alvos confortáveis (`>= 32 px` desktop, `>= 44 px` mobile nos principais alvos).
+
 ## Critérios de aceite visual
 
 - WCAG 2.2 AA como referência: texto normal 4,5:1, texto grande e componentes pertinentes 3:1, teclado, foco visível e não encoberto, nomes acessíveis e alternativa textual/tabular para gráficos. Não declarar conformidade integral sem evidência.

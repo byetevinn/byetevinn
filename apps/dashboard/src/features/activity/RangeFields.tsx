@@ -34,7 +34,7 @@ export function RangeFields({ lang, filters, years, maxDate, onChange }: RangeFi
         <select
           value={range}
           onChange={(e) => onChange({ range: e.target.value as RangePref })}
-          className="rounded border px-2 py-1.5 text-sm"
+          className="ui-control rounded border px-2 py-1.5 text-sm"
           style={controlStyle}
         >
           <option value="30d">{tr(lang, 'filter.30d')}</option>
@@ -50,7 +50,7 @@ export function RangeFields({ lang, filters, years, maxDate, onChange }: RangeFi
           <select
             value={year}
             onChange={(e) => onChange({ year: e.target.value })}
-            className="rounded border px-2 py-1.5 text-sm"
+            className="ui-control rounded border px-2 py-1.5 text-sm"
             style={controlStyle}
           >
             <option value="">—</option>
@@ -69,7 +69,7 @@ export function RangeFields({ lang, filters, years, maxDate, onChange }: RangeFi
             value={month}
             max={maxDate.slice(0, 7)}
             onChange={(e) => onChange({ month: e.target.value })}
-            className="rounded border px-2 py-1.5 text-sm"
+            className="ui-control rounded border px-2 py-1.5 text-sm"
             style={controlStyle}
           />
         </Field>
@@ -82,7 +82,7 @@ export function RangeFields({ lang, filters, years, maxDate, onChange }: RangeFi
               value={from}
               max={to || maxDate}
               onChange={(e) => onChange({ from: e.target.value })}
-              className="rounded border px-2 py-1.5 text-sm"
+              className="ui-control rounded border px-2 py-1.5 text-sm"
               style={controlStyle}
             />
           </Field>
@@ -93,7 +93,7 @@ export function RangeFields({ lang, filters, years, maxDate, onChange }: RangeFi
               min={from || undefined}
               max={maxDate}
               onChange={(e) => onChange({ to: e.target.value })}
-              className="rounded border px-2 py-1.5 text-sm"
+              className="ui-control rounded border px-2 py-1.5 text-sm"
               style={controlStyle}
             />
           </Field>

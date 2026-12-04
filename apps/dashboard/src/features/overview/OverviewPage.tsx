@@ -22,11 +22,14 @@ interface OverviewPageProps {
   onPeriodChange?: (period: string) => void;
 }
 
-const OVERVIEW_KPIS: readonly MetricId[] = [
+const PRIMARY_KPIS: readonly MetricId[] = [
   'officialContributions',
   'commitsObserved',
   'prsCreated',
   'prsMergedAuthored',
+];
+
+const SECONDARY_KPIS: readonly MetricId[] = [
   'issuesCreated',
   'issuesClosedAuthored',
   'reviewsSubmitted',
@@ -93,7 +96,7 @@ export function OverviewPage({
             <select
               value={period}
               onChange={(e) => onPeriodChange(e.target.value)}
-              className="rounded border px-2 py-1 text-xs"
+              className="ui-control rounded border px-2 py-1 text-xs"
               style={{
                 backgroundColor: 'var(--bg)',
                 borderColor: 'var(--border)',
@@ -124,37 +127,64 @@ export function OverviewPage({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {OVERVIEW_KPIS.map((id) => (
-          <MetricCard
-            key={id}
-            lang={lang}
-            id={id}
-            value={rolling?.metrics[id]}
-            subtitle={subtitleOf(lang, rolling?.state, kpiComparison(dataset, id, selected))}
-          />
-        ))}
-      </div>
+      <section className="space-y-3" aria-label={tr(lang, 'ov.primaryKpis')}>
+        <h3
+          className="text-xs font-semibold uppercase tracking-wide"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          {tr(lang, 'ov.primaryKpis')}
+        </h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {PRIMARY_KPIS.map((id) => (
+            <MetricCard
+              key={id}
+              lang={lang}
+              id={id}
+              value={rolling?.metrics[id]}
+              subtitle={subtitleOf(lang, rolling?.state, kpiComparison(dataset, id, selected))}
+            />
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-2" aria-label={tr(lang, 'ov.secondaryKpis')}>
+        <h3
+          className="text-xs font-semibold uppercase tracking-wide"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          {tr(lang, 'ov.secondaryKpis')}
+        </h3>
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          {SECONDARY_KPIS.map((id) => (
+            <MetricCard
+              key={id}
+              lang={lang}
+              id={id}
+              value={rolling?.metrics[id]}
+              subtitle={subtitleOf(lang, rolling?.state, kpiComparison(dataset, id, selected))}
+            />
+          ))}
+        </div>
+      </section>
 
       <section className="space-y-3" aria-label={tr(lang, 'ov.historyCharts')}>
         <h3 className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
           {tr(lang, 'ov.historyCharts')}
         </h3>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <TimeSeriesChart
-            lang={lang}
-            title={`${metricLabel(lang, 'prsCreated')} (${tr(lang, 'filter.month')})`}
-            data={prCreatedSeries}
-            chartType="bar"
-            color="var(--series-1)"
-          />
-          <TimeSeriesChart
-            lang={lang}
-            title={`${metricLabel(lang, 'prsMergedAuthored')} (${tr(lang, 'filter.month')})`}
-            data={prSeries}
-            chartType="bar"
-            color="var(--series-2)"
-          />
+          <div className="lg:col-span-2">
+            <TimeSeriesChart
+              lang={lang}
+              title={tr(lang, 'ov.prsGrouped')}
+              data={prCreatedSeries}
+              secondaryData={prSeries}
+              primaryLabel={metricLabel(lang, 'prsCreated')}
+              secondaryLabel={metricLabel(lang, 'prsMergedAuthored')}
+              chartType="bar"
+              color="var(--series-1)"
+              secondaryColor="var(--series-2)"
+            />
+          </div>
           <TimeSeriesChart
             lang={lang}
             title={`${metricLabel(lang, 'commitsObserved')} (${tr(lang, 'filter.month')})`}

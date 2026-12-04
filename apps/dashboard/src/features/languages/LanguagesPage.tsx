@@ -6,6 +6,14 @@ interface LanguagesPageProps {
   lang: Lang;
 }
 
+const BAR_COLORS = [
+  'var(--series-1)',
+  'var(--accent)',
+  'var(--institutional)',
+  'var(--warning)',
+  'var(--series-2)',
+] as const;
+
 export function LanguagesPage({ dataset, lang }: LanguagesPageProps) {
   const repoLangs = dataset.languages.filter((l) => l.basis === 'repository-bytes');
   const changeLangs = dataset.languages.filter((l) => l.basis === 'observed-changes');
@@ -20,7 +28,7 @@ export function LanguagesPage({ dataset, lang }: LanguagesPageProps) {
         </p>
         {coverage && (
           <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-            {tr(lang, 'coverage.title')}: {coverage.status}
+            {tr(lang, 'coverage.title')}: {tr(lang, `cov.status.${coverage.status}`)}
           </p>
         )}
       </div>
@@ -28,10 +36,10 @@ export function LanguagesPage({ dataset, lang }: LanguagesPageProps) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {(
           [
-            ['languages.repository', repoLangs, 'var(--series-1)'],
-            ['languages.changes', changeLangs, 'var(--accent)'],
+            ['languages.repository', repoLangs],
+            ['languages.changes', changeLangs],
           ] as const
-        ).map(([titleKey, list, barColor]) => (
+        ).map(([titleKey, list]) => (
           <section
             key={titleKey}
             className="rounded-lg border p-4"
@@ -44,10 +52,10 @@ export function LanguagesPage({ dataset, lang }: LanguagesPageProps) {
               </p>
             ) : (
               <ul className="space-y-2.5 text-xs tabular-nums">
-                {list.map((item) => (
+                {list.map((item, idx) => (
                   <li key={item.language} className="space-y-1">
                     <div className="flex justify-between">
-                      <span>{item.language}</span>
+                      <span className="font-medium">{item.language}</span>
                       <span className="font-semibold">{formatNumber(lang, item.percent, 1)}%</span>
                     </div>
                     <div
@@ -58,7 +66,7 @@ export function LanguagesPage({ dataset, lang }: LanguagesPageProps) {
                         className="h-full rounded"
                         style={{
                           width: `${Math.min(100, item.percent)}%`,
-                          backgroundColor: barColor,
+                          backgroundColor: BAR_COLORS[idx % BAR_COLORS.length],
                         }}
                       />
                     </div>

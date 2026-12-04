@@ -42,7 +42,7 @@ export function MetricCard({ lang, id, value, subtitle }: MetricCardProps) {
         borderColor: 'var(--border)',
       }}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
         <h3 className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
           {metricLabel(lang, id)}
         </h3>

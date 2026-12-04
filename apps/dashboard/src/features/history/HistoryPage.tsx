@@ -10,18 +10,15 @@ interface HistoryPageProps {
   lang: Lang;
 }
 
-const CONSISTENCY_IDS: readonly MetricId[] = [
-  'activeDays',
+const CONSISTENCY_PRIMARY: readonly MetricId[] = ['activeDays', 'longestStreak'];
+const CONSISTENCY_CADENCE: readonly MetricId[] = [
   'avgCommitsPerActiveDay',
   'avgPrsPerWeek',
   'currentStreak',
-  'longestStreak',
 ];
 
-const DELIVERY_IDS: readonly MetricId[] = [
-  'prsCreated',
-  'prsMergedAuthored',
-  'mergeRate',
+const DELIVERY_THROUGHPUT: readonly MetricId[] = ['prsCreated', 'prsMergedAuthored', 'mergeRate'];
+const DELIVERY_LATENCY: readonly MetricId[] = [
   'medianPrCycleSeconds',
   'medianIssueResolutionSeconds',
 ];
@@ -40,8 +37,13 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
     <div className="space-y-6">
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{tr(lang, 'svg.section.activity')}</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {CONSISTENCY_IDS.map((id) => (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {CONSISTENCY_PRIMARY.map((id) => (
+            <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          {CONSISTENCY_CADENCE.map((id) => (
             <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
           ))}
         </div>
@@ -49,8 +51,13 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{tr(lang, 'svg.section.delivery')}</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {DELIVERY_IDS.map((id) => (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {DELIVERY_THROUGHPUT.map((id) => (
+            <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {DELIVERY_LATENCY.map((id) => (
             <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
           ))}
         </div>
