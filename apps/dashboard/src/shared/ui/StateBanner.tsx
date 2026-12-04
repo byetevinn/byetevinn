@@ -3,7 +3,7 @@ import { errorText, tr, type Lang } from '../i18n/i18n.js';
 
 interface StateBannerProps {
   lang: Lang;
-  kind: 'loading' | 'empty' | 'error' | 'blocked' | 'stale' | 'preview' | 'info';
+  kind: 'loading' | 'empty' | 'error' | 'blocked' | 'stale' | 'preview' | 'localReal' | 'info';
   detail?: string | null;
 }
 
@@ -28,7 +28,9 @@ export function StateBanner({ lang, kind, detail }: StateBannerProps) {
               ? 'state.stale'
               : kind === 'preview'
                 ? 'state.preview'
-                : 'state.dailyUnavailable';
+                : kind === 'localReal'
+                  ? 'state.localReal'
+                  : 'state.dailyUnavailable';
 
   const isPreview = kind === 'preview';
   return (

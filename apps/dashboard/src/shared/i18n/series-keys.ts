@@ -63,6 +63,7 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'meth.definitions': 'Definitions & limitations',
     'meth.defBody':
       'Observed zero (0) is distinct from unavailable, suppressed or partial periods. Averages, rates and medians are never summed across periods. Timestamps are stored in UTC and displayed in America/Sao_Paulo.',
+    'state.localReal': 'Real data · local view — aggregated public sources only',
   },
   'pt-BR': {
     'ov.choose': 'Período',
@@ -125,5 +126,6 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'meth.definitions': 'Definições e limitações',
     'meth.defBody':
       'Zero observado (0) é distinto de períodos indisponíveis, suprimidos ou parciais. Médias, taxas e medianas nunca são somadas entre períodos. Timestamps são armazenados em UTC e exibidos em America/Sao_Paulo.',
+    'state.localReal': 'Dados reais · visualização local — apenas fontes públicas agregadas',
   },
 };
