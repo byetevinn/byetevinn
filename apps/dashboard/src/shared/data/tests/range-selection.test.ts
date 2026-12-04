@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PublicDataset } from '@byetevinn/contracts';
 import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import { addDays } from '@byetevinn/contracts';
-import { rollingTotal, selectSeries, type RangeRequest } from '../range-selection.js';
+import { isRealDate, rollingTotal, selectSeries, type RangeRequest } from '../range-selection.js';
 
 type Rec = PublicDataset['periods'][number];
 
@@ -174,5 +174,36 @@ describe('selectSeries', () => {
     ]);
     expect(rollingTotal(d, 'prsCreated', 30)).toEqual({ value: 7, status: 'observed' });
     expect(rollingTotal(d, 'prsCreated', 365)).toBeNull();
+  });
+});
+
+describe('F48: isRealDate never throws', () => {
+  it('rejects impossible calendar values instead of raising RangeError', () => {
+    for (const bad of [
+      '2026-99-99',
+      '2026-00-10',
+      '2026-13-01',
+      '2026-02-30',
+      '2025-02-29',
+      '',
+      'x',
+      '2026-1-1',
+      '2026-01-32',
+    ])
+      expect(() => isRealDate(bad), bad).not.toThrow();
+    for (const bad of ['2026-99-99', '2026-00-10', '2026-02-30', '2025-02-29', '', '2026-01-32'])
+      expect(isRealDate(bad), bad).toBe(false);
+  });
+  it('accepts real dates including leap days', () => {
+    for (const ok of ['2024-02-29', '2000-02-29', '2026-12-31', '2026-01-01'])
+      expect(isRealDate(ok), ok).toBe(true);
+    expect(isRealDate('1900-02-29')).toBe(false);
+  });
+  it('a custom range with an impossible date is an invalid_date issue, not a crash', () => {
+    const d = ds(days('2026-01-01', 10));
+    const s = selectSeries(d, req({ range: 'custom', from: '2026-99-99', to: '2026-03-01' }));
+    expect(s.issues).toContain('invalid_date');
+    expect(s.points).toEqual([]);
+    expect(s.coverage).toBe('none');
   });
 });
