@@ -67,7 +67,7 @@ describe('remote state adapter (fake object store)', () => {
       const r = await openStore(createRemoteFs(backend), {
         owner: 'r',
         methodologyVersion: 'm1',
-        now: () => T0 + 20 * 60_000,
+        now: () => T0 + 31 * 60_000,
       });
       expect([0, 1], `crash at ${n}`).toContain((await r.loadEvents()).length);
       expect((await verifyIntegrity(createRemoteFs(backend), r)).ok, `crash at ${n}`).toBe(true);

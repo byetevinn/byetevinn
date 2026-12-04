@@ -32,3 +32,18 @@ describe('node filesystem adapter', () => {
     await expect(createNodeFs(dir).read('../outside')).rejects.toThrow();
   });
 });
+
+describe('node filesystem adapter: compare-and-swap', () => {
+  it('replaces only the exact observed content and puts back what was not its to replace', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'byetevinn-swap-'));
+    const fs = createNodeFs(dir);
+    expect(await fs.swap('l.json', null, 'one')).toBe(true);
+    expect(await fs.swap('l.json', null, 'two')).toBe(false);
+    expect(await fs.swap('l.json', 'stale', 'two')).toBe(false);
+    expect(await fs.read('l.json')).toBe('one'); // restored after the failed attempt
+    expect(await fs.swap('l.json', 'one', 'two')).toBe(true);
+    expect(await fs.read('l.json')).toBe('two');
+    expect(await fs.swap('absent.json', 'x', 'y')).toBe(false);
+    expect(await readdir(dir)).toEqual(['l.json']);
+  });
+});

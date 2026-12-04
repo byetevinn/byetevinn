@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { StateFs } from '../filesystem/fs.js';
 import { stateFiles } from '../maintenance/backup.js';
-import { acquireLock, type Lock } from '../transactions/lock.js';
+import { acquireLock, fenceFs, type Lock } from '../transactions/lock.js';
 import { migrateManifest } from '../maintenance/migrate.js';
 import {
   applyToPartition,
@@ -42,6 +42,8 @@ export interface CommitResult extends ApplyStats {
 }
 
 export interface Store {
+  /** The state filesystem FENCED by this store's lease: a writer that lost it cannot write. */
+  readonly fs: StateFs;
   manifest(): Manifest;
   loadEvents(range?: { fromYm?: string; toYm?: string }): Promise<StoredEvent[]>;
   /** Stored versions of the given events (by id, within the partition of `occurredAt`). */
@@ -89,9 +91,10 @@ async function readManifest(fs: StateFs): Promise<Manifest | null> {
   return parsed.data;
 }
 
-export async function openStore(fs: StateFs, options: OpenOptions): Promise<Store> {
+export async function openStore(rawFs: StateFs, options: OpenOptions): Promise<Store> {
   const now = options.now ?? Date.now;
-  const lock: Lock = await acquireLock(fs, options.owner, now, options.leaseMs);
+  const lock: Lock = await acquireLock(rawFs, options.owner, now, options.leaseMs);
+  const fs = fenceFs(rawFs, lock);
   try {
     await recover(fs);
     let manifest =
@@ -127,6 +130,7 @@ function buildStore(
   options: OpenOptions,
 ): Store {
   return {
+    fs,
     manifest: get,
     async loadEvents(range) {
       const out: StoredEvent[] = [];

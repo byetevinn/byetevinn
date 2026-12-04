@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { createBackup, createMemoryFs, restoreBackup } from '@byetevinn/storage';
+import {
+  createBackup,
+  createMemoryFs,
+  restoreBackup,
+  withStateLock,
+  type StateFs,
+} from '@byetevinn/storage';
 import { runPipeline } from '../../pipeline/pipeline.js';
 import { T0, cfg, snapshot } from '../../../tests/helpers/pipeline-testkit.js';
 import { createMemoryAnchor } from '../anchor.js';
+
+const locked = <T>(fs: StateFs, task: (f: StateFs) => Promise<T>): Promise<T> =>
+  withStateLock(fs, 'test', Date.now, task);
 
 const PUB = ['published/approved.json', 'published/hashes.json', 'published/init.json'];
 const wipe = (fs: ReturnType<typeof createMemoryFs>) => PUB.forEach((p) => fs.files.delete(p));
@@ -90,19 +99,19 @@ describe('F39: backups', () => {
   it('rejects incomplete backups (no completion marker or missing file) and old restores keep newer disclosures', async () => {
     const fs = createMemoryFs();
     await runPipeline(cfg(fs));
-    await createBackup(fs, 'b1');
+    await locked(fs, (f) => createBackup(f, 'b1'));
     fs.files.delete('backups/b1/backup-meta.json');
-    await expect(restoreBackup(fs, 'b1')).rejects.toThrow(/incomplete/);
+    await expect(locked(fs, (f) => restoreBackup(f, 'b1'))).rejects.toThrow(/incomplete/);
 
-    await createBackup(fs, 'b2');
+    await locked(fs, (f) => createBackup(f, 'b2'));
     fs.files.delete('backups/b2/published/hashes.json');
-    await expect(restoreBackup(fs, 'b2')).rejects.toThrow(/incomplete/);
+    await expect(locked(fs, (f) => restoreBackup(f, 'b2'))).rejects.toThrow(/incomplete/);
 
-    await createBackup(fs, 'b3');
+    await locked(fs, (f) => createBackup(f, 'b3'));
     await runPipeline(cfg(fs, T(1)));
     await runPipeline(cfg(fs, T(2)));
     const current = PUB.map((p) => fs.files.get(p));
-    await restoreBackup(fs, 'b3');
+    await locked(fs, (f) => restoreBackup(f, 'b3'));
     const seqNow = JSON.parse(fs.files.get('published/init.json')!).sequence as number;
     expect(seqNow).toBeGreaterThanOrEqual(1);
     // restoring a backup that is not newer never lowers what was already disclosed

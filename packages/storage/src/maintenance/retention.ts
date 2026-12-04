@@ -1,4 +1,5 @@
 import type { StateFs } from '../filesystem/fs.js';
+import { assertFenced } from './backup.js';
 import { partitionPath } from '../persistence/partitions.js';
 import { commitFiles, type TxnFiles } from '../transactions/txn.js';
 import type { Store } from '../persistence/store.js';
@@ -10,6 +11,7 @@ export async function applyRetention(
   store: Store,
   cutoffYm: string,
 ): Promise<string[]> {
+  assertFenced(fs);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(cutoffYm))
     throw new StateError('INVALID_INPUT', 'retention cutoff');
   const manifest = store.manifest();

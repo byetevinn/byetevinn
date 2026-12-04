@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { StateFs } from '../filesystem/fs.js';
+import { isFenced } from '../transactions/lock.js';
 import { migrateManifest } from './migrate.js';
 import { safeJson } from '../persistence/partitions.js';
 import { commitFiles, sha256, type TxnFiles } from '../transactions/txn.js';
@@ -26,11 +27,17 @@ export async function stateFiles(fs: StateFs): Promise<string[]> {
 
 const META = 'backup-meta.json';
 
+/** Backup/restore/retention only run under the single-writer lease (`withStateLock` or a store's `fs`). */
+export function assertFenced(fs: StateFs): void {
+  if (!isFenced(fs)) throw new StateError('LOCKED', 'maintenance requires the state lease');
+}
+
 /**
  * Backups are complete only when `backup-meta.json` exists: it is written LAST and lists every file
  * with its hash, so an interrupted or partial backup can never be restored as if it were valid.
  */
 export async function createBackup(fs: StateFs, label: string): Promise<number> {
+  assertFenced(fs);
   if (!/^[a-z0-9-]+$/i.test(label)) throw new StateError('INVALID_INPUT', 'backup label');
   const files = await stateFiles(fs);
   const hashes: Record<string, string> = {};
@@ -85,6 +92,7 @@ function publishedSequence(raw: string | null): number | null {
  * already publicly disclosed.
  */
 export async function restoreBackup(fs: StateFs, label: string): Promise<void> {
+  assertFenced(fs);
   const raw = await fs.read(`backups/${label}/manifest.json`);
   if (raw === null) throw new StateError('INVALID_INPUT', 'backup not found');
   await verifyBackupComplete(fs, label);
