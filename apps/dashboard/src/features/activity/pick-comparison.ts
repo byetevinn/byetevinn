@@ -1,4 +1,4 @@
-import { periodInterval, periodKey, type PublicDataset } from '@byetevinn/contracts';
+import { addDays, periodInterval, periodKey, type PublicDataset } from '@byetevinn/contracts';
 import type { UrlFilterState } from '../../app/providers/AppContext.js';
 import {
   compareIntervals,
@@ -7,7 +7,11 @@ import {
   type CompareSide,
 } from '../../shared/data/compare-selection.js';
 import { buildSeries, comparePeriodsSafe } from '../../shared/data/metrics-helpers.js';
-import type { SeriesGranularity } from '../../shared/data/range-selection.js';
+import {
+  referenceDate,
+  type Interval,
+  type SeriesGranularity,
+} from '../../shared/data/range-selection.js';
 
 const prevMonth = (m: string): string => {
   const [y, mo] = m.split('-').map(Number) as [number, number];
@@ -75,6 +79,24 @@ function comparePeriods(
   return daily.a.coverage === 'exact' && daily.b.coverage === 'exact' ? daily : first;
 }
 
+/** Day-based presets relative to the snapshot reference date (BRT): never the viewer's clock. */
+export function presetIntervals(mode: string, ref: string): [Interval, Interval] | null {
+  const span = (n: number, end: string): Interval => ({ start: addDays(end, -(n - 1)), end });
+  switch (mode) {
+    case 'today':
+      return [span(1, ref), span(1, addDays(ref, -1))];
+    case 'last7':
+    case 'last30': {
+      // Complete days only: the window ends yesterday so the open snapshot day is never mixed in.
+      const n = mode === 'last7' ? 7 : 30;
+      const end = addDays(ref, -1);
+      return [span(n, end), span(n, addDays(end, -n))];
+    }
+    default:
+      return null;
+  }
+}
+
 /** The comparison selected in the URL (preset, two explicit years, or two explicit intervals). */
 export function pickComparison(
   dataset: PublicDataset,
@@ -88,6 +110,16 @@ export function pickComparison(
       return compareYears(dataset, f.metric, f.ya, f.yb);
     case 'periods':
       return comparePeriods(dataset, f, granularity);
+    case 'today':
+    case 'last7':
+    case 'last30': {
+      const [a, b] = presetIntervals(f.compare, referenceDate(dataset))!;
+      const out = compareIntervals(dataset, f.metric, 'day', a, b);
+      // Days only when the dataset really has them: explain instead of falling back silently.
+      return dataset.granularity.day === 'available'
+        ? out
+        : { ...out, result: { ...out.result, comparable: false, reason: 'day_unavailable' } };
+    }
     default:
       return preset(dataset, f);
   }

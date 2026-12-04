@@ -1,46 +1,28 @@
 import { periodKey, type MetricId, type PublicDataset } from '@byetevinn/contracts';
 import type { UrlFilterState } from '../../app/providers/AppContext.js';
-import {
-  selectSeries,
-  type RangeRequest,
-  type RangeSelection,
-} from '../../shared/data/range-selection.js';
+import { unitOf } from '../../shared/data/metric-groups.js';
+import { comparisonSeriesFor, csvSeriesRows } from './export-comparison.js';
+import { cell } from './csv-cell.js';
 import { pickComparison } from '../activity/pick-comparison.js';
 import { ExportSchema, EXPORT_SCHEMA_VERSION, type FilteredJsonExport } from './export-schema.js';
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
-const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+export { sanitizeCsvCell } from './csv-cell.js';
 
-/** Neutralizes spreadsheet formula injection (OWASP CSV injection prevention). */
-export function sanitizeCsvCell(raw: string): string {
-  const safe = FORMULA_PREFIX.test(raw) ? `'${raw}` : raw;
-  const escaped = safe.replace(/"/g, '""');
-  return /[",\n\r]/.test(escaped) ? `"${escaped}"` : escaped;
-}
-
-/** Legitimate numbers (including negatives such as net growth) are written as-is; text is sanitized. */
-const cell = (raw: string, numeric = false): string =>
-  numeric && PLAIN_NUMBER.test(raw) ? raw : sanitizeCsvCell(raw);
-
-export function requestOf(filters: UrlFilterState): RangeRequest {
-  return {
-    metric: filters.metric,
-    granularity: filters.granularity,
-    range: filters.range,
-    year: filters.year,
-    month: filters.month,
-    from: filters.from,
-    to: filters.to,
-  };
-}
-
-/** The one selection every consumer (chart, table, CSV, JSON) derives from. */
-export const selectionFor = (dataset: PublicDataset, filters: UrlFilterState): RangeSelection =>
-  selectSeries(dataset, requestOf(filters));
+export { requestOf, selectionFor } from '../activity/selection.js';
+import { selectionFor } from '../activity/selection.js';
 
 const scopeLabel = (d: PublicDataset): string => (d.synthetic ? 'synthetic-preview' : d.dataScope);
 
-const ALLOWED_COMPARE = new Set(['none', 'prev-month', 'prev-year', 'years', 'periods']);
+const ALLOWED_COMPARE = new Set([
+  'none',
+  'prev-month',
+  'prev-year',
+  'years',
+  'periods',
+  'today',
+  'last7',
+  'last30',
+]);
 
 const CSV_HEADER = [
   'record_type',
@@ -74,48 +56,7 @@ const CSV_HEADER = [
   'reason',
 ].join(',');
 
-export function metricUnit(
-  metric: MetricId,
-): FilteredJsonExport['comparison'] extends infer T
-  ? T extends { unit: infer U }
-    ? U
-    : never
-  : never {
-  switch (metric) {
-    case 'officialContributions':
-      return 'contributions';
-    case 'commitsObserved':
-      return 'commits';
-    case 'prsCreated':
-    case 'prsMergedAuthored':
-    case 'prsMergedByMe':
-    case 'prsClosedUnmerged':
-      return 'pull_requests';
-    case 'issuesCreated':
-    case 'issuesClosedAuthored':
-    case 'issuesClosedByMe':
-      return 'issues';
-    case 'reviewsSubmitted':
-      return 'reviews';
-    case 'activeDays':
-    case 'currentStreak':
-    case 'longestStreak':
-      return 'days';
-    case 'mergeRate':
-      return 'percent';
-    case 'medianPrCycleSeconds':
-    case 'medianIssueResolutionSeconds':
-      return 'seconds';
-    case 'avgContributionsPerDay':
-      return 'contributions_per_day';
-    case 'avgCommitsPerActiveDay':
-      return 'commits_per_day';
-    case 'avgPrsPerWeek':
-      return 'prs_per_week';
-    default:
-      return 'lines';
-  }
-}
+export const metricUnit = unitOf;
 
 export function buildCsvExport(dataset: PublicDataset, filters: UrlFilterState): string {
   const sel = selectionFor(dataset, filters);
@@ -184,6 +125,7 @@ export function buildCsvExport(dataset: PublicDataset, filters: UrlFilterState):
     ].join(',');
     lines.push(cmpRow);
   }
+  lines.push(...csvSeriesRows(dataset, filters, sel.granularity, scope));
   return lines.join('\n') + '\n';
 }
 
@@ -222,6 +164,8 @@ export function buildJsonExport(
       from: filters.from,
       to: filters.to,
       compare: filters.compare,
+      metrics: filters.metrics,
+      compareGroupMode: filters.cmode,
       ya: filters.ya,
       yb: filters.yb,
       af: filters.af,
@@ -251,6 +195,7 @@ export function buildJsonExport(
             ...(cmp.result.reason ? { reason: cmp.result.reason } : {}),
           }
         : null,
+    comparisonSeries: comparisonSeriesFor(dataset, filters, sel.granularity),
     periods,
   };
   // Runtime contract check: never emit something that does not satisfy the schema it declares.

@@ -56,6 +56,9 @@ export function granularityOptions(
 export function compareOptions(lang: Lang): ListboxOption<ComparePref>[] {
   return [
     { value: 'none', label: tr(lang, 'filter.none'), icon: ico(Ban) },
+    { value: 'today', label: tr(lang, 'cmp.today'), icon: ico(CalendarDays) },
+    { value: 'last7', label: tr(lang, 'cmp.last7'), icon: ico(CalendarRange) },
+    { value: 'last30', label: tr(lang, 'cmp.last30'), icon: ico(CalendarRange) },
     { value: 'prev-month', label: tr(lang, 'filter.prevMonth'), icon: ico(CalendarMinus) },
     { value: 'prev-year', label: tr(lang, 'filter.prevYear'), icon: ico(History) },
     { value: 'years', label: tr(lang, 'cmp.years'), icon: ico(GitCompareArrows) },

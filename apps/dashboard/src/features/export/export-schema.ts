@@ -1,11 +1,21 @@
 import { METRIC_IDS, MetricValueSchema, PeriodSchema } from '@byetevinn/contracts';
 import { z } from 'zod';
 
-export const EXPORT_SCHEMA_VERSION = '2.3.0' as const;
+export const EXPORT_SCHEMA_VERSION = '2.4.0' as const;
 
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const OptYear = z.string().regex(/^(\d{4})?$/);
 const OptDate = z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/);
+const CompareModeSchema = z.enum([
+  'none',
+  'prev-month',
+  'prev-year',
+  'years',
+  'periods',
+  'today',
+  'last7',
+  'last30',
+]);
 const Interval = z.object({ start: IsoDate, end: IsoDate }).strict();
 
 const CompareSideSchema = z
@@ -17,6 +27,59 @@ const CompareSideSchema = z
     coverage: z.enum(['exact', 'partial', 'none']),
   })
   .strict();
+
+const UNITS = [
+  'contributions',
+  'commits',
+  'pull_requests',
+  'issues',
+  'reviews',
+  'lines',
+  'days',
+  'percent',
+  'seconds',
+  'contributions_per_day',
+  'commits_per_day',
+  'prs_per_week',
+] as const;
+
+const PointSide = z
+  .object({
+    date: z
+      .string()
+      .regex(/^(\d{4}(-\d{2}){0,2})$/)
+      .nullable(),
+    value: z.number().nullable(),
+    status: z.string().nullable(),
+  })
+  .strict();
+
+/** One A/B series: a metric, or `events` (the grouped sum of compatible events, never official contributions). */
+export const ComparisonSeriesSchema = z
+  .object({
+    id: z.union([z.enum(METRIC_IDS), z.literal('events')]),
+    metrics: z.array(z.enum(METRIC_IDS)),
+    unit: z.enum([...UNITS, 'events']),
+    mode: z.enum(['grouped', 'separate']),
+    granularity: z.enum(['day', 'month', 'year']),
+    a: CompareSideSchema,
+    b: CompareSideSchema,
+    comparable: z.boolean(),
+    delta: z.number().nullable(),
+    ratioPercent: z.number().nullable(),
+    durationMismatch: z.boolean(),
+    daysA: z.number().nullable(),
+    daysB: z.number().nullable(),
+    dailyAverage: z.object({ a: z.number(), b: z.number(), delta: z.number() }).strict().nullable(),
+    reason: z.string().optional(),
+    /** Relative positions (1-based) with the real date of each side; `null` = real gap. */
+    points: z.array(
+      z.object({ index: z.number().int().positive(), a: PointSide, b: PointSide }).strict(),
+    ),
+  })
+  .strict();
+
+export type ComparisonSeriesExport = z.infer<typeof ComparisonSeriesSchema>;
 
 /** Versioned contract of the filtered JSON export (validated at runtime before download). */
 export const ExportSchema = z
@@ -39,7 +102,10 @@ export const ExportSchema = z
         month: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/),
         from: OptDate,
         to: OptDate,
-        compare: z.enum(['none', 'prev-month', 'prev-year', 'years', 'periods']).optional(),
+        compare: CompareModeSchema.optional(),
+        /** Multi-selection (empty for a single metric) and the requested grouping mode. */
+        metrics: z.array(z.enum(METRIC_IDS)).optional(),
+        compareGroupMode: z.enum(['grouped', 'separate']).optional(),
         ya: OptYear.optional(),
         yb: OptYear.optional(),
         af: OptDate.optional(),
@@ -59,7 +125,7 @@ export const ExportSchema = z
       .strict(),
     comparison: z
       .object({
-        mode: z.enum(['prev-month', 'prev-year', 'years', 'periods']),
+        mode: CompareModeSchema.exclude(['none']),
         metric: z.enum(METRIC_IDS),
         unit: z.enum([
           'contributions',
@@ -86,6 +152,7 @@ export const ExportSchema = z
       .strict()
       .nullable()
       .optional(),
+    comparisonSeries: z.array(ComparisonSeriesSchema).optional(),
     periods: z.array(
       z
         .object({

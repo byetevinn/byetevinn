@@ -27,6 +27,9 @@ describe('control option builders', () => {
     }
     expect(compareOptions(lang).map((o) => o.value)).toEqual([
       'none',
+      'today',
+      'last7',
+      'last30',
       'prev-month',
       'prev-year',
       'years',

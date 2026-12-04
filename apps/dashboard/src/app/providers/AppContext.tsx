@@ -1,19 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { METRIC_IDS, type MetricId } from '@byetevinn/contracts';
+import { type MetricId } from '@byetevinn/contracts';
 import { z } from 'zod';
 import type { Lang } from '../../shared/i18n/i18n.js';
 import { isRealDate } from '../../shared/data/range-selection.js';
+import type { GroupMode } from '../../shared/data/metric-groups.js';
+import { parseMulti, serializeMulti } from './url-multi.js';
 
 export type AreaId = 'overview' | 'activity' | 'history' | 'code' | 'languages' | 'methodology';
 export type ThemePref = 'light' | 'dark' | 'system';
 export type RangePref = '30d' | '365d' | 'history' | 'year' | 'month' | 'custom';
 export type GranularityPref = 'day' | 'month' | 'year';
 export type ChartPref = 'bar' | 'line';
-export type ComparePref = 'none' | 'prev-month' | 'prev-year' | 'years' | 'periods';
+export type ComparePref =
+  'none' | 'prev-month' | 'prev-year' | 'years' | 'periods' | 'today' | 'last7' | 'last30';
 
 export interface UrlFilterState {
   area: AreaId;
   metric: MetricId;
+  /** Multi-selection (>= 2 ids, first = `metric`); empty for the single-metric default. */
+  metrics: MetricId[];
+  /** Grouped (sum of compatible events) or separate series; grouped only applies when eligible. */
+  cmode: GroupMode;
   range: RangePref;
   granularity: GranularityPref;
   chart: ChartPref;
@@ -38,12 +45,23 @@ const AreaSchema = z.enum(['overview', 'activity', 'history', 'code', 'languages
 const RangeSchema = z.enum(['30d', '365d', 'history', 'year', 'month', 'custom']);
 const GranularitySchema = z.enum(['day', 'month', 'year']);
 const ChartSchema = z.enum(['bar', 'line']);
-const CompareSchema = z.enum(['none', 'prev-month', 'prev-year', 'years', 'periods']);
+const CompareSchema = z.enum([
+  'none',
+  'prev-month',
+  'prev-year',
+  'years',
+  'periods',
+  'today',
+  'last7',
+  'last30',
+]);
 const LangSchema = z.enum(['en', 'pt-BR']);
 
 const DEFAULTS: UrlFilterState = {
   area: 'overview',
   metric: 'commitsObserved',
+  metrics: [],
+  cmode: 'grouped',
   // Monthly cells never fit inside a 30-day window: the default must show data, not an empty chart.
   range: 'history',
   granularity: 'month',
@@ -112,11 +130,7 @@ function parseOvp(raw: string): string {
 export function parseUrlState(search: string, fallbackLang: Lang = 'en'): UrlFilterState {
   const p = new URLSearchParams(search);
   const a = AreaSchema.safeParse(p.get('area'));
-  const rawMetric = p.get('metric');
-  const validMetric =
-    rawMetric !== null && (METRIC_IDS as readonly string[]).includes(rawMetric)
-      ? (rawMetric as MetricId)
-      : DEFAULTS.metric;
+  const multi = parseMulti(p, DEFAULTS.metric);
   const r = RangeSchema.safeParse(p.get('range'));
   const g = GranularitySchema.safeParse(p.get('granularity'));
   const c = ChartSchema.safeParse(p.get('chart'));
@@ -138,7 +152,7 @@ export function parseUrlState(search: string, fallbackLang: Lang = 'en'): UrlFil
   if (range === 'custom' && (!from || !toD || from > toD)) range = DEFAULTS.range;
   return {
     area: a.success ? a.data : DEFAULTS.area,
-    metric: validMetric,
+    ...multi,
     range,
     granularity: g.success ? g.data : DEFAULTS.granularity,
     chart: c.success ? c.data : DEFAULTS.chart,
@@ -155,7 +169,7 @@ export function parseUrlState(search: string, fallbackLang: Lang = 'en'): UrlFil
 export function serializeUrlState(s: UrlFilterState): string {
   const p = new URLSearchParams();
   if (s.area !== DEFAULTS.area) p.set('area', s.area);
-  if (s.metric !== DEFAULTS.metric) p.set('metric', s.metric);
+  serializeMulti(s, DEFAULTS.metric, p);
   if (s.range !== DEFAULTS.range) p.set('range', s.range);
   if (s.granularity !== DEFAULTS.granularity) p.set('granularity', s.granularity);
   if (s.chart !== DEFAULTS.chart) p.set('chart', s.chart);

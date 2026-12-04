@@ -12,6 +12,8 @@ import {
 const baseFilters: UrlFilterState = {
   area: 'activity',
   metric: 'commitsObserved',
+  metrics: [],
+  cmode: 'grouped',
   range: 'history',
   granularity: 'month',
   chart: 'bar',
@@ -98,7 +100,7 @@ describe('export-utils (CSV & JSON)', () => {
   it('produces versioned filtered JSON matching the selection (not the whole dataset)', () => {
     const full = structuredClone(syntheticFixtures()['full']!);
     const json = buildJsonExport(full, { ...baseFilters, granularity: 'day' });
-    expect(json.exportSchemaVersion).toBe('2.3.0');
+    expect(json.exportSchemaVersion).toBe('2.4.0');
     expect(json.filters.granularity).toBe('month'); // daily unavailable -> monthly
     expect(json.selection.issues).toContain('granularity_unavailable');
     expect(json.periods.every((p) => p.period.granularity === 'month')).toBe(true);
@@ -191,7 +193,13 @@ describe('export-utils (CSV & JSON)', () => {
 
     const csv = buildCsvExport(full, f);
     const parsed = parseCsv(csv);
-    expect(parsed).toHaveLength(2); // header + 1 comparison row (no invented series rows)
+    // header + legacy comparison row + series row + 1 aligned point; no invented series rows
+    expect(parsed.map((r) => r[0])).toEqual([
+      'record_type',
+      'comparison',
+      'comparison_series',
+      'comparison_point',
+    ]);
     expect(parsed.every((r) => r.length === 29)).toBe(true);
     expect(parsed[1]![0]).toBe('comparison');
     expect(parsed[1]![4]).toBe('commitsObserved');

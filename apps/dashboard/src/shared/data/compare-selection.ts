@@ -33,7 +33,9 @@ export type CompareIssue =
   | 'coverage'
   | 'not_additive'
   | 'duration'
-  | 'history';
+  | 'history'
+  | 'day_unavailable'
+  | 'open_period';
 
 export interface CompareSide {
   label: string;
