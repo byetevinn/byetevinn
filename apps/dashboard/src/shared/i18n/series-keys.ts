@@ -4,6 +4,7 @@ import type { Lang } from '@byetevinn/i18n';
 export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
   en: {
     'ov.choose': 'Period',
+    'ov.historyCharts': 'Monthly history (full published series)',
     'cmp.title': 'Comparison between two periods',
     'cmp.years': 'Two years (choose)',
     'cmp.periods': 'Two periods (choose dates)',
@@ -38,6 +39,7 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
   },
   'pt-BR': {
     'ov.choose': 'Período',
+    'ov.historyCharts': 'Histórico mensal (série completa publicada)',
     'cmp.title': 'Comparação entre dois períodos',
     'cmp.years': 'Dois anos (escolher)',
     'cmp.periods': 'Dois períodos (escolher datas)',

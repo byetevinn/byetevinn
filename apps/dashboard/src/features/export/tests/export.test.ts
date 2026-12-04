@@ -51,7 +51,7 @@ describe('export-utils (CSV & JSON)', () => {
   it('produces versioned filtered JSON matching the selection (not the whole dataset)', () => {
     const full = structuredClone(syntheticFixtures()['full']!);
     const json = buildJsonExport(full, { ...baseFilters, granularity: 'day' });
-    expect(json.exportSchemaVersion).toBe('2.0.0');
+    expect(json.exportSchemaVersion).toBe('2.1.0');
     expect(json.filters.granularity).toBe('month'); // daily unavailable -> monthly
     expect(json.selection.issues).toContain('granularity_unavailable');
     expect(json.periods.every((p) => p.period.granularity === 'month')).toBe(true);
@@ -115,5 +115,40 @@ describe('export-utils (CSV & JSON)', () => {
     expect(() => buildJsonExport(full, f)).toThrow();
     for (const kind of ['csv', 'json'] as const)
       expect(safeExportFilename(kind, f)).toMatch(/^[A-Za-z0-9._-]+$/);
+  });
+
+  it('exports the active comparison in JSON and CSV and rejects canaries in comparison fields', () => {
+    const full = structuredClone(syntheticFixtures()['full']!);
+    const years = full.periods
+      .filter((p) => p.period.granularity === 'year')
+      .map((p) => String((p.period as { year: number }).year));
+    const f: UrlFilterState = {
+      ...baseFilters,
+      compare: years.length >= 2 ? 'years' : 'prev-month',
+      ya: years[0] ?? '',
+      yb: years[1] ?? '',
+    };
+    const json = buildJsonExport(full, f);
+    expect(json.comparison).not.toBeNull();
+    expect(json.comparison?.mode).toBe(f.compare);
+    expect(json.comparison?.metric).toBe(f.metric);
+    const csv = buildCsvExport(full, f);
+    expect(csv).toContain('compare_mode,compare_a,compare_a_total');
+    expect(csv).toContain(f.compare);
+
+    const canary = 'CANARY=cmd|calc!A1';
+    expect(() =>
+      buildJsonExport(full, { ...baseFilters, compare: 'years', ya: canary, yb: '2026' }),
+    ).toThrow();
+    expect(() =>
+      buildJsonExport(full, {
+        ...baseFilters,
+        compare: 'periods',
+        af: canary,
+        at: '2026-01-31',
+        bf: '2025-01-01',
+        bt: '2025-01-31',
+      }),
+    ).toThrow();
   });
 });

@@ -109,7 +109,14 @@ export function ActivityPage({ dataset, filters, onChange }: ActivityPageProps) 
 
       <SelectionSummary lang={lang} selection={selection} />
 
-      {comparison && <ComparisonPanel lang={lang} outcome={comparison} />}
+      {comparison && (
+        <ComparisonPanel
+          lang={lang}
+          metric={metric}
+          granularity={selection.granularity}
+          outcome={comparison}
+        />
+      )}
 
       <SeriesStatsPanel lang={lang} metric={metric} points={selection.points} />
 

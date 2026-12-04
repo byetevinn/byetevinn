@@ -136,37 +136,42 @@ export function OverviewPage({
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <TimeSeriesChart
-          lang={lang}
-          title={`${metricLabel(lang, 'prsCreated')} (${tr(lang, 'filter.month')})`}
-          data={prCreatedSeries}
-          chartType="bar"
-          color="var(--series-1)"
-        />
-        <TimeSeriesChart
-          lang={lang}
-          title={`${metricLabel(lang, 'prsMergedAuthored')} (${tr(lang, 'filter.month')})`}
-          data={prSeries}
-          chartType="bar"
-          color="var(--series-2)"
-        />
-        <TimeSeriesChart
-          lang={lang}
-          title={`${metricLabel(lang, 'commitsObserved')} (${tr(lang, 'filter.month')})`}
-          data={commitSeries}
-          chartType="line"
-          color="var(--series-1)"
-        />
-      </div>
+      <section className="space-y-3" aria-label={tr(lang, 'ov.historyCharts')}>
+        <h3 className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+          {tr(lang, 'ov.historyCharts')}
+        </h3>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <TimeSeriesChart
+            lang={lang}
+            title={`${metricLabel(lang, 'prsCreated')} (${tr(lang, 'filter.month')})`}
+            data={prCreatedSeries}
+            chartType="bar"
+            color="var(--series-1)"
+          />
+          <TimeSeriesChart
+            lang={lang}
+            title={`${metricLabel(lang, 'prsMergedAuthored')} (${tr(lang, 'filter.month')})`}
+            data={prSeries}
+            chartType="bar"
+            color="var(--series-2)"
+          />
+          <TimeSeriesChart
+            lang={lang}
+            title={`${metricLabel(lang, 'commitsObserved')} (${tr(lang, 'filter.month')})`}
+            data={commitSeries}
+            chartType="line"
+            color="var(--series-1)"
+          />
+        </div>
 
-      <TimeSeriesChart
-        lang={lang}
-        title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
-        data={codeSeries}
-        chartType="bar"
-        color="var(--accent)"
-      />
+        <TimeSeriesChart
+          lang={lang}
+          title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
+          data={codeSeries}
+          chartType="bar"
+          color="var(--accent)"
+        />
+      </section>
     </div>
   );
 }

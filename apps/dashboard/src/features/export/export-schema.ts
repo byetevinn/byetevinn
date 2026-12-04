@@ -1,10 +1,26 @@
 import { METRIC_IDS, MetricValueSchema, PeriodSchema } from '@byetevinn/contracts';
 import { z } from 'zod';
 
-export const EXPORT_SCHEMA_VERSION = '2.0.0' as const;
+export const EXPORT_SCHEMA_VERSION = '2.1.0' as const;
 
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const OptYear = z.string().regex(/^(\d{4})?$/);
+const OptDate = z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/);
 const Interval = z.object({ start: IsoDate, end: IsoDate }).strict();
+
+const CompareSideSchema = z
+  .object({
+    label: z
+      .string()
+      .regex(
+        /^(\d{4}(-\d{2})?( → \d{4}-\d{2}-\d{2})?|\d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2}| → )?$/,
+      ),
+    interval: Interval.nullable(),
+    total: z.number().nullable(),
+    counted: z.number().int().nonnegative(),
+    coverage: z.enum(['exact', 'partial', 'none']),
+  })
+  .strict();
 
 /** Versioned contract of the filtered JSON export (validated at runtime before download). */
 export const ExportSchema = z
@@ -23,10 +39,17 @@ export const ExportSchema = z
         granularity: z.enum(['day', 'month', 'year']),
         range: z.enum(['30d', '365d', 'history', 'year', 'month', 'custom']),
         // Echoed filters are format-validated (or empty): free text never reaches an export.
-        year: z.string().regex(/^(\d{4})?$/),
+        year: OptYear,
         month: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/),
-        from: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/),
-        to: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/),
+        from: OptDate,
+        to: OptDate,
+        compare: z.enum(['none', 'prev-month', 'prev-year', 'years', 'periods']).optional(),
+        ya: OptYear.optional(),
+        yb: OptYear.optional(),
+        af: OptDate.optional(),
+        at: OptDate.optional(),
+        bf: OptDate.optional(),
+        bt: OptDate.optional(),
       })
       .strict(),
     selection: z
@@ -38,6 +61,21 @@ export const ExportSchema = z
         issues: z.array(z.string()),
       })
       .strict(),
+    comparison: z
+      .object({
+        mode: z.enum(['prev-month', 'prev-year', 'years', 'periods']),
+        metric: z.enum(METRIC_IDS),
+        granularity: z.enum(['day', 'month', 'year']),
+        a: CompareSideSchema,
+        b: CompareSideSchema,
+        comparable: z.boolean(),
+        delta: z.number().nullable(),
+        ratioPercent: z.number().nullable(),
+        reason: z.string().optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
     periods: z.array(
       z
         .object({
