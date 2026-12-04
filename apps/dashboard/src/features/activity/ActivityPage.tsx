@@ -7,14 +7,15 @@ import {
   type GranularityPref,
   type UrlFilterState,
 } from '../../app/providers/AppContext.js';
-import { MultiMetricPicker } from './MultiMetricPicker.js';
+import { SeriesModeControl } from './SeriesModeControl.js';
 import { buildMultiComparison, buildSelectionSeries } from './multi-comparison.js';
+import { EmptyMetrics } from './EmptyMetrics.js';
 import { SelectionSection } from './SelectionSection.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { metricLabel, tr } from '../../shared/i18n/i18n.js';
 import { granularityOptions } from '../../shared/ui/control-options.js';
 import { ListboxSelect } from '../../shared/ui/ListboxSelect.js';
-import { MetricSelect } from '../../shared/ui/MetricSelect.js';
+import { MetricMultiSelect } from '../../shared/ui/MetricMultiSelect.js';
 import { StateBanner } from '../../shared/ui/StateBanner.js';
 import { selectionFor } from '../export/export-utils.js';
 import { CompareFields } from './CompareFields.js';
@@ -64,9 +65,21 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
     ),
   ).sort((a, b) => b.localeCompare(a));
 
-  const multi = buildMultiComparison(dataset, filters, selection.granularity);
-  const selection2 = multi ? null : buildSelectionSeries(dataset, filters);
-  const selected = filters.metrics.length >= 2 ? filters.metrics : [metric];
+  const empty = filters.noMetric;
+  const multi = empty ? null : buildMultiComparison(dataset, filters, selection.granularity);
+  const selection2 = empty || multi ? null : buildSelectionSeries(dataset, filters);
+  const selected: MetricId[] = empty
+    ? []
+    : filters.metrics.length >= 2
+      ? filters.metrics
+      : [metric];
+  const blockedByData = (multi ?? selection2)?.blocked === 'unavailable';
+  const onSelect = (next: MetricId[]): void =>
+    onChange(
+      next.length === 0
+        ? { noMetric: true, metrics: [] }
+        : { noMetric: false, metric: next[0]!, metrics: next.length >= 2 ? next : [] },
+    );
   const color = metricSemanticColor(metric, theme);
 
   return (
@@ -83,11 +96,12 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <Field label={tr(lang, 'filter.metric')}>
-          <MetricSelect
+          <MetricMultiSelect
             lang={lang}
-            value={metric}
             options={EXPLORER_METRICS}
-            onChange={(next) => onChange({ metric: next, metrics: [] })}
+            selected={selected}
+            onChange={onSelect}
+            triggerId="activity-metric-trigger"
           />
         </Field>
 
@@ -111,48 +125,47 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
         />
       </div>
 
-      <MultiMetricPicker
+      <SeriesModeControl
         lang={lang}
-        options={EXPLORER_METRICS}
         selected={selected}
         mode={filters.cmode}
-        onSelect={(next) =>
-          onChange(
-            next.length >= 2
-              ? { metrics: next, metric: next[0]! }
-              : { metrics: [], metric: next[0]! },
-          )
-        }
+        blockedByData={blockedByData}
         onMode={(next) => onChange({ cmode: next })}
       />
 
-      <SelectionSummary lang={lang} selection={selection} />
-
-      {!multi && !selection2 && (
-        <SeriesStatsPanel lang={lang} metric={metric} points={selection.points} />
-      )}
-
-      {multi ? (
-        <ComparisonSection lang={lang} multi={multi} chart={chart} theme={theme} />
-      ) : selection2 ? (
-        <SelectionSection
-          lang={lang}
-          series={selection2.series}
-          mode={selection2.mode}
-          unavailable={selection2.unavailable}
-          chart={chart}
-          theme={theme}
-          onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
-        />
+      {empty ? (
+        <EmptyMetrics lang={lang} />
       ) : (
-        <TimeSeriesChart
-          lang={lang}
-          title={metricLabel(lang, metric)}
-          data={selection.points}
-          chartType={chart}
-          color={color}
-          onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
-        />
+        <>
+          <SelectionSummary lang={lang} selection={selection} />
+
+          {!multi && !selection2 && (
+            <SeriesStatsPanel lang={lang} metric={metric} points={selection.points} />
+          )}
+
+          {multi ? (
+            <ComparisonSection lang={lang} multi={multi} chart={chart} theme={theme} />
+          ) : selection2 ? (
+            <SelectionSection
+              lang={lang}
+              series={selection2.series}
+              mode={selection2.mode}
+              unavailable={selection2.unavailable}
+              chart={chart}
+              theme={theme}
+              onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
+            />
+          ) : (
+            <TimeSeriesChart
+              lang={lang}
+              title={metricLabel(lang, metric)}
+              data={selection.points}
+              chartType={chart}
+              color={color}
+              onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
+            />
+          )}
+        </>
       )}
     </div>
   );
