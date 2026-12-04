@@ -22,7 +22,7 @@ fontes elegíveis (autorizadas para **coleta**) → coletores paginados com orç
 
 ## Estado privado (`.private-state/`, nunca versionado)
 
-`manifest.json`, `events/YYYY/MM.json`, `checkpoints/`, `coverage/`, `indexes/day-state.json` (cache), `published/` (último aprovado e hashes), `journal/` e `staging/` (transitórios). Commit multi-arquivo: staging → marcador de journal (ponto de commit) → roll-forward; uma execução interrompida é recuperada ao abrir o estado. Escritor único por lease (`lock.json`); lease vencido (15 min) é assumido.
+`manifest.json`, `events/YYYY/MM.json`, `checkpoints/`, `coverage/`, `indexes/day-state.json` (cache), `published/` (último aprovado e hashes), `journal/` e `staging/` (transitórios). Commit multi-arquivo: staging → marcador de journal (ponto de commit) → roll-forward; uma execução interrompida é recuperada ao abrir o estado. Escritor único por lease em gerações (`lock/<n>.json`, TTL 30 min, renovação em 1/3); lease vencido é assumido por criação exclusiva da próxima geração (ver runbook, seção 11).
 
 ## Dry-run
 

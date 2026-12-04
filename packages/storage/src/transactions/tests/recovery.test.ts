@@ -13,11 +13,10 @@ function crashAt(inner: StateFs & { files: Map<string, string> }, n: number) {
   const fs: StateFs = {
     read: (p) => inner.read(p),
     list: (d) => inner.list(d),
-    createExclusive: (p, d) => inner.createExclusive(p, d),
-    swap: (p, e, d) => inner.swap(p, e, d),
-    writeAtomic: async (p, d) => (tick(), inner.writeAtomic(p, d)),
-    rename: async (a, b) => (tick(), inner.rename(a, b)),
-    remove: async (p) => (tick(), inner.remove(p)),
+    createExclusive: (p, d, pre) => inner.createExclusive(p, d, pre),
+    writeAtomic: async (p, d, pre) => (tick(), inner.writeAtomic(p, d, pre)),
+    rename: async (a, b, pre) => (tick(), inner.rename(a, b, pre)),
+    remove: async (p, pre) => (tick(), inner.remove(p, pre)),
   };
   return { fs, ops: () => ops };
 }

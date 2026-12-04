@@ -14,35 +14,40 @@ export interface ObjectStore {
   list(prefix: string): Promise<string[]>;
 }
 
-/** Maps the state filesystem port onto an object store (rename = copy then delete). */
+/** Maps the state filesystem port onto an object store (rename = copy then delete). `createExclusive` is the backend's conditional create, so the lease is a real compare-and-swap here too. */
 export function createRemoteFs(store: ObjectStore): StateFs {
   return {
     read: async (path) => (await store.get(path))?.data ?? null,
-    async writeAtomic(path, data) {
+    async writeAtomic(path, data, precommit) {
       for (let i = 0; i < 5; i++) {
         const cur = await store.get(path);
+        await precommit?.();
         const r = await store.put(path, data, { ifVersion: cur?.version ?? null });
         if (r !== 'conflict') return;
       }
       throw new Error('remote write conflict');
     },
-    createExclusive: async (path, data) =>
-      (await store.put(path, data, { ifVersion: null })) !== 'conflict',
-    async rename(from, to) {
+    async createExclusive(path, data, precommit) {
+      await precommit?.();
+      return (await store.put(path, data, { ifVersion: null })) !== 'conflict';
+    },
+    // Not atomic on a remote store (copy then delete); every visible step is fenced on its own.
+    async rename(from, to, precommit) {
       const src = await store.get(from);
       if (!src) throw new Error('ENOENT');
+      await precommit?.();
       await store.delete(to);
+      await precommit?.();
       await store.put(to, src.data, { ifVersion: null });
+      await precommit?.();
       await store.delete(from);
     },
-    async swap(path, expected, data) {
-      const cur = await store.get(path);
-      if ((cur?.data ?? null) !== expected) return false;
-      return (await store.put(path, data, { ifVersion: cur?.version ?? null })) !== 'conflict';
-    },
-    async remove(path) {
+    async remove(path, precommit) {
       for (const key of await store.list(path))
-        if (key === path || key.startsWith(`${path}/`)) await store.delete(key);
+        if (key === path || key.startsWith(`${path}/`)) {
+          await precommit?.();
+          await store.delete(key);
+        }
     },
     async list(dir) {
       const prefix = dir === '' ? '' : `${dir}/`;

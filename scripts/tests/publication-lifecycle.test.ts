@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { createNodeFs } from '@byetevinn/storage';
+import { createNodeFs, withStateLock } from '@byetevinn/storage';
 import {
   effectivePrevious,
   readDisclosure,
@@ -137,13 +137,11 @@ describe('F45: private persistence <-> public push is recoverable at every bound
   });
 
   it('the private operations hold the state lease: a concurrent holder blocks the publisher', async () => {
-    const { state, pub } = await ready();
-    mkdirSync(state, { recursive: true });
-    writeFileSync(
-      join(state, 'lock.json'),
-      JSON.stringify({ owner: 'x', token: 'y', acquiredAt: Date.now(), renewedAt: Date.now() }),
-    );
-    await expect(pub('run')).rejects.toThrow();
+    const { fs, pub } = await ready();
+    await withStateLock(fs, 'other-writer', Date.now, async () => {
+      await expect(pub('run')).rejects.toThrow();
+    });
+    expect((await pub('run')).message).toMatch(/^published/); // released: the publisher proceeds
   });
 });
 

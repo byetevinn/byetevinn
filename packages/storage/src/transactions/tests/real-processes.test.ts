@@ -32,7 +32,9 @@ describe('REAL processes (node filesystem), not simulations', () => {
     const results = await Promise.all(Array.from({ length: 8 }, () => run(['lock', dir, now])));
     expect(results.filter((r) => r === 'WON')).toHaveLength(1);
     expect(results.filter((r) => r === 'LOCKED')).toHaveLength(7);
-    expect(JSON.parse(await readFile(join(dir, 'lock.json'), 'utf8')).token).not.toBe('old');
+    expect(JSON.parse(await readFile(join(dir, 'lock/000000000001.json'), 'utf8')).token).not.toBe(
+      'old',
+    );
   }, 60_000);
 
   it('a multi-file commit killed (SIGKILL) at random moments always recovers to ONE generation', async () => {

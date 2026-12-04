@@ -60,7 +60,10 @@ export interface Store {
 export interface OpenOptions {
   owner: string;
   methodologyVersion: string;
+  /** Business clock (timestamps recorded in the state). */
   now?: () => number;
+  /** Lease clock; defaults to `now`. Use real time in production, never a constant run timestamp. */
+  leaseNow?: () => number;
   leaseMs?: number;
 }
 
@@ -93,7 +96,12 @@ async function readManifest(fs: StateFs): Promise<Manifest | null> {
 
 export async function openStore(rawFs: StateFs, options: OpenOptions): Promise<Store> {
   const now = options.now ?? Date.now;
-  const lock: Lock = await acquireLock(rawFs, options.owner, now, options.leaseMs);
+  const lock: Lock = await acquireLock(
+    rawFs,
+    options.owner,
+    options.leaseNow ?? now,
+    options.leaseMs,
+  );
   const fs = fenceFs(rawFs, lock);
   try {
     await recover(fs);

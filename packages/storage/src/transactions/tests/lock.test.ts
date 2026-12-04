@@ -62,7 +62,7 @@ describe.each([
 
   it('an unreadable lock is recovered like an expired one, still atomically', async () => {
     const fs = make();
-    await fs.writeAtomic('lock.json', 'garbage');
+    await fs.writeAtomic('lock/000000000001.json', 'garbage');
     const [a, b] = await Promise.all([
       code(acquireLock(fs, 'a', () => 0)),
       code(acquireLock(fs, 'b', () => 0)),
@@ -73,7 +73,7 @@ describe.each([
   it('a lost lock (file removed) rejects the next write', async () => {
     const fs = make();
     const lock = await acquireLock(fs, 'a', () => 0);
-    await fs.remove('lock.json');
+    await fs.remove('lock/000000000001.json');
     expect(await code(fenceFs(fs, lock).writeAtomic('x.json', '1'))).toBe('LOCK_LOST');
   });
 

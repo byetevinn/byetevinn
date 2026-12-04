@@ -107,11 +107,10 @@ function crashing(inner: ReturnType<typeof createMemoryFs>, n: number): StateFs 
   return {
     read: (p) => inner.read(p),
     list: (d) => inner.list(d),
-    createExclusive: (p, d) => inner.createExclusive(p, d),
-    swap: (p, e, d) => inner.swap(p, e, d),
-    writeAtomic: async (p, d) => (tick(), inner.writeAtomic(p, d)),
-    rename: async (a, b) => (tick(), inner.rename(a, b)),
-    remove: async (p) => (tick(), inner.remove(p)),
+    createExclusive: (p, d, pre) => inner.createExclusive(p, d, pre),
+    writeAtomic: async (p, d, pre) => (tick(), inner.writeAtomic(p, d, pre)),
+    rename: async (a, b, pre) => (tick(), inner.rename(a, b, pre)),
+    remove: async (p, pre) => (tick(), inner.remove(p, pre)),
   };
 }
 
@@ -124,7 +123,7 @@ describe('F21: publication is not assumed atomic because single files are', () =
       read: (p) => probe.read(p),
       list: (d) => probe.list(d),
       createExclusive: (p, d) => probe.createExclusive(p, d),
-      writeAtomic: async (p, d) => (counter.n++, probe.writeAtomic(p, d)),
+      writeAtomic: async (p, d, pre) => (counter.n++, probe.writeAtomic(p, d, pre)),
       rename: async (a, b) => (counter.n++, probe.rename(a, b)),
       remove: async (p) => (counter.n++, probe.remove(p)),
     };
