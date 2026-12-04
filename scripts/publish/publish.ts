@@ -25,6 +25,7 @@ export interface PublishCliArgs {
   repo: string | null;
   branch: string;
   phase: 'begin' | 'push' | 'all';
+  localView: boolean;
 }
 
 const USAGE = `Usage: pnpm publish:<validate|prepare|dry-run|run> --state DIR [options]
@@ -55,6 +56,7 @@ export function parsePublishArgs(argv: readonly string[]): PublishCliArgs {
       repo: { type: 'string' },
       branch: { type: 'string', default: 'generated' },
       phase: { type: 'string', default: 'all' },
+      'local-view': { type: 'boolean', default: false },
     },
   });
   const command = positionals[0];
@@ -66,6 +68,9 @@ export function parsePublishArgs(argv: readonly string[]): PublishCliArgs {
     command !== 'invalidate'
   )
     throw new Error(USAGE);
+  const localView = values['local-view'] === true;
+  if (localView && command !== 'validate' && command !== 'prepare')
+    throw new Error('--local-view is only valid with validate or prepare');
   if (!values.state) throw new Error('--state is required');
   if (command === 'prepare' && !values.out) throw new Error('--out is required');
   if (!['all', 'begin', 'push'].includes(values.phase)) throw new Error('--phase invalid');
@@ -78,6 +83,7 @@ export function parsePublishArgs(argv: readonly string[]): PublishCliArgs {
     repo: values.repo ?? null,
     branch: values.branch,
     phase: values.phase as PublishCliArgs['phase'],
+    localView,
   };
 }
 
@@ -89,6 +95,7 @@ function loadBundle(a: PublishCliArgs, env: NodeJS.ProcessEnv, nowIso: string): 
     read('published/approved.json'),
     read('published/seal.json'),
     key,
+    { allowLocalOnly: a.localView },
   );
   let previousStatus = null;
   let previousSnapshotSha256: string | null = null;

@@ -213,4 +213,69 @@ describe('live runtime (fake GitHub)', () => {
     const march = dataset.periods.find((p: any) => p.period.month === '2026-03');
     expect(march.metrics.officialContributions?.value ?? null).not.toBe(3);
   });
+
+  it('isolates own private repos to local-only purpose, blocks third-party privates and leaks no identifiers', async () => {
+    const fs = createMemoryFs();
+    const w: FakeState = {
+      ...world(),
+      repos: [
+        ...world().repos,
+        {
+          id: 4,
+          full: 'me/my-private-secret',
+          private: true,
+          commits: [commit('p1', { date: '2026-03-07T15:00:00Z' })],
+          details: { p1: detail([['private-file.ts', 12, 2]]) },
+        },
+      ],
+    };
+    const baselines = {
+      'repo:1': { private: false, ownerLogin: 'me' },
+      'repo:2': { private: true, ownerLogin: 'acme' },
+      'repo:4': { private: true, ownerLogin: 'me' },
+    };
+    fs.files.set(
+      'authorization.json',
+      authFile({
+        purpose: 'public',
+        collect: ['repo:1', 'repo:2', 'repo:4'],
+        disclose: ['repo:1', 'repo:2', 'repo:4'],
+        baselines,
+      }),
+    );
+    const pubCfg = await live(fs, w);
+    expect(pubCfg.config!.authorization.disclose.has('repo:2')).toBe(false);
+    expect(pubCfg.config!.authorization.disclose.has('repo:4')).toBe(false);
+    expect(pubCfg.config!.localOnly).toBeUndefined();
+
+    fs.files.set(
+      'authorization.json',
+      authFile({
+        purpose: 'local-only',
+        collect: ['repo:1', 'repo:2', 'repo:4'],
+        disclose: ['repo:1', 'repo:2', 'repo:4'],
+        baselines,
+      }),
+    );
+    const localCfg = await live(fs, w);
+    expect(localCfg.config!.authorization.disclose.has('repo:4')).toBe(true);
+    expect(localCfg.config!.authorization.disclose.has('repo:2')).toBe(false);
+    expect(localCfg.config!.localOnly).toBe(true);
+    expect(localCfg.config!.allMonths).toBe(true);
+    const res = await runPipeline({
+      ...localCfg.config!,
+      bootstrap: true,
+      initialDays: 20,
+      policy: { minCount: 2 },
+    });
+    expect(res.blocked).toBeUndefined();
+    expect(res).toMatchObject({ exitCode: 0 });
+    const rawApproved = fs.files.get('published/approved.json')!;
+    const approved = JSON.parse(rawApproved);
+    expect(approved.localOnly).toBe(true);
+    expect(rawApproved).not.toContain('my-private-secret');
+    expect(rawApproved).not.toContain('internal-billing-repo');
+    expect(rawApproved).not.toContain('acme');
+    expect(rawApproved).not.toContain('repo:4');
+  });
 });

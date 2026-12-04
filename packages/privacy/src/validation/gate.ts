@@ -51,7 +51,7 @@ export function loadSealedDataset(
   raw: unknown,
   seal: unknown,
   key: string,
-  opts: { allowSynthetic?: boolean } = {},
+  opts: { allowSynthetic?: boolean; allowLocalOnly?: boolean } = {},
 ): ApprovedDataset {
   const s = seal as Partial<PublicationSeal> | null;
   if (!s || typeof s.digest !== 'string' || typeof s.mac !== 'string')
@@ -60,6 +60,8 @@ export function loadSealedDataset(
   const data = parseStrict(raw);
   if (data.synthetic !== (opts.allowSynthetic === true))
     throw new PrivacyError('SYNTHETIC_MISMATCH');
+  if (data.localOnly === true && opts.allowLocalOnly !== true)
+    throw new PrivacyError('NOT_AUTHORIZED');
   if (canonicalDigest(data) !== s.digest || !verifySeal(s.digest, s.mac, key))
     throw new PrivacyError('SEAL_INVALID');
   return register(data);
@@ -70,6 +72,8 @@ export interface PublishContext {
   authorized: boolean;
   /** Set only for development/preview runs with fixtures; real publication leaves it unset. */
   allowSynthetic?: boolean;
+  /** Set only for local-only aggregations (e.g. own private repos); never set by public publishers. */
+  allowLocalOnly?: boolean;
 }
 
 export interface PublishOptions {
@@ -135,6 +139,8 @@ export function publishDataset(
   const data = parseStrict(input);
   if (data.synthetic !== (ctx.allowSynthetic === true))
     throw new PrivacyError('SYNTHETIC_MISMATCH');
+  if (data.localOnly === true && ctx.allowLocalOnly !== true)
+    throw new PrivacyError('NOT_AUTHORIZED');
   const previous = resolvePrevious(options?.previous, data);
   let suppressed: PublicDataset;
   try {

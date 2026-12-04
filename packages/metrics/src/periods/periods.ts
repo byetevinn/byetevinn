@@ -26,14 +26,16 @@ export function standardPeriods(
   today: string,
   firstDay: string | null,
   withDays = false,
+  allMonths = false,
 ): Period[] {
   const periods: Period[] = [{ granularity: 'history', from: firstDay }];
   const firstYear = Number((firstDay ?? today).slice(0, 4));
   for (let y = firstYear; y <= Number(today.slice(0, 4)); y++)
     periods.push({ granularity: 'year', year: y });
   let month = monthOf(today);
+  const firstMonth = allMonths && firstDay ? monthOf(firstDay) : null;
   const months: string[] = [];
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; firstMonth ? month >= firstMonth : i < 25; i++) {
     months.push(month);
     month = monthOf(addDays(`${month}-01`, -1));
   }

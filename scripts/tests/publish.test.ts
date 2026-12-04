@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { syntheticFixtures } from '@byetevinn/contracts/fixtures';
-import { publishDataset, sealApproved } from '@byetevinn/privacy';
+import { publishDataset, sealApproved, canonicalJson } from '@byetevinn/privacy';
 import { parsePublishArgs, runPublish } from '../publish/publish.js';
 
 const KEY = 'p'.repeat(40);
@@ -88,5 +88,39 @@ describe('publish CLI (safe defaults)', () => {
     }
     const val = await runPublish(args('validate', '--state', s), { BYETEVINN_SEAL_KEY: KEY });
     expect(val.code).toBe(0);
+  });
+
+  it('fails closed on localOnly snapshots unless --local-view is passed to validate/prepare', async () => {
+    const dir = state();
+    const out = join(root, `out-${Math.random().toString(36).slice(2)}`);
+    const candidate = {
+      ...structuredClone(syntheticFixtures()['full']!),
+      synthetic: false,
+      dataScope: 'private-aggregates' as const,
+      localOnly: true as const,
+    };
+    const ds = publishDataset(
+      candidate,
+      { authorized: true, allowLocalOnly: true },
+      { previous: 'first-publication' },
+    );
+    writeFileSync(join(dir, 'published/approved.json'), canonicalJson(ds));
+    writeFileSync(join(dir, 'published/seal.json'), JSON.stringify(sealApproved(ds, KEY)));
+
+    await expect(
+      runPublish(parsePublishArgs(['prepare', '--state', dir, '--out', out]), {
+        BYETEVINN_SEAL_KEY: KEY,
+      }),
+    ).rejects.toThrow();
+
+    expect(() =>
+      parsePublishArgs(['run', '--state', dir, '--repo', root, '--local-view']),
+    ).toThrow();
+
+    const localPrep = await runPublish(
+      parsePublishArgs(['prepare', '--state', dir, '--out', out, '--local-view']),
+      { BYETEVINN_SEAL_KEY: KEY },
+    );
+    expect(localPrep.code).toBe(0);
   });
 });

@@ -28,6 +28,10 @@ export interface BuildInput {
   languages: PublicDataset['languages'];
   periods?: Period[];
   synthetic?: boolean;
+  /** True only for local-only aggregations: never publishable remotely. */
+  localOnly?: boolean;
+  /** Emits all months since `firstDay` (for local-only view); public datasets retain 25 months. */
+  allMonths?: boolean;
   /** Where the figures come from; defaults to synthetic/private-aggregates by the `synthetic` flag. */
   dataScope?: PublicDataset['dataScope'];
   /** Authorized granularities; daily cells are published only when `day` is `available`. */
@@ -62,7 +66,9 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
     month: 'available',
     year: 'available',
   };
-  const periods = input.periods ?? standardPeriods(today, from, granularity.day === 'available');
+  const periods =
+    input.periods ??
+    standardPeriods(today, from, granularity.day === 'available', input.allMonths === true);
   const years = [
     ...new Set(
       periods.filter((p) => p.granularity === 'year').map((p) => (p as { year: number }).year),
@@ -73,6 +79,7 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
     generatedAt: input.generatedAt,
     methodologyVersion: input.methodologyVersion,
     synthetic: input.synthetic ?? false,
+    ...(input.localOnly ? { localOnly: true as const } : {}),
     dataScope: input.dataScope ?? (input.synthetic ? 'synthetic' : 'private-aggregates'),
     granularity,
     displayTimezone: 'America/Sao_Paulo',

@@ -54,6 +54,8 @@ export const AuthorizationFileSchema = z
     officialAggregate: z.enum(['withheld', 'acknowledged']).default('withheld'),
     /** Extra authorized branches read besides the default one. */
     branches: z.array(z.string().regex(/^[A-Za-z0-9._\/-]{1,100}$/)).default([]),
+    /** Purpose isolation: `public` never discloses private repos; `local-only` is non-publishable. */
+    purpose: z.enum(['public', 'local-only']).default('public'),
   })
   .strict();
 
@@ -124,10 +126,20 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   const official = `official:${auth.login}`;
   const repoKeys = (keys: Iterable<string>): string[] =>
     [...keys].filter((k) => k.startsWith('repo:'));
-  const { disclose, suspended } = effectiveDisclosure(
+  const { disclose: rawDisclose, suspended } = effectiveDisclosure(
     { ...allow, disclose: new Set(repoKeys(allow.disclose)) },
     inventory,
     baselines,
+  );
+  // Purpose isolation: `public` only discloses public repos; `local-only` only discloses own repos.
+  const disclose = new Set(
+    [...rawDisclose].filter((k) => {
+      const e = byKey.get(k);
+      if (!e) return false;
+      if (auth.purpose === 'public')
+        return e.private === false && baselines.get(k)?.private === false;
+      return e.ownerLogin === auth.login;
+    }),
   );
   if (allow.disclose.has(official) && auth.officialAggregate === 'acknowledged')
     disclose.add(official);
@@ -188,6 +200,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     },
     authorized: auth.authorized,
     synthetic: false,
+    ...(auth.purpose === 'local-only' && { localOnly: true, allMonths: true }),
     languagesProvider: () => repositoryLanguages(client, ctx, repoKeys(disclose), today),
   } as PipelineConfig;
   return {

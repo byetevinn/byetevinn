@@ -314,4 +314,20 @@ describe('backfill contiguous & disjoint window preservation', () => {
     expect(cp?.gaps).toEqual([]);
     expect(commitsStatus(fs)).toBe('complete');
   });
+
+  it('F02: detects sub-day and 1-day hiatuses after coveredThrough instead of falsely reporting complete', async () => {
+    const fs = createMemoryFs();
+    const c = simulatedCollector('commits');
+    await run(fs, c, {
+      mode: 'backfill',
+      range: { from: '2023-01-01T00:00:00Z', to: '2023-01-01T23:59:59Z' },
+    });
+    const rHours = await run(fs, c, {
+      mode: 'backfill',
+      range: { from: '2023-01-02T03:00:00Z', to: '2023-01-31T23:59:59Z' },
+    });
+    expect(rHours.exitCode).toBe(2);
+    expect(await gapsOf(fs, 'sim-commits:backfill')).toEqual(['hiatus']);
+    expect(commitsStatus(fs)).toBe('partial');
+  });
 });
