@@ -227,3 +227,91 @@ describe('F22: sync timestamps keep separate meanings', () => {
     });
   });
 });
+
+describe('backfill contiguous & disjoint window preservation', () => {
+  async function loadCp(fs: ReturnType<typeof createMemoryFs>) {
+    const s = await openStore(fs, {
+      owner: 'r',
+      methodologyVersion: 'm1',
+      now: () => T0 + 10 ** 10,
+    });
+    const cp = await s.loadCheckpoint('sim-commits:backfill', 'sim:1');
+    await s.close();
+    return cp;
+  }
+
+  it('preserves cumulative window across adjacent intervals and an interrupted+resumed third interval', async () => {
+    const fs = createMemoryFs();
+    const c = simulatedCollector('commits');
+    const r1 = await run(fs, c, {
+      mode: 'backfill',
+      range: { from: '2022-01-01T00:00:00Z', to: '2022-12-31T23:59:59Z' },
+    });
+    expect(r1.exitCode).toBe(0);
+    const r2 = await run(fs, c, {
+      mode: 'backfill',
+      range: { from: '2023-01-01T00:00:00Z', to: '2023-12-31T23:59:59Z' },
+    });
+    expect(r2.exitCode).toBe(0);
+    const cp2 = await loadCp(fs);
+    expect(cp2?.window).toEqual({ from: '2022-01-01T00:00:00Z', to: '2023-12-31T23:59:59Z' });
+    expect(cp2?.coveredThrough).toBe('2023-12-31T23:59:59Z');
+    expect(cp2?.methodologyVersion).toBe('m1');
+
+    // Third interval interrupted by budget exhaustion, then resumed to completion
+    const r3a = await run(fs, c, {
+      mode: 'backfill',
+      range: { from: '2024-01-01T00:00:00Z', to: '2024-12-31T23:59:59Z' },
+      budget: 2,
+    });
+    expect(r3a.exitCode).toBe(2);
+    const cp3a = await loadCp(fs);
+    expect(cp3a?.window).toEqual({ from: '2022-01-01T00:00:00Z', to: '2024-12-31T23:59:59Z' });
+    expect(cp3a?.state).toBe('running');
+
+    const r3b = await run(fs, c, {
+      mode: 'backfill',
+      range: { from: '2024-01-01T00:00:00Z', to: '2024-12-31T23:59:59Z' },
+      budget: 50,
+    });
+    expect(r3b.exitCode).toBe(0);
+    const cp3b = await loadCp(fs);
+    expect(cp3b?.window).toEqual({ from: '2022-01-01T00:00:00Z', to: '2024-12-31T23:59:59Z' });
+    expect(cp3b?.coveredThrough).toBe('2024-12-31T23:59:59Z');
+    expect(cp3b?.gaps).toEqual([]);
+    const cov = approved(fs).coverage.find((x: { source: string }) => x.source === 'commits');
+    expect(cov).toMatchObject({
+      source: 'commits',
+      status: 'complete',
+      from: '2021-12-31',
+      to: '2024-12-31',
+    });
+  });
+
+  it('never joins disjoint intervals as complete across a hiatus, and resolves once the hiatus is backfilled', async () => {
+    const fs = createMemoryFs();
+    const c = simulatedCollector('commits');
+    await run(fs, c, {
+      mode: 'backfill',
+      range: { from: '2022-01-01T00:00:00Z', to: '2022-12-31T23:59:59Z' },
+    });
+    const rGap = await run(fs, c, {
+      mode: 'backfill',
+      range: { from: '2024-01-01T00:00:00Z', to: '2024-12-31T23:59:59Z' },
+    });
+    expect(rGap.exitCode).toBe(2);
+    expect(await gapsOf(fs, 'sim-commits:backfill')).toEqual(['hiatus']);
+    expect(commitsStatus(fs)).toBe('partial');
+
+    const rFill = await run(fs, c, {
+      mode: 'backfill',
+      range: { from: '2023-01-01T00:00:00Z', to: '2023-12-31T23:59:59Z' },
+    });
+    expect(rFill.exitCode).toBe(0);
+    const cp = await loadCp(fs);
+    expect(cp?.window).toEqual({ from: '2022-01-01T00:00:00Z', to: '2024-12-31T23:59:59Z' });
+    expect(cp?.coveredThrough).toBe('2024-12-31T23:59:59Z');
+    expect(cp?.gaps).toEqual([]);
+    expect(commitsStatus(fs)).toBe('complete');
+  });
+});

@@ -46,12 +46,33 @@ export function mergeGaps(a: readonly Gap[], b: readonly Gap[]): Gap[] {
   return [...seen.values()];
 }
 
+const DAY_MS = 86_400_000;
+const toIso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+function subtractHiatus(g: Gap, w: { from: string; to: string }): Gap[] {
+  if (w.to < g.from || w.from > g.to) return [g];
+  const out: Gap[] = [];
+  if (g.from < w.from) {
+    const to = toIso(Date.parse(w.from) - 1000);
+    if (g.from <= to) out.push({ from: g.from, to, reason: 'hiatus' });
+  }
+  if (w.to < g.to) {
+    const from = toIso(Date.parse(w.to) + 1000);
+    if (from <= g.to) out.push({ from, to: g.to, reason: 'hiatus' });
+  }
+  return out;
+}
+
 /**
  * A gap is resolved only by evidence: a fresh enumeration of a window that fully contains it. A gap
- * that merely overlaps the new window, or lies outside it, stays unresolved.
+ * that merely overlaps the new window, or lies outside it, stays unresolved. Hiatus intervals
+ * (uncollected ranges between disjoint backfills) shrink as each contiguous sub-window completes.
  */
 export function unresolvedAfter(gaps: readonly Gap[], window: { from: string; to: string }): Gap[] {
-  return gaps.filter((g) => !(g.from >= window.from && g.to <= window.to));
+  return gaps.flatMap((g) => {
+    if (g.reason === 'hiatus') return subtractHiatus(g, window);
+    return g.from >= window.from && g.to <= window.to ? [] : [g];
+  });
 }
 
 /**
@@ -108,3 +129,49 @@ export const mergeReconcileTotals = <T extends ReconcileTotalsLike>(a: T | undef
         unchanged: a.unchanged + b.unchanged,
         skippedRemoval: a.skippedRemoval + b.skippedRemoval,
       };
+
+/**
+ * Computes the cumulative backfill window and any uncollected hiatus gap when an existing
+ * checkpoint precedes `range.from`. Contiguous/adjacent ranges extend `cp.window` seamlessly;
+ * disjoint ranges record the skipped interval as a `hiatus` gap so coverage stays `partial`.
+ */
+export async function planBackfillWindow(
+  store: Store,
+  collectorName: string,
+  sourceId: string,
+  methodologyVersion: string,
+  cp: Checkpoint | null,
+  range: { from: string; to: string },
+): Promise<{
+  reusable: boolean;
+  covered: string | null;
+  window: { from: string; to: string };
+  initialGaps: Gap[];
+}> {
+  const reusable = Boolean(
+    cp?.window && cp.methodologyVersion === methodologyVersion && cp.window.from <= range.from,
+  );
+  if (!reusable || !cp?.window) {
+    return { reusable: false, covered: null, window: { ...range }, initialGaps: [] };
+  }
+  const covered = cp.coveredThrough ?? null;
+  const window = {
+    from: cp.window.from,
+    to: cp.window.to > range.to ? cp.window.to : range.to,
+  };
+  const hiatus: Gap[] = [];
+  if (covered !== null && Date.parse(range.from) > Date.parse(covered) + DAY_MS + 1000) {
+    const gapFrom = toIso(Date.parse(covered) + 1000);
+    const gapTo = toIso(Date.parse(range.from) - 1000);
+    if (gapFrom <= gapTo) hiatus.push({ from: gapFrom, to: gapTo, reason: 'hiatus' });
+  }
+  const pruned = await pruneResolvedByReconcile(
+    store,
+    collectorName,
+    sourceId,
+    methodologyVersion,
+    cp,
+    cp.gaps,
+  );
+  return { reusable: true, covered, window, initialGaps: mergeGaps(pruned, hiatus) };
+}
