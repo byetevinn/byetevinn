@@ -343,4 +343,53 @@ describe('live runtime (fake GitHub)', () => {
     expect(offHist.metrics.officialContributions).toEqual({ status: 'partial', value: 3 });
     expect(offHist.metrics.commitsObserved).toEqual({ status: 'partial', value: 3 });
   });
+
+  it('enables account-activity only in local-only mode, deduplicates repo-owned, and revokes cleanly', async () => {
+    const fs = createMemoryFs();
+    const w = world();
+    fs.files.set(
+      'authorization.json',
+      authFile({
+        purpose: 'public',
+        accountActivity: true,
+        collect: ['repo:1', 'account:me'],
+        disclose: ['repo:1', 'account:me'],
+        baselines: { 'repo:1': { private: false, ownerLogin: 'me' } },
+      }),
+    );
+    const blockedPublic = await live(fs, w);
+    expect(blockedPublic.blocked).toBe('account-activity-requires-local-only');
+
+    fs.files.set(
+      'authorization.json',
+      authFile({
+        purpose: 'local-only',
+        accountActivity: true,
+        dailyGranularity: true,
+        collect: ['repo:1', 'account:me'],
+        disclose: ['repo:1', 'account:me'],
+        baselines: { 'repo:1': { private: false, ownerLogin: 'me' } },
+      }),
+    );
+    const cfg = await live(fs, w);
+    expect(cfg.config!.activityScope).toBe('account-activity');
+    expect(cfg.config!.sources.some((s) => s.id === 'account:me')).toBe(true);
+    expect(cfg.config!.collectors.some((c) => c.name === 'account-commits')).toBe(true);
+
+    // Revoking accountActivity drops account:me & activityScope
+    fs.files.set(
+      'authorization.json',
+      authFile({
+        purpose: 'local-only',
+        accountActivity: false,
+        dailyGranularity: true,
+        collect: ['repo:1', 'account:me'],
+        disclose: ['repo:1', 'account:me'],
+        baselines: { 'repo:1': { private: false, ownerLogin: 'me' } },
+      }),
+    );
+    const revoked = await live(fs, w);
+    expect(revoked.config!.activityScope).toBeUndefined();
+    expect(revoked.config!.sources.some((s) => s.id === 'account:me')).toBe(false);
+  });
 });

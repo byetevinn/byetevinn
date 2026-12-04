@@ -19,6 +19,12 @@ import { spDay } from '@byetevinn/metrics';
 import type { StateFs } from '@byetevinn/storage';
 import type { PipelineConfig } from '../../pipeline/pipeline.js';
 import type { Collector, PipelineSource } from '../types.js';
+import {
+  accountCommitsCollector,
+  accountIssuesCollector,
+  accountPrsCollector,
+  accountReviewsCollector,
+} from './account-collectors.js';
 import { commitsCollector } from './commits.js';
 import { createGitFallback } from './git-fallback.js';
 import { issuesCollector } from './issues.js';
@@ -56,6 +62,8 @@ export const AuthorizationFileSchema = z
     branches: z.array(z.string().regex(/^[A-Za-z0-9._\/-]{1,100}$/)).default([]),
     /** Purpose isolation: `public` never discloses private repos; `local-only` is non-publishable. */
     purpose: z.enum(['public', 'local-only']).default('public'),
+    /** Account-first Search coverage (commits/PRs/issues/reviews across accessible org/private repos); strictly local-only. */
+    accountActivity: z.boolean().default(false),
   })
   .strict();
 
@@ -95,6 +103,9 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     auth = AuthorizationFileSchema.parse(JSON.parse(raw));
   } catch {
     return { config: null, blocked: 'authorization-file-invalid', suspended: 0 };
+  }
+  if (auth.accountActivity && auth.purpose !== 'local-only') {
+    return { config: null, blocked: 'account-activity-requires-local-only', suspended: 0 };
   }
   const token = o.env['GITHUB_TOKEN'] ?? o.env['METRICS_READ_TOKEN'];
   if (!o.client && !token) return { config: null, blocked: 'token-missing', suspended: 0 };
@@ -143,6 +154,9 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   );
   if (allow.disclose.has(official) && auth.officialAggregate === 'acknowledged')
     disclose.add(official);
+  const accountKey = `account:${auth.login}`;
+  const accountEnabled = auth.purpose === 'local-only' && auth.accountActivity;
+  if (accountEnabled && allow.disclose.has(accountKey)) disclose.add(accountKey);
   // Collection: only allowlisted, still accessible, non-fork repositories (a new source is never added automatically).
   const collect = new Set([
     ...repoKeys(allow.collect).filter((k) => {
@@ -150,6 +164,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       return e !== undefined && !e.disabled && !e.fork && canCollect(e);
     }),
     ...(allow.collect.has(official) ? [official] : []),
+    ...(accountEnabled && allow.collect.has(accountKey) ? [accountKey] : []),
   ]);
   const who = {
     login: auth.login,
@@ -164,12 +179,38 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   const gitPaths = new Map(Object.entries(auth.gitPaths).filter(([id]) => collect.has(id)));
   const gitFallback = createGitFallback({ repoPath: (id) => gitPaths.get(id) });
   const [prs, reviews] = prCollectors(client, ctx);
+  const scope = (prefix: string, c: Collector): Collector => ({
+    ...c,
+    appliesTo: (id) => id.startsWith(prefix),
+  });
+  const ownDisclosedRepoFullNames = new Set(
+    repoKeys(disclose)
+      .map((k) => byKey.get(k)?.fullName)
+      .filter((x): x is string => Boolean(x)),
+  );
   const collectors: Collector[] = [
     officialCollector(client, auth.login),
-    commitsCollector(client, ctx, { gitFallback, branches: auth.branches }),
-    prs,
-    reviews,
-    issuesCollector(client, ctx),
+    scope('repo:', commitsCollector(client, ctx, { gitFallback, branches: auth.branches })),
+    scope('repo:', prs),
+    scope('repo:', reviews),
+    scope('repo:', issuesCollector(client, ctx)),
+    ...(collect.has(accountKey)
+      ? [
+          scope('account:', accountCommitsCollector(client, { login: auth.login, who })),
+          scope(
+            'account:',
+            accountPrsCollector(client, { login: auth.login, who, ownDisclosedRepoFullNames }),
+          ),
+          scope(
+            'account:',
+            accountIssuesCollector(client, { login: auth.login, who, ownDisclosedRepoFullNames }),
+          ),
+          scope(
+            'account:',
+            accountReviewsCollector(client, { login: auth.login, who, ownDisclosedRepoFullNames }),
+          ),
+        ]
+      : []),
   ];
   const sources: PipelineSource[] = [
     ...repoKeys(collect).map((id) => ({
@@ -177,6 +218,9 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       kinds: ['commits', 'prs', 'issues', 'reviews'] as const,
     })),
     ...(collect.has(official) ? [{ id: official, kinds: ['official'] as const }] : []),
+    ...(collect.has(accountKey)
+      ? [{ id: accountKey, kinds: ['commits', 'prs', 'issues', 'reviews'] as const }]
+      : []),
   ];
   const today = spDay(new Date(o.now()).toISOString());
   const config: PipelineConfig = {
@@ -201,6 +245,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     authorized: auth.authorized,
     synthetic: false,
     ...(auth.purpose === 'local-only' && { localOnly: true, allMonths: true }),
+    ...(disclose.has(accountKey) && { activityScope: 'account-activity' as const }),
     concurrency: o.base.budget > 4 ? 4 : 1,
     languagesProvider: () => repositoryLanguages(client, ctx, repoKeys(disclose), today),
   } as PipelineConfig;

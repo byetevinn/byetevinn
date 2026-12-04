@@ -35,7 +35,7 @@ export async function collectSources(
       [];
     for (let cIdx = 0; cIdx < opts.collectors.length; cIdx++) {
       const c = opts.collectors[cIdx]!;
-      if (!s.kinds.includes(c.kind)) continue;
+      if (!s.kinds.includes(c.kind) || (c.appliesTo && !c.appliesTo(s.id))) continue;
       let out: Outcome;
       let rec: ReconcileTotals | undefined;
       if (opts.mode === 'backfill') out = await backfillSource(ctx, c, s.id, opts.range!);
@@ -77,7 +77,9 @@ export async function loadCheckpoints(
 ): Promise<Checkpoint[]> {
   const checkpoints: Checkpoint[] = [];
   for (const c of collectors) {
-    for (const s of sources.filter((x) => x.kinds.includes(c.kind))) {
+    for (const s of sources.filter(
+      (x) => x.kinds.includes(c.kind) && (!c.appliesTo || c.appliesTo(x.id)),
+    )) {
       for (const n of [c.name, `${c.name}:backfill`, `${c.name}:reconcile`]) {
         const cp = await store.loadCheckpoint(n, s.id);
         if (cp) checkpoints.push(cp);
