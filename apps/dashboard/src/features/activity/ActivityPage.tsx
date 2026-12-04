@@ -11,6 +11,7 @@ import { formatNumber, metricLabel, tr } from '../../shared/i18n/i18n.js';
 import { StateBanner } from '../../shared/ui/StateBanner.js';
 import { selectionFor } from '../export/export-utils.js';
 import { controlStyle, Field, RangeFields } from './RangeFields.js';
+import { SeriesStatsPanel } from './SeriesStatsPanel.js';
 import { SelectionSummary } from './SelectionSummary.js';
 
 interface ActivityPageProps {
@@ -162,6 +163,8 @@ export function ActivityPage({ dataset, filters, onChange }: ActivityPageProps) 
           )}
         </div>
       )}
+
+      <SeriesStatsPanel lang={lang} metric={metric} points={selection.points} />
 
       <TimeSeriesChart
         lang={lang}
