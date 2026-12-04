@@ -4,7 +4,7 @@
 
 ## Issues relacionadas
 
-<!-- `Closes #N` somente se a issue for integralmente atendida; caso contrário `Refs #N`. -->
+<!-- `Closes #N` somente se todos os critérios de aceite da issue forem comprovados; para entregas parciais usar `Refs #N` (não usar `gh issue develop` se o PR for parcial). -->
 
 ## Alterações realizadas
 
@@ -44,7 +44,7 @@
 - [ ] Duplicação de produção ≤ 3% (reutilização antes de implementar; sem manipular a métrica)
 - [ ] Commits padronizados
 - [ ] Documentação atualizada
-- [ ] Roadmap atualizado
+- [ ] Roadmap e status nativo da issue atualizados (`pnpm roadmap:validate`)
 
 ## Evidências
 

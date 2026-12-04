@@ -34,7 +34,10 @@
     "metrics:sync": "tsx apps/collector/src/cli/cli.ts sync",
     "metrics:backfill": "tsx apps/collector/src/cli/cli.ts backfill",
     "metrics:reconcile": "tsx apps/collector/src/cli/cli.ts reconcile",
-    "metrics:doctor": "tsx scripts/diagnostics/doctor.ts"
+    "metrics:doctor": "tsx scripts/diagnostics/doctor.ts",
+    "roadmap:status": "tsx scripts/roadmap/cli.ts status",
+    "roadmap:validate": "tsx scripts/roadmap/cli.ts validate",
+    "roadmap:sync": "tsx scripts/roadmap/cli.ts sync"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
