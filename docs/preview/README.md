@@ -5,6 +5,8 @@
 <!-- Preview staging: final asset URLs will point to the generated branch once Wave 04 is published. -->
 
 <picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../../generated/preview/svg/banner-static.en.dark.svg" />
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: light)" srcset="../../generated/preview/svg/banner-static.en.light.svg" />
   <source media="(prefers-color-scheme: dark)" srcset="../../generated/preview/svg/banner.en.dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="../../generated/preview/svg/banner.en.light.svg" />
   <img alt="Build. Ship. Repeat. Connected systems banner" src="../../generated/preview/svg/banner-static.en.dark.svg" width="100%" />
