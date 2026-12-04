@@ -101,7 +101,7 @@ const P = {
 } as const;
 
 export const METRIC_VISUAL_CATALOG = {
-  officialContributions: { icon: 'Sparkles', color: BLUE, svgPaths: P.sparkles },
+  officialContributions: { icon: 'Sparkles', color: GREEN, svgPaths: P.sparkles },
   commitsObserved: { icon: 'GitCommitHorizontal', color: BLUE, svgPaths: P.commit },
   prsCreated: { icon: 'GitPullRequest', color: GREEN, svgPaths: P.prOpen },
   prsMergedAuthored: { icon: 'GitMerge', color: VIOLET, svgPaths: P.prMerge },
@@ -113,10 +113,10 @@ export const METRIC_VISUAL_CATALOG = {
   reviewsSubmitted: { icon: 'MessageSquareCode', color: SKY, svgPaths: P.review },
   linesAdded: { icon: 'FilePlus2', color: GREEN, svgPaths: P.filePlus },
   linesRemoved: { icon: 'FileMinus2', color: RED, svgPaths: P.fileMinus },
-  linesModified: { icon: 'FileDiff', color: AMBER, svgPaths: P.fileDiff },
+  linesModified: { icon: 'FileDiff', color: VIOLET, svgPaths: P.fileDiff },
   netGrowth: { icon: 'Scale', color: BLUE, svgPaths: P.scale },
   rawVolume: { icon: 'Layers', color: NEUTRAL, svgPaths: P.layers },
-  adjustedVolume: { icon: 'SlidersHorizontal', color: BLUE, svgPaths: P.sliders },
+  adjustedVolume: { icon: 'SlidersHorizontal', color: GREEN, svgPaths: P.sliders },
   excludedVolume: { icon: 'FilterX', color: AMBER, svgPaths: P.filterX },
   activeDays: { icon: 'CalendarCheck', color: GREEN, svgPaths: P.calendarCheck },
   currentStreak: { icon: 'Flame', color: AMBER, svgPaths: P.flame },
