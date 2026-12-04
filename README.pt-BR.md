@@ -1,0 +1,75 @@
+<div align="right">
+  <a href="README.md">English</a> · <strong>Português (BR)</strong> · <a href="analytics/README.pt-BR.md">Analytics de Engenharia</a>
+</div>
+
+<!-- Staging de prévia: URLs finais apontarão para a branch generated após a Wave 04. -->
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="svg/banner.pt-BR.dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="svg/banner.pt-BR.light.svg" />
+  <img alt="Banner Build. Ship. Repeat. com sistemas conectados" src="svg/banner-static.pt-BR.dark.svg" width="100%" />
+</picture>
+
+# Stevan Padilha (`byetevinn`)
+
+**Software Engineer & Tech Entrepreneur**
+
+Construindo arquiteturas de software resilientes, produtos full-stack, plataformas geoespaciais e workflows de engenharia com IA aplicada.
+
+## Atuação profissional *(sujeita à confirmação final)*
+
+- **HIGGN** — Cofundador · Engenharia de software, Climate Tech, Geotecnologias e Mercados de carbono
+- **Added Today** — Desenvolvimento de software
+
+## Especialidades
+
+- Engenharia e arquitetura de software
+- Desenvolvimento full-stack
+- IA aplicada à engenharia de software (orquestração multiagentes, engenharia de contexto, *agentic workflows*)
+- GIS e geoprocessamento
+- DevOps e automação
+
+## Stack auditada
+
+- **Linguagens:** TypeScript, JavaScript, Python, SQL
+- **Frontend:** React, Vite, HTML, CSS, Tailwind CSS
+- **Backend:** Node.js, Express, Django
+- **Dados:** PostgreSQL, JSON
+- **Engenharia:** Vitest, Jest, Zod, ESLint, Prettier
+- **DevOps:** Docker, Linux, Git, GitHub Actions
+- **GIS e AI Engineering:** Geoprocessamento, orquestração multiagentes, engenharia de contexto
+
+## Engineering Analytics
+
+Visão compacta dos últimos 30 dias, evolução mensal de PRs e estado de sincronização (gerados a partir de agregados públicos aprovados; prévia local via `pnpm render -- --preview`):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="svg/overview.pt-BR.dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="svg/overview.pt-BR.light.svg" />
+  <img alt="Indicadores de atividade de engenharia dos últimos 30 dias" src="svg/overview.pt-BR.dark.svg" />
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="svg/monthly.pt-BR.dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="svg/monthly.pt-BR.light.svg" />
+  <img alt="Gráfico de barras de pull requests criados e integrados por mês" src="svg/monthly.pt-BR.dark.svg" />
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="svg/status.pt-BR.dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="svg/status.pt-BR.light.svg" />
+  <img alt="Estado da sincronização" src="svg/status.pt-BR.dark.svg" />
+</picture>
+
+- [Analytics detalhado (PT-BR)](analytics/README.pt-BR.md) · [Detailed Analytics (EN)](analytics/README.md)
+- Dashboard interativo: *pendente de publicação no GitHub Pages (Wave 04)*
+
+## Open Source — SH Toolkit
+
+- **[`byetevinn/shtoolkit`](https://github.com/byetevinn/shtoolkit)** (`@byetevinn/shtoolkit`)
+- Inspeção de árvores de arquivos, extração de conteúdo, estimativa de tokens e utilitários de contexto para desenvolvimento e workflows Git.
+
+## Links
+
+- GitHub: [github.com/byetevinn](https://github.com/byetevinn)
+- LinkedIn: [linkedin.com/in/stevansantos](https://www.linkedin.com/in/stevansantos)
