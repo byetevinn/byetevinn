@@ -26,7 +26,14 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'cmp.last30': 'Last 30 days × previous 30',
     'cmp.reason.day_unavailable': 'daily data is not available in this dataset',
     'cmp.reason.open_period': 'a period is still open: observed values are shown, not compared',
-    'multi.toggle': 'Several metrics',
+    'multi.pick': 'Select metrics',
+    'multi.all': 'All metrics',
+    'multi.count': '{n} metrics selected',
+    'multi.selectAll': 'Select all',
+    'multi.clearAll': 'Clear all',
+    'multi.emptyTitle': 'No metric selected',
+    'multi.emptyBody': 'Choose at least one metric to see the chart, totals and export.',
+    'multi.emptyCta': 'Select metrics',
     'multi.chips': 'Selected metrics',
     'multi.mode': 'Series mode',
     'multi.grouped': 'Grouped',
@@ -34,6 +41,9 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'multi.events': 'Selected events',
     'multi.eventsHelp':
       'Sum of compatible events (commits observed, PRs created, issues created, reviews submitted). Not unique deliveries and not official contributions.',
+    'multi.notIncluded': 'Not included (no published value)',
+    'multi.block.unavailable':
+      'Fewer than two of these metrics have published values: shown separately.',
     'multi.keepOne': 'At least one metric stays selected.',
     'multi.unitsSplit':
       'Metrics with different units are drawn in separate charts, never on a shared axis.',
@@ -145,7 +155,14 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'cmp.reason.day_unavailable': 'os dados diários não estão disponíveis neste dataset',
     'cmp.reason.open_period':
       'um período ainda está aberto: valores observados são exibidos, sem comparação',
-    'multi.toggle': 'Várias métricas',
+    'multi.pick': 'Selecionar métricas',
+    'multi.all': 'Todas as métricas',
+    'multi.count': '{n} métricas selecionadas',
+    'multi.selectAll': 'Selecionar todas',
+    'multi.clearAll': 'Desmarcar todas',
+    'multi.emptyTitle': 'Nenhuma métrica selecionada',
+    'multi.emptyBody': 'Escolha ao menos uma métrica para ver gráfico, totais e exportação.',
+    'multi.emptyCta': 'Selecionar métricas',
     'multi.chips': 'Métricas selecionadas',
     'multi.mode': 'Modo das séries',
     'multi.grouped': 'Agrupadas',
@@ -153,6 +170,9 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'multi.events': 'Eventos selecionados',
     'multi.eventsHelp':
       'Soma de eventos compatíveis (commits observados, PRs criados, issues criadas, reviews enviados). Não são entregas únicas nem contribuições oficiais.',
+    'multi.notIncluded': 'Não incluídas (sem valor publicado)',
+    'multi.block.unavailable':
+      'Menos de duas destas métricas têm valores publicados: exibidas separadamente.',
     'multi.keepOne': 'Pelo menos uma métrica permanece selecionada.',
     'multi.unitsSplit':
       'Métricas com unidades diferentes são desenhadas em gráficos separados, nunca em um eixo compartilhado.',

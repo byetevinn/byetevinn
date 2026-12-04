@@ -21,6 +21,8 @@ export interface UrlFilterState {
   metrics: MetricId[];
   /** Grouped (sum of compatible events) or separate series; grouped only applies when eligible. */
   cmode: GroupMode;
+  /** True when the user cleared every metric (explicit empty state). */
+  noMetric: boolean;
   range: RangePref;
   granularity: GranularityPref;
   chart: ChartPref;
@@ -62,6 +64,7 @@ const DEFAULTS: UrlFilterState = {
   metric: 'commitsObserved',
   metrics: [],
   cmode: 'grouped',
+  noMetric: false,
   // Monthly cells never fit inside a 30-day window: the default must show data, not an empty chart.
   range: 'history',
   granularity: 'month',

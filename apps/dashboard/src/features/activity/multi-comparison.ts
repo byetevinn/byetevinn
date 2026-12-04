@@ -34,9 +34,15 @@ export interface MultiModel {
   mode: GroupMode;
   /** Why grouped is unavailable for a multi-selection (null when eligible or single). */
   blocked: GroupBlock | null;
+  /** Eligible components with no published value at all: left out of the sum and said so. */
+  unavailable: MetricId[];
   /** One entry per unit: series with different units never share an axis. */
   groups: { unit: SeriesUnit; series: SeriesModel[] }[];
 }
+
+/** True when at least one side/position of the series has a published numeric value. */
+const hasValue = (rows: readonly AlignedRow[]): boolean =>
+  rows.some((r) => r.a?.value != null || r.b?.value != null);
 
 const sumOrNull = (xs: readonly (number | null)[]): number | null =>
   xs.some((x) => x === null) ? null : xs.reduce<number>((s, x) => s + (x as number), 0);
@@ -126,16 +132,24 @@ export function buildMultiComparison(
     });
   }
   const eligibility = groupEligibility(ids);
-  const grouped = eligibility.ok && f.cmode === 'grouped';
-  const blocked = ids.length >= 2 && !eligibility.ok ? eligibility.reason : null;
-  if (grouped) {
+  const usable = per.filter((s) => hasValue(s.model.rows));
+  const unavailable = per.filter((s) => !usable.includes(s)).map((s) => s.id as MetricId);
+  const canGroup = eligibility.ok && usable.length >= 2;
+  const blocked =
+    ids.length < 2 ? null : !eligibility.ok ? eligibility.reason : canGroup ? null : 'unavailable';
+  if (canGroup && f.cmode === 'grouped') {
     const merged: SeriesModel = {
       id: 'events',
-      metrics: ids,
+      metrics: usable.map((s) => s.id as MetricId),
       unit: 'events',
-      model: mergeModels(per.map((s) => s.model)),
+      model: mergeModels(usable.map((s) => s.model)),
     };
-    return { mode: 'grouped', blocked, groups: [{ unit: 'events', series: [merged] }] };
+    return {
+      mode: 'grouped',
+      blocked,
+      unavailable,
+      groups: [{ unit: 'events', series: [merged] }],
+    };
   }
   const groups: MultiModel['groups'] = [];
   for (const s of per) {
@@ -143,7 +157,7 @@ export function buildMultiComparison(
     if (g) g.series.push(s);
     else groups.push({ unit: s.unit, series: [s] });
   }
-  return { mode: 'separate', blocked, groups };
+  return { mode: 'separate', blocked, unavailable, groups };
 }
 
 export interface SelectionSeries {
@@ -159,28 +173,42 @@ export interface SelectionSeries {
 export function buildSelectionSeries(
   dataset: PublicDataset,
   f: UrlFilterState,
-): { mode: GroupMode; blocked: GroupBlock | null; series: SelectionSeries[] } | null {
+): {
+  mode: GroupMode;
+  blocked: GroupBlock | null;
+  unavailable: MetricId[];
+  series: SelectionSeries[];
+} | null {
   if (f.metrics.length < 2) return null;
   const per = f.metrics.map((id) => ({
     id,
     points: selectionFor(dataset, { ...f, metric: id }).points,
   }));
   const eligibility = groupEligibility(f.metrics);
-  const blocked = eligibility.ok ? null : eligibility.reason;
-  if (!eligibility.ok || f.cmode !== 'grouped')
+  const usable = per.filter((s) => s.points.some((p) => p.value !== null));
+  const unavailable = per.filter((s) => !usable.includes(s)).map((s) => s.id);
+  const canGroup = eligibility.ok && usable.length >= 2;
+  const blocked = eligibility.ok ? (canGroup ? null : 'unavailable') : eligibility.reason;
+  if (!canGroup || f.cmode !== 'grouped')
     return {
       mode: 'separate',
       blocked,
+      unavailable,
       series: per.map((s) => ({ id: s.id, metrics: [s.id], points: s.points })),
     };
-  const length = Math.max(...per.map((s) => s.points.length));
+  const length = Math.max(...usable.map((s) => s.points.length));
   const points: SeriesPoint[] = [];
   for (let i = 0; i < length; i++) {
     const merged = mergePoint(
       i,
-      per.map((s) => s.points[i] ?? null),
+      usable.map((s) => s.points[i] ?? null),
     );
-    if (merged) points.push({ ...merged, key: per[0]!.points[i]?.key ?? merged.key });
+    if (merged) points.push({ ...merged, key: usable[0]!.points[i]?.key ?? merged.key });
   }
-  return { mode: 'grouped', blocked, series: [{ id: 'events', metrics: f.metrics, points }] };
+  return {
+    mode: 'grouped',
+    blocked,
+    unavailable,
+    series: [{ id: 'events', metrics: usable.map((s) => s.id), points }],
+  };
 }
