@@ -36,7 +36,12 @@ describe('F42: seal key from the CLI to the publisher', () => {
     expect(seal).not.toContain(KEY);
 
     const repo = publicRepo();
-    const pub = { ...env, BYETEVINN_PUBLISH_ENABLED: '1', BYETEVINN_PUBLIC_REPO: pinOf(repo) };
+    const pub = {
+      ...env,
+      BYETEVINN_PUBLISH_ENABLED: '1',
+      BYETEVINN_STATE_SERIALIZED: '1',
+      BYETEVINN_PUBLIC_REPO: pinOf(repo),
+    };
     const run = async () =>
       (await runPublish(parsePublishArgs(['run', '--state', s, '--repo', repo]), pub)).message;
     expect(await run()).toMatch(/published/);

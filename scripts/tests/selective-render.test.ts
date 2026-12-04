@@ -91,6 +91,7 @@ describe('F47: commits and writes in the real Git flow', () => {
     const pub = {
       BYETEVINN_SEAL_KEY: KEY,
       BYETEVINN_PUBLISH_ENABLED: '1',
+      BYETEVINN_STATE_SERIALIZED: '1',
       BYETEVINN_PUBLIC_REPO: pinOf(repo),
     };
     const run = async () =>
