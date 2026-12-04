@@ -4,6 +4,7 @@ import {
   errorCode,
   knownOf,
   mergeGaps,
+  planBackfillWindow,
   pruneResolvedByReconcile,
   unresolvedAfter,
 } from './runner-support.js';
@@ -226,25 +227,23 @@ export async function backfillSource(
   const name = `${c.name}:backfill`;
   const cp = await ctx.store.loadCheckpoint(name, sourceId);
   const bc: Collector = { ...c, name };
-  const reusable = cp?.window && cp.window.from <= range.from;
-  let covered = reusable ? (cp?.coveredThrough ?? null) : null;
-  const initialGaps =
-    reusable && cp
-      ? await pruneResolvedByReconcile(
-          ctx.store,
-          c.name,
-          sourceId,
-          ctx.methodologyVersion,
-          cp,
-          cp.gaps,
-        )
-      : [];
+  const plan = await planBackfillWindow(
+    ctx.store,
+    c.name,
+    sourceId,
+    ctx.methodologyVersion,
+    cp,
+    range,
+  );
+  const { reusable, window: fullWindow, initialGaps } = plan;
+  let covered = plan.covered;
   let gaps: Gap[] = initialGaps;
   const total: Outcome = { status: 'complete', delta: [], gaps: [], pages: 0 };
   const windows = monthWindows(range.from, range.to);
   let ranWindow = false;
   for (const [i, w] of windows.entries()) {
-    if (covered !== null && w.to <= covered) continue;
+    const overlapsHiatus = initialGaps.some((g) => g.from <= w.to && g.to >= w.from);
+    if (covered !== null && w.to <= covered && !overlapsHiatus) continue;
     ranWindow = true;
     const resume = reusable ? unpackCursor(cp?.cursor ?? null) : null;
     const start = resume?.windowFrom === w.from ? resume.inner : null;
@@ -257,6 +256,7 @@ export async function backfillSource(
         ? mergeGaps(unresolvedAfter(gaps, w), windowGaps)
         : mergeGaps(gaps, windowGaps);
       if (wdone) gaps = nextGaps;
+      const nextCovered = wdone && (covered === null || w.to > covered) ? w.to : covered;
       const r = await ctx.store.commit({
         events: await carryOver(ctx.store, res.events),
         remove: res.remove,
@@ -266,8 +266,8 @@ export async function backfillSource(
             state: wdone && last ? 'complete' : 'running',
             lastSuccessAt: wdone && last ? iso(ctx.now()) : (cp?.lastSuccessAt ?? null),
             cursor: wdone ? null : packCursor(w.from, next),
-            window: { from: range.from, to: range.to },
-            coveredThrough: wdone ? w.to : covered,
+            window: fullWindow,
+            coveredThrough: nextCovered,
             gaps: nextGaps,
           },
         ],
@@ -287,7 +287,7 @@ export async function backfillSource(
         complete: false,
       };
     }
-    covered = w.to;
+    if (covered === null || w.to > covered) covered = w.to;
   }
   if (!ranWindow && reusable && cp && gaps.length < cp.gaps.length) {
     await ctx.store.commit({ checkpoints: [{ ...cp, gaps }] });
