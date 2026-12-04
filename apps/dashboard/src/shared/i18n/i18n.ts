@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { formatNumber, metricLabel, t as sharedT, type Lang } from '@byetevinn/i18n';
 import type { MetricId } from '@byetevinn/contracts';
+import { SERIES_KEYS } from './series-keys.js';
 
 export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
   en: {
@@ -58,16 +59,6 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'hist.when': 'When',
     'hist.state': 'State',
     'hist.coverage': 'Coverage',
-    'stats.title': 'Totals and highlights for the selected periods',
-    'stats.total': 'Total',
-    'stats.average': 'Average per period',
-    'stats.highlight': 'Highlight',
-    'stats.counted': 'Complete periods counted',
-    'stats.excluded': 'not counted (partial, unavailable or suppressed)',
-    'stats.notAdditive': 'Not additive',
-    'table.period': 'Period',
-    'table.value': 'Value',
-    'table.status': 'Status',
     'ov.period': 'Effective period',
     'ov.coverage': 'Source coverage',
     'ov.noPeriod': 'No published rolling period',
@@ -185,16 +176,6 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'hist.when': 'Quando',
     'hist.state': 'Estado',
     'hist.coverage': 'Cobertura',
-    'stats.title': 'Totais e destaques dos períodos selecionados',
-    'stats.total': 'Total',
-    'stats.average': 'Média por período',
-    'stats.highlight': 'Destaque',
-    'stats.counted': 'Períodos completos contados',
-    'stats.excluded': 'não contados (parciais, indisponíveis ou suprimidos)',
-    'stats.notAdditive': 'Não aditiva',
-    'table.period': 'Período',
-    'table.value': 'Valor',
-    'table.status': 'Estado',
     'ov.period': 'Período efetivo',
     'ov.coverage': 'Cobertura por fonte',
     'ov.noPeriod': 'Nenhum período móvel publicado',
@@ -263,14 +244,14 @@ void i18n.use(initReactI18next).init({
   lng: 'en',
   fallbackLng: 'en',
   resources: {
-    en: { translation: DASHBOARD_KEYS.en },
-    'pt-BR': { translation: DASHBOARD_KEYS['pt-BR'] },
+    en: { translation: { ...DASHBOARD_KEYS.en, ...SERIES_KEYS.en } },
+    'pt-BR': { translation: { ...DASHBOARD_KEYS['pt-BR'], ...SERIES_KEYS['pt-BR'] } },
   },
   interpolation: { escapeValue: false },
 });
 
 export function tr(lang: Lang, key: string): string {
-  return DASHBOARD_KEYS[lang]?.[key] ?? sharedT(lang, key);
+  return DASHBOARD_KEYS[lang]?.[key] ?? SERIES_KEYS[lang][key] ?? sharedT(lang, key);
 }
 
 const KNOWN_ERRORS = new Set([
