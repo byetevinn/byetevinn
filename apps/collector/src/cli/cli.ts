@@ -1,14 +1,22 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import type { Transport } from '@byetevinn/github-client';
 import { createNodeFs } from '@byetevinn/storage';
 import { parseCli, USAGE, UsageError, type CliArgs } from './args.js';
 import { createFileAnchor } from '../publication/anchor.js';
 import { buildOpsRecord } from '../pipeline/ops-record.js';
 import { runPipeline, type PipelineConfig, type RunReport } from '../pipeline/pipeline.js';
 import { buildLiveConfig } from '../collectors/github/runtime.js';
+import { readSealKey } from '../publication/seal.js';
 import { simulatedCollector } from '../collectors/simulation/simulate.js';
 
 const METHODOLOGY = 'm1';
+
+/** Test seams only (a simulated API); production always uses the real transport and clock. */
+export interface CliDeps {
+  transport?: Transport;
+  now?: () => number;
+}
 
 function formatReport(r: RunReport): string {
   const lines = [
@@ -40,14 +48,21 @@ export async function buildConfig(
   argv: string[],
   env: NodeJS.ProcessEnv,
   now: () => number = Date.now,
+  deps: CliDeps = {},
 ): Promise<PipelineConfig | { blocked: string }> {
   const a = parseCli(argv);
   if (a.help) throw new UsageError('help');
+  const seal = readSealKey(env);
+  if ('blocked' in seal) return { blocked: seal.blocked };
+  // A real, persisting run without the key would leave a snapshot no publisher can verify.
+  if (!a.fixtures && !a.dryRun && seal.key === undefined) return { blocked: 'seal-key-missing' };
+  const sealKey = seal.key === undefined ? {} : { sealKey: seal.key };
   if (!a.fixtures) {
     const live = await buildLiveConfig({
       fs: createNodeFs(a.stateDir),
       env,
       now,
+      ...(deps.transport && { transport: deps.transport }),
       base: {
         mode: a.command,
         owner: `cli-${a.command}`,
@@ -64,7 +79,7 @@ export async function buildConfig(
       },
     });
     if (!live.config) return { blocked: live.blocked ?? 'blocked' };
-    return withContinuity(live.config, a);
+    return { ...withContinuity(live.config, a), ...sealKey };
   }
   const sources = [
     { id: 'sim:1', kinds: ['commits', 'prs', 'issues', 'reviews'] as const },
@@ -83,6 +98,7 @@ export async function buildConfig(
     authorized: true,
     synthetic: true,
     bootstrap: true, // fixtures are never a real publication
+    ...sealKey,
     ...(a.anchorFile && { anchor: createFileAnchor(a.anchorFile) }),
     budget: a.budget,
     dryRun: a.dryRun,
@@ -105,7 +121,11 @@ function withContinuity(config: PipelineConfig, a: CliArgs): PipelineConfig {
   };
 }
 
-export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<number> {
+export async function main(
+  argv: string[],
+  env: NodeJS.ProcessEnv,
+  deps: CliDeps = {},
+): Promise<number> {
   let report: RunReport;
   try {
     const parsed = parseCli(argv);
@@ -113,7 +133,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
       console.log(USAGE);
       return 0;
     }
-    const cfg = await buildConfig(argv, env);
+    const cfg = await buildConfig(argv, env, deps.now ?? Date.now, deps);
     if ('blocked' in cfg) {
       console.error(`BLOCKED: ${cfg.blocked}`);
       return 3;
