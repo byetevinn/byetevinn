@@ -40,6 +40,19 @@ describe('URL state & ActivityPage', () => {
     expect(parseUrlState('?range=custom&from=2026-02-30&to=2026-03-01').range).toBe('history');
     expect(parseUrlState('?range=custom&from=2026-03-02&to=2026-03-01').range).toBe('history');
     expect(parseUrlState('?range=year').range).toBe('history');
+    // F48: impossible calendar values in a reloaded/shared URL fall back safely instead of throwing
+    for (const q of [
+      '?range=custom&from=2026-99-99&to=2026-03-01',
+      '?range=custom&from=2026-01-01&to=2026-00-00',
+      '?range=custom&from=&to=',
+      '?from=2026-13-45&to=9999-99-99',
+    ]) {
+      expect(() => parseUrlState(q), q).not.toThrow();
+      expect(parseUrlState(q).range, q).not.toBe('custom');
+    }
+    // reload / back-forward re-parse exactly what was serialized
+    const custom = parseUrlState('?range=custom&from=2024-02-29&to=2026-01-05');
+    expect(parseUrlState(serializeUrlState(custom))).toEqual(custom);
     expect(parseUrlState('?range=month&month=2026-13').range).toBe('history');
     expect(parseUrlState('?range=month&month=2026-02').month).toBe('2026-02');
   });
