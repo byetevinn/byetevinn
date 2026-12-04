@@ -8,6 +8,8 @@ import {
 } from '../shared/data/dataset-client.js';
 import { nextPollDelay, POLL_BASE_MS } from '../shared/data/polling.js';
 import { StateBanner } from '../shared/ui/StateBanner.js';
+import { DashboardSkeleton } from '../shared/ui/Skeleton.js';
+import { tr } from '../shared/i18n/i18n.js';
 import { OverviewPage } from '../features/overview/OverviewPage.js';
 import { ActivityPage } from '../features/activity/ActivityPage.js';
 import { HistoryPage } from '../features/history/HistoryPage.js';
@@ -34,32 +36,49 @@ function DashboardContent() {
     errorCode: null,
   });
 
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
+
   // Only the newest request may update state; older/aborted responses are discarded.
   const current = useRef<AbortController | null>(null);
   const datasetRef = useRef<DatasetState['dataset']>(null);
 
-  const load = useCallback(async (): Promise<DatasetState | null> => {
-    current.current?.abort();
-    const ctrl = new AbortController();
-    current.current = ctrl;
-    try {
-      const next = await loadPublicDataset(
-        {
-          previewMode: IS_PREVIEW,
-          signal: ctrl.signal,
-          ...(previewLoader && { previewLoader }),
-          ...(!IS_PREVIEW && defaultSnapshotUrls()),
-        },
-        datasetRef.current,
-      );
-      if (current.current !== ctrl) return null;
-      datasetRef.current = next.dataset;
-      setState(next);
-      return next;
-    } catch {
-      return null; // superseded request
-    }
-  }, []);
+  const load = useCallback(
+    async (manual = false): Promise<DatasetState | null> => {
+      current.current?.abort();
+      const ctrl = new AbortController();
+      current.current = ctrl;
+      if (manual) {
+        setRefreshing(true);
+        setRefreshNote(null);
+      }
+      try {
+        const prevGen = datasetRef.current?.generatedAt;
+        const next = await loadPublicDataset(
+          {
+            previewMode: IS_PREVIEW,
+            signal: ctrl.signal,
+            ...(previewLoader && { previewLoader }),
+            ...(!IS_PREVIEW && defaultSnapshotUrls()),
+          },
+          datasetRef.current,
+        );
+        if (current.current !== ctrl) return null;
+        datasetRef.current = next.dataset;
+        setState(next);
+        if (manual) {
+          const changed = next.dataset?.generatedAt && next.dataset.generatedAt !== prevGen;
+          setRefreshNote(tr(filters.lang, changed ? 'refresh.updated' : 'refresh.unchanged'));
+        }
+        return next;
+      } catch {
+        return null; // superseded request
+      } finally {
+        if (manual && current.current === ctrl) setRefreshing(false);
+      }
+    },
+    [filters.lang],
+  );
 
   useEffect(() => {
     // Controlled refresh (never a tight loop): visible tab only, one request at a time (a newer one
@@ -82,18 +101,16 @@ function DashboardContent() {
   }, [load]);
 
   return (
-    <AppShell
-      onRefresh={() => void load()}
-      actions={
-        state.dataset && filters.area === 'activity' ? (
-          <ExportMenu dataset={state.dataset} filters={filters} />
-        ) : undefined
-      }
-    >
+    <AppShell onRefresh={() => void load(true)} refreshing={refreshing} refreshNote={refreshNote}>
       <div className="space-y-4">
         {state.dataset?.synthetic && <StateBanner lang={filters.lang} kind="preview" />}
         {state.stale && <StateBanner lang={filters.lang} kind="stale" detail={state.errorCode} />}
-        {state.status === 'loading' && <StateBanner lang={filters.lang} kind="loading" />}
+        {state.status === 'loading' && (
+          <>
+            <StateBanner lang={filters.lang} kind="loading" />
+            <DashboardSkeleton />
+          </>
+        )}
         {state.status === 'blocked' && (
           <StateBanner lang={filters.lang} kind="blocked" detail={state.errorCode} />
         )}
@@ -113,7 +130,12 @@ function DashboardContent() {
               />
             )}
             {filters.area === 'activity' && (
-              <ActivityPage dataset={state.dataset} filters={filters} onChange={updateFilters} />
+              <ActivityPage
+                dataset={state.dataset}
+                filters={filters}
+                onChange={updateFilters}
+                exportControl={<ExportMenu dataset={state.dataset} filters={filters} />}
+              />
             )}
             {filters.area === 'history' && (
               <HistoryPage dataset={state.dataset} lang={filters.lang} />

@@ -7,8 +7,8 @@ import { SERIES_KEYS } from './series-keys.js';
 export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
   en: {
     'nav.overview': 'Overview',
-    'nav.activity': 'Activity Explorer',
-    'nav.history': 'History & Records',
+    'nav.activity': 'Activity',
+    'nav.history': 'History',
     'nav.code': 'Code',
     'nav.languages': 'Languages',
     'nav.methodology': 'Methodology',
@@ -122,9 +122,9 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'footer.note': 'Public aggregates only · UTC stored, America/Sao_Paulo displayed',
   },
   'pt-BR': {
-    'nav.overview': 'Visão Geral',
-    'nav.activity': 'Explorer de Atividade',
-    'nav.history': 'Histórico e Recordes',
+    'nav.overview': 'Visão geral',
+    'nav.activity': 'Atividade',
+    'nav.history': 'Histórico',
     'nav.code': 'Código',
     'nav.languages': 'Linguagens',
     'nav.methodology': 'Metodologia',

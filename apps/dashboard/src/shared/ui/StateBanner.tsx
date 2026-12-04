@@ -30,14 +30,15 @@ export function StateBanner({ lang, kind, detail }: StateBannerProps) {
                 ? 'state.preview'
                 : 'state.dailyUnavailable';
 
+  const isPreview = kind === 'preview';
   return (
     <div
       role={isAlert ? 'alert' : 'status'}
-      className="flex items-center gap-2 rounded-lg border px-4 py-3 text-sm"
+      className={`flex items-center gap-2 rounded-lg border px-3 ${isPreview ? 'py-2 text-xs' : 'py-2.5 text-sm'}`}
       style={{
         backgroundColor: 'var(--surface)',
-        borderColor: color,
-        color: 'var(--text)',
+        borderColor: isPreview ? 'var(--border)' : color,
+        color: isPreview ? 'var(--text-muted)' : 'var(--text)',
       }}
     >
       {kind === 'loading' ? (

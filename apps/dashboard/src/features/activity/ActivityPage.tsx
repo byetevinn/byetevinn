@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { MetricId, PublicDataset } from '@byetevinn/contracts';
 import type { ChartPref, GranularityPref, UrlFilterState } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
@@ -15,6 +16,7 @@ interface ActivityPageProps {
   dataset: PublicDataset;
   filters: UrlFilterState;
   onChange: (patch: Partial<UrlFilterState>) => void;
+  exportControl?: ReactNode;
 }
 
 const EXPLORER_METRICS: readonly MetricId[] = [
@@ -35,7 +37,7 @@ const EXPLORER_METRICS: readonly MetricId[] = [
   'excludedVolume',
 ];
 
-export function ActivityPage({ dataset, filters, onChange }: ActivityPageProps) {
+export function ActivityPage({ dataset, filters, onChange, exportControl }: ActivityPageProps) {
   const { lang, metric, granularity, chart } = filters;
   const dailyAllowed = dataset.granularity.day === 'available';
   const effectiveGranularity: GranularityPref =
@@ -54,7 +56,10 @@ export function ActivityPage({ dataset, filters, onChange }: ActivityPageProps) 
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold">{tr(lang, 'nav.activity')}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">{tr(lang, 'nav.activity')}</h2>
+        {exportControl}
+      </div>
 
       {granularity === 'day' && !dailyAllowed && <StateBanner lang={lang} kind="info" />}
 
