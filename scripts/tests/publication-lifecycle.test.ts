@@ -37,7 +37,11 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 afterEach(() => vi.restoreAllMocks());
 
 const ENV = { GITHUB_TOKEN: 't', BYETEVINN_SEAL_KEY: KEY };
-const PUB = { BYETEVINN_SEAL_KEY: KEY, BYETEVINN_PUBLISH_ENABLED: '1' };
+const PUB = {
+  BYETEVINN_SEAL_KEY: KEY,
+  BYETEVINN_PUBLISH_ENABLED: '1',
+  BYETEVINN_STATE_SERIALIZED: '1',
+};
 
 async function ready() {
   const state = stateDir();

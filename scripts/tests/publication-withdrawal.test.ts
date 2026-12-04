@@ -26,6 +26,7 @@ async function published() {
     runPublish(parsePublishArgs([cmd, '--state', state, '--repo', repo]), {
       ...(key && { BYETEVINN_SEAL_KEY: key }),
       BYETEVINN_PUBLISH_ENABLED: '1',
+      ...(cmd === 'run' && { BYETEVINN_STATE_SERIALIZED: '1' }),
       BYETEVINN_PUBLIC_REPO: pinOf(repo),
     });
   expect((await pub('run')).message).toMatch(/^published/);
@@ -93,6 +94,7 @@ describe('F46: an untrusted artifact cannot stop an authorized withdrawal', () =
       {
         BYETEVINN_SEAL_KEY: NEW_KEY,
         BYETEVINN_PUBLISH_ENABLED: '1',
+        BYETEVINN_STATE_SERIALIZED: '1',
         BYETEVINN_PUBLIC_REPO: pinOf(repo),
       },
       new Date(Date.now() + 3 * 86_400_000).toISOString(),

@@ -29,6 +29,7 @@ async function ready() {
     runPublish(parsePublishArgs([cmd, '--state', state, '--repo', repo, ...extra]), {
       BYETEVINN_SEAL_KEY: KEY,
       BYETEVINN_PUBLISH_ENABLED: '1',
+      BYETEVINN_STATE_SERIALIZED: '1',
       BYETEVINN_PUBLIC_REPO: pinOf(repo),
       ...env,
     });

@@ -70,4 +70,23 @@ describe('publish CLI (safe defaults)', () => {
     expect(() => args('prepare', '--state', 'x')).toThrow(/--out/);
     expect(() => args('dry-run', '--state', 'x')).toThrow(/--repo/);
   });
+
+  it('F49: blocks real publish run without BYETEVINN_STATE_SERIALIZED=1 across all phases, while dry-run stays allowed', async () => {
+    const s = state();
+    const repo = join(root, 'repo-f49');
+    for (const phase of ['all', 'begin', 'push'] as const) {
+      const blocked = await runPublish(
+        args('run', '--state', s, '--repo', repo, '--phase', phase),
+        {
+          BYETEVINN_SEAL_KEY: KEY,
+          BYETEVINN_PUBLISH_ENABLED: '1',
+          BYETEVINN_PUBLIC_REPO: 'byetevinn/byetevinn',
+        },
+      );
+      expect(blocked.code).toBe(3);
+      expect(blocked.message).toContain('fencing-requires-serialized-runner');
+    }
+    const val = await runPublish(args('validate', '--state', s), { BYETEVINN_SEAL_KEY: KEY });
+    expect(val.code).toBe(0);
+  });
 });

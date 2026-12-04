@@ -12,9 +12,11 @@ export { createRemoteFs, createMemoryObjectStore, type ObjectStore } from './fil
 export {
   LEASE_TTL_MS,
   assertAtomicCrossKeyFencing,
+  checkStateSerializationPolicy,
   fenceFs,
   hasAtomicCrossKeyFencing,
   isFenced,
   withStateLock,
   type Lock,
+  type SerializationPolicyResult,
 } from './transactions/lock.js';
