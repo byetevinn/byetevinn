@@ -17,6 +17,8 @@ import {
   type PickerMode,
   type PresetId,
 } from '../../data/date-range-presets.js';
+import { CalendarDays, CalendarRange, CalendarClock } from 'lucide-react';
+import { ControlIcon, PRESET_ICONS } from '../control-options.js';
 import { SegmentedControl } from '../SegmentedControl.js';
 import { usePopoverPlacement } from './popover-placement.js';
 import { MonthGridPicker } from './MonthGridPicker.js';
@@ -99,7 +101,7 @@ export default function DateRangePopover({
                 disabled={!supported}
                 onClick={() => setDraft(resolvePreset(p.id, bounds))}
                 title={!supported ? tr(lang, 'picker.dailyUnavailableHint') : undefined}
-                className="ui-control rounded px-2.5 py-1.5 text-left text-xs font-medium"
+                className="ui-control min-h-11 rounded px-2.5 py-1.5 text-left text-xs font-medium sm:min-h-8"
                 style={{
                   backgroundColor: active ? 'var(--bg)' : 'transparent',
                   borderColor: active ? 'var(--accent)' : 'transparent',
@@ -108,7 +110,10 @@ export default function DateRangePopover({
                   color: active ? 'var(--text)' : 'var(--text-muted)',
                 }}
               >
-                {tr(lang, p.labelKey)}
+                <span className="inline-flex items-center gap-2">
+                  <ControlIcon icon={PRESET_ICONS[p.id]} />
+                  {tr(lang, p.labelKey)}
+                </span>
               </button>
             );
           })}
@@ -121,9 +126,21 @@ export default function DateRangePopover({
               value={mode}
               onChange={setMode}
               options={[
-                { value: 'days', label: tr(lang, 'picker.mode.days') },
-                { value: 'months', label: tr(lang, 'picker.mode.months') },
-                { value: 'years', label: tr(lang, 'picker.mode.years') },
+                {
+                  value: 'days',
+                  label: tr(lang, 'picker.mode.days'),
+                  icon: <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />,
+                },
+                {
+                  value: 'months',
+                  label: tr(lang, 'picker.mode.months'),
+                  icon: <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />,
+                },
+                {
+                  value: 'years',
+                  label: tr(lang, 'picker.mode.years'),
+                  icon: <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />,
+                },
               ]}
             />
             {isValid && (

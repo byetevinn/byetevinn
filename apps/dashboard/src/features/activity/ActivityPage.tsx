@@ -9,13 +9,15 @@ import {
 } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { metricLabel, tr } from '../../shared/i18n/i18n.js';
+import { granularityOptions } from '../../shared/ui/control-options.js';
+import { ListboxSelect } from '../../shared/ui/ListboxSelect.js';
 import { MetricSelect } from '../../shared/ui/MetricSelect.js';
 import { StateBanner } from '../../shared/ui/StateBanner.js';
 import { selectionFor } from '../export/export-utils.js';
 import { CompareFields } from './CompareFields.js';
 import { ComparisonPanel } from './ComparisonPanel.js';
 import { pickComparison } from './pick-comparison.js';
-import { controlStyle, Field, RangeFields } from './RangeFields.js';
+import { Field, RangeFields } from './RangeFields.js';
 import { SeriesStatsPanel } from './SeriesStatsPanel.js';
 import { SelectionSummary } from './SelectionSummary.js';
 
@@ -85,16 +87,12 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
         </Field>
 
         <Field label={tr(lang, 'filter.granularity')}>
-          <select
+          <ListboxSelect<GranularityPref>
             value={effectiveGranularity}
-            onChange={(e) => onChange({ granularity: e.target.value as GranularityPref })}
-            className="ui-control rounded border px-2 py-1.5 text-sm"
-            style={controlStyle}
-          >
-            {dailyAllowed && <option value="day">{tr(lang, 'filter.day')}</option>}
-            <option value="month">{tr(lang, 'filter.month')}</option>
-            <option value="year">{tr(lang, 'filter.yearGran')}</option>
-          </select>
+            onChange={(next) => onChange({ granularity: next })}
+            listLabel={tr(lang, 'filter.granularity')}
+            options={granularityOptions(lang, dailyAllowed)}
+          />
         </Field>
 
         <RangeFields lang={lang} dataset={dataset} filters={filters} onChange={onChange} />

@@ -45,7 +45,7 @@ describe('MetricSelect (semantic icons on every option)', () => {
   it.each(OPTIONS)('option %s renders its own icon, color and localized label', (id) => {
     const { trigger } = setup();
     fireEvent.click(trigger);
-    const opt = screen.getAllByRole('option').find((o) => o.getAttribute('data-metric') === id)!;
+    const opt = screen.getAllByRole('option').find((o) => o.getAttribute('data-value') === id)!;
     expect(opt.querySelector('svg')).toBeTruthy();
     expect(within(opt).getByText(metricLabel('en', id))).toBeTruthy();
     expect((opt.querySelector('svg') as SVGElement).style.color).not.toBe('');

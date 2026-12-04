@@ -136,7 +136,7 @@ export function TimeSeriesChart({
                 type="button"
                 onClick={() => onChartTypeChange('bar')}
                 aria-pressed={chartType === 'bar'}
-                className="ui-control ui-press inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+                className="ui-control ui-press inline-flex min-h-11 items-center gap-1 rounded border px-2 py-1 text-xs sm:min-h-8"
                 style={{
                   borderColor: chartType === 'bar' ? 'var(--accent)' : 'var(--border)',
                   color: chartType === 'bar' ? 'var(--accent)' : 'var(--text-muted)',
@@ -149,7 +149,7 @@ export function TimeSeriesChart({
                 type="button"
                 onClick={() => onChartTypeChange('line')}
                 aria-pressed={chartType === 'line'}
-                className="ui-control ui-press inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+                className="ui-control ui-press inline-flex min-h-11 items-center gap-1 rounded border px-2 py-1 text-xs sm:min-h-8"
                 style={{
                   borderColor: chartType === 'line' ? 'var(--accent)' : 'var(--border)',
                   color: chartType === 'line' ? 'var(--accent)' : 'var(--text-muted)',
@@ -164,7 +164,7 @@ export function TimeSeriesChart({
             type="button"
             onClick={() => setShowTable((v) => !v)}
             aria-pressed={showTable}
-            className="ui-control ui-press inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+            className="ui-control ui-press inline-flex min-h-11 items-center gap-1 rounded border px-2 py-1 text-xs sm:min-h-8"
             style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
           >
             <TableIcon className="h-3.5 w-3.5" aria-hidden="true" />
