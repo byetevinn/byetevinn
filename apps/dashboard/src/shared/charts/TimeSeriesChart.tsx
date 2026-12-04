@@ -27,6 +27,8 @@ interface TimeSeriesChartProps {
   secondaryColor?: string;
 }
 
+const DENSE_POINTS = 200;
+
 function compactTick(v: number): string {
   const abs = Math.abs(v);
   if (abs >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
@@ -112,6 +114,9 @@ export function TimeSeriesChart({
 }: TimeSeriesChartProps) {
   const [showTable, setShowTable] = useState(false);
   const reducedMotion = useReducedMotion();
+  // Dense series (daily history): no entry animation and no per-point dots; every point is still drawn.
+  const dense = data.length > DENSE_POINTS;
+  const animate = !reducedMotion && !dense;
   const allMissing = data.length > 0 && data.every((d) => d.value === null);
   const chartData = data.map((p) => ({
     ...p,
@@ -228,8 +233,8 @@ export function TimeSeriesChart({
                   {...(primaryLabel ? { name: primaryLabel } : {})}
                   fill={color}
                   radius={[3, 3, 0, 0]}
-                  isAnimationActive={!reducedMotion}
-                  animationDuration={reducedMotion ? 0 : 420}
+                  isAnimationActive={animate}
+                  animationDuration={animate ? 420 : 0}
                 />
                 {secondaryData && (
                   <Bar
@@ -237,8 +242,8 @@ export function TimeSeriesChart({
                     {...(secondaryLabel ? { name: secondaryLabel } : {})}
                     fill={secondaryColor}
                     radius={[3, 3, 0, 0]}
-                    isAnimationActive={!reducedMotion}
-                    animationDuration={reducedMotion ? 0 : 420}
+                    isAnimationActive={animate}
+                    animationDuration={animate ? 420 : 0}
                   />
                 )}
               </BarChart>
@@ -256,10 +261,10 @@ export function TimeSeriesChart({
                   dataKey="value"
                   stroke={color}
                   strokeWidth={2}
-                  dot={{ r: 3 }}
+                  dot={dense ? false : { r: 3 }}
                   connectNulls={false}
-                  isAnimationActive={!reducedMotion}
-                  animationDuration={reducedMotion ? 0 : 420}
+                  isAnimationActive={animate}
+                  animationDuration={animate ? 420 : 0}
                 />
               </LineChart>
             )}
