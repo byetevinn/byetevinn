@@ -226,10 +226,15 @@ async function execute(
       authorized: cfg.authorized,
       synthetic: cfg.synthetic,
       languages,
-      policy: { minCount: 5, ...cfg.policy, publicOrigin: cfg.publicOrigin === true },
+      policy: {
+        minCount: 5,
+        ...cfg.policy,
+        publicOrigin: cfg.publicOrigin === true || cfg.localOnly === true,
+      },
       dataScope,
       ...(cfg.localOnly && { localOnly: true }),
       ...(cfg.allMonths && { allMonths: true }),
+      ...(cfg.localOnly && cfg.dailyGranularity && { allDays: true }),
       granularity: {
         day: !cfg.dailyGranularity
           ? 'unavailable'

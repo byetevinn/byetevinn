@@ -32,6 +32,8 @@ export interface BuildInput {
   localOnly?: boolean;
   /** Emits all months since `firstDay` (for local-only view); public datasets retain 25 months. */
   allMonths?: boolean;
+  /** Emits all covered days since `firstDay` when daily granularity is enabled locally. */
+  allDays?: boolean;
   /** Where the figures come from; defaults to synthetic/private-aggregates by the `synthetic` flag. */
   dataScope?: PublicDataset['dataScope'];
   /** Authorized granularities; daily cells are published only when `day` is `available`. */
@@ -68,7 +70,13 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
   };
   const periods =
     input.periods ??
-    standardPeriods(today, from, granularity.day === 'available', input.allMonths === true);
+    standardPeriods(
+      today,
+      from,
+      granularity.day === 'available',
+      input.allMonths === true,
+      input.allDays === true,
+    );
   const years = [
     ...new Set(
       periods.filter((p) => p.granularity === 'year').map((p) => (p as { year: number }).year),

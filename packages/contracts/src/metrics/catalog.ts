@@ -103,6 +103,49 @@ export const ADDITIVE: readonly MetricId[] = (Object.keys(METRICS) as MetricId[]
   (id) => (METRICS[id] === 'count' && !id.endsWith('Streak')) || id === 'netGrowth',
 );
 
+export type MetricUnit =
+  'events' | 'contributions' | 'lines' | 'days' | 'events/day' | 'prs/week' | 'percent' | 'seconds';
+
+export const METRIC_UNITS: Record<MetricId, MetricUnit> = {
+  officialContributions: 'contributions',
+  commitsObserved: 'events',
+  prsCreated: 'events',
+  prsMergedAuthored: 'events',
+  prsMergedByMe: 'events',
+  prsClosedUnmerged: 'events',
+  issuesCreated: 'events',
+  issuesClosedAuthored: 'events',
+  issuesClosedByMe: 'events',
+  reviewsSubmitted: 'events',
+  linesAdded: 'lines',
+  linesRemoved: 'lines',
+  linesModified: 'lines',
+  netGrowth: 'lines',
+  rawVolume: 'lines',
+  adjustedVolume: 'lines',
+  excludedVolume: 'lines',
+  activeDays: 'days',
+  currentStreak: 'days',
+  longestStreak: 'days',
+  avgContributionsPerDay: 'events/day',
+  avgCommitsPerActiveDay: 'events/day',
+  avgPrsPerWeek: 'prs/week',
+  mergeRate: 'percent',
+  medianPrCycleSeconds: 'seconds',
+  medianIssueResolutionSeconds: 'seconds',
+};
+
+/**
+ * Compatible observed-event metrics that may be summed as "selected events" in #162 grouped
+ * comparisons without double-counting overlapping states or mixing official contributions.
+ */
+export const COMPATIBLE_OBSERVED_EVENTS: readonly MetricId[] = [
+  'commitsObserved',
+  'prsCreated',
+  'issuesCreated',
+  'reviewsSubmitted',
+];
+
 /** Closed allowlist of languages that may appear publicly (avoids leaking niche stacks). */
 export const LANGUAGES = [
   'TypeScript',
