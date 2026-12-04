@@ -7,7 +7,9 @@ import {
 } from '../../shared/data/date-range-presets.js';
 import { tr, type Lang } from '../../shared/i18n/i18n.js';
 import { DateRangePicker } from '../../shared/ui/date-picker/DateRangePicker.js';
-import { controlStyle, Field } from './RangeFields.js';
+import { compareOptions, yearOptions } from '../../shared/ui/control-options.js';
+import { ListboxSelect } from '../../shared/ui/ListboxSelect.js';
+import { Field } from './RangeFields.js';
 
 interface Props {
   lang: Lang;
@@ -16,8 +18,6 @@ interface Props {
   years: readonly string[];
   onChange: (patch: Partial<UrlFilterState>) => void;
 }
-
-const base = 'ui-control rounded border px-2 py-1.5 text-sm';
 
 /** Compare selector plus the parameters of an explicit comparison (two years or two intervals). */
 export function CompareFields({ lang, dataset, filters, years, onChange }: Props) {
@@ -38,35 +38,22 @@ export function CompareFields({ lang, dataset, filters, years, onChange }: Props
   return (
     <>
       <Field label={tr(lang, 'filter.compare')}>
-        <select
+        <ListboxSelect<ComparePref>
           value={compare}
-          onChange={(e) => select(e.target.value as ComparePref)}
-          className={base}
-          style={controlStyle}
-        >
-          <option value="none">{tr(lang, 'filter.none')}</option>
-          <option value="prev-month">{tr(lang, 'filter.prevMonth')}</option>
-          <option value="prev-year">{tr(lang, 'filter.prevYear')}</option>
-          <option value="years">{tr(lang, 'cmp.years')}</option>
-          <option value="periods">{tr(lang, 'cmp.periods')}</option>
-        </select>
+          onChange={select}
+          listLabel={tr(lang, 'filter.compare')}
+          options={compareOptions(lang)}
+        />
       </Field>
       {compare === 'years' &&
         (['ya', 'yb'] as const).map((k) => (
           <Field key={k} label={tr(lang, k === 'ya' ? 'cmp.yearA' : 'cmp.yearB')}>
-            <select
+            <ListboxSelect<string>
               value={filters[k]}
-              onChange={(e) => onChange({ [k]: e.target.value })}
-              className={base}
-              style={controlStyle}
-            >
-              <option value="">—</option>
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => onChange({ [k]: next })}
+              listLabel={tr(lang, k === 'ya' ? 'cmp.yearA' : 'cmp.yearB')}
+              options={yearOptions(years, true)}
+            />
           </Field>
         ))}
       {compare === 'periods' && (

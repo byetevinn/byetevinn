@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { PublicDataset } from '@byetevinn/contracts';
 import { formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
+import { scopeOptions } from '../../shared/ui/control-options.js';
+import { ListboxSelect } from '../../shared/ui/ListboxSelect.js';
 import { MetricIcon } from '../../shared/ui/MetricIcon.js';
 
 type Rec = PublicDataset['records'][number];
@@ -34,24 +36,13 @@ export function RecordsTable({ records, lang }: { records: PublicDataset['record
     <div className="space-y-2">
       <label className="flex w-fit flex-col gap-1 text-xs">
         <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'hist.scope')}</span>
-        <select
+        <ListboxSelect<string>
           value={scope}
-          onChange={(e) => setScope(e.target.value)}
-          className="rounded border px-2 py-1.5 text-sm"
-          style={{
-            backgroundColor: 'var(--bg)',
-            borderColor: 'var(--border)',
-            color: 'var(--text)',
-          }}
-        >
-          <option value="all">{tr(lang, 'hist.scopeAll')}</option>
-          <option value="history">{tr(lang, 'filter.history')}</option>
-          {scopes.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
+          onChange={setScope}
+          listLabel={tr(lang, 'hist.scope')}
+          options={scopeOptions(lang, scopes)}
+          className="min-w-44"
+        />
       </label>
       <table className="w-full text-left text-xs tabular-nums">
         <thead>
