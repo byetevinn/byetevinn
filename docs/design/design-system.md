@@ -37,5 +37,10 @@ Identidade visual compartilhada entre os quatro READMEs, os assets SVG (`package
 
 - Conceito: sistemas conectados, orquestração multiagentes e elementos geoespaciais abstratos.
 - Frase de referência: **Build. Ship. Repeat.**
-- Versões geradas: `banner.{en,pt-BR}.{light,dark}.svg` (animação discreta com suporte a `prefers-reduced-motion: reduce`) e `banner-static.{en,pt-BR}.{light,dark}.svg` (fallback estático).
+- **Versões geradas**: `banner.{en,pt-BR}.{light,dark}.svg` (animação discreta com suporte a `prefers-reduced-motion: reduce`) e `banner-static.{en,pt-BR}.{light,dark}.svg` (fallback estático).
 - **Nota de compatibilidade**: animações CSS inline em SVGs dependem do sanitizer do GitHub; a validação real no perfil público permanece pendente da etapa de publicação (Wave 04/05). O fallback estático garante leitura íntegra em qualquer contexto.
+
+## Ícones e atribuição
+
+- **Dashboard**: ícones de UI via `lucide-react` (licença ISC, atribuída via lockfile/dependência declarada em `apps/dashboard/package.json`); todos os ícones decorativos usam `aria-hidden="true"`.
+- **SVGs estáticos e animados**: geometria e marcações vetoriais próprias geradas em `packages/svg-renderer`, sem fontes remotas nem assets de terceiros.

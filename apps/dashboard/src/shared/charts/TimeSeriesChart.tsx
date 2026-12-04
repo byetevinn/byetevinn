@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -57,6 +57,22 @@ function localizedTooltip(lang: Lang, data: readonly SeriesPoint[]) {
   };
 }
 
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReduced(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return reduced;
+}
+
 export function TimeSeriesChart({
   lang,
   title,
@@ -66,12 +82,15 @@ export function TimeSeriesChart({
   color = 'var(--series-1)',
 }: TimeSeriesChartProps) {
   const [showTable, setShowTable] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const allMissing = data.length > 0 && data.every((d) => d.value === null);
 
   return (
     <section
       className="rounded-lg border p-4"
       style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       aria-label={title}
+      data-motion-reduced={reducedMotion ? 'true' : 'false'}
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
@@ -84,7 +103,7 @@ export function TimeSeriesChart({
                 type="button"
                 onClick={() => onChartTypeChange('bar')}
                 aria-pressed={chartType === 'bar'}
-                className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+                className="ui-control ui-press inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
                 style={{
                   borderColor: chartType === 'bar' ? 'var(--accent)' : 'var(--border)',
                   color: chartType === 'bar' ? 'var(--accent)' : 'var(--text-muted)',
@@ -97,7 +116,7 @@ export function TimeSeriesChart({
                 type="button"
                 onClick={() => onChartTypeChange('line')}
                 aria-pressed={chartType === 'line'}
-                className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+                className="ui-control ui-press inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
                 style={{
                   borderColor: chartType === 'line' ? 'var(--accent)' : 'var(--border)',
                   color: chartType === 'line' ? 'var(--accent)' : 'var(--text-muted)',
@@ -112,7 +131,7 @@ export function TimeSeriesChart({
             type="button"
             onClick={() => setShowTable((v) => !v)}
             aria-pressed={showTable}
-            className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+            className="ui-control ui-press inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
             style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
           >
             <TableIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -121,9 +140,9 @@ export function TimeSeriesChart({
         </div>
       </div>
 
-      {data.length === 0 ? (
+      {data.length === 0 || (!showTable && allMissing) ? (
         <p className="py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-          {tr(lang, 'chart.noData')}
+          {data.length === 0 ? tr(lang, 'chart.noData') : tr(lang, 'value.unavailable')}
         </p>
       ) : showTable ? (
         <div className="overflow-x-auto">
@@ -162,7 +181,13 @@ export function TimeSeriesChart({
                 <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} />
                 <YAxis stroke="var(--text-muted)" fontSize={11} />
                 <Tooltip content={localizedTooltip(lang, data)} />
-                <Bar dataKey="value" fill={color} radius={[3, 3, 0, 0]} />
+                <Bar
+                  dataKey="value"
+                  fill={color}
+                  radius={[3, 3, 0, 0]}
+                  isAnimationActive={!reducedMotion}
+                  animationDuration={reducedMotion ? 0 : 380}
+                />
               </BarChart>
             ) : (
               <LineChart data={[...data]}>
@@ -177,6 +202,8 @@ export function TimeSeriesChart({
                   strokeWidth={2}
                   dot={{ r: 3 }}
                   connectNulls={false}
+                  isAnimationActive={!reducedMotion}
+                  animationDuration={reducedMotion ? 0 : 380}
                 />
               </LineChart>
             )}

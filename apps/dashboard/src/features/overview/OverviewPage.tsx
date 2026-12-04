@@ -68,7 +68,7 @@ export function OverviewPage({
               key={area}
               type="button"
               onClick={() => onNavigate(area)}
-              className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium"
+              className="ui-control ui-press inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
             >
               {tr(lang, `nav.${area}`)}
@@ -162,15 +162,14 @@ export function OverviewPage({
             chartType="line"
             color="var(--series-1)"
           />
+          <TimeSeriesChart
+            lang={lang}
+            title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
+            data={codeSeries}
+            chartType="bar"
+            color="var(--accent)"
+          />
         </div>
-
-        <TimeSeriesChart
-          lang={lang}
-          title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
-          data={codeSeries}
-          chartType="bar"
-          color="var(--accent)"
-        />
       </section>
     </div>
   );
