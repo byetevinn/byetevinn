@@ -26,6 +26,8 @@ const previewLoader = IS_PREVIEW
         typeof window !== 'undefined'
           ? new URLSearchParams(window.location.search).get('scenario')
           : null;
+      if (scenario === 'large')
+        return (await import('../dev/large-fixture.js')).largeSyntheticDataset();
       const mod = await import('@byetevinn/contracts/fixtures');
       if (scenario && scenario !== 'visual') {
         return mod.syntheticFixtures()[scenario] ?? mod.visualPreviewDataset();
