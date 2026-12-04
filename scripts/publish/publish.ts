@@ -2,14 +2,22 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadSealedDataset } from '@byetevinn/privacy';
+import { createNodeFs } from '@byetevinn/storage';
+import { requestInvalidation } from '../../apps/collector/src/publication/disclosure.js';
+import {
+  runPublisher,
+  type PublisherResult,
+} from '../../apps/collector/src/publication/publisher.js';
 import {
   buildPublicBundle,
   type Bundle,
 } from '../../apps/collector/src/publication/bundle/build.js';
-import { publishBundle } from '../../apps/collector/src/publication/bundle/git-publish.js';
 import { PublicStatusSchema } from '../../apps/collector/src/publication/bundle/status.js';
 
-export type PublishCommand = 'validate' | 'prepare' | 'dry-run' | 'run';
+export type PublishCommand = 'validate' | 'prepare' | 'dry-run' | 'run' | 'invalidate';
+
+/** 0 ok (published, unchanged, dry-run, recovered, invalidated, pending) · 1 error · 3 disabled · 4 rejected · 5 stale base · 64 usage. */
+export const EXIT = { ok: 0, error: 1, disabled: 3, rejected: 4, staleBase: 5, usage: 64 } as const;
 
 export interface PublishCliArgs {
   command: PublishCommand;
@@ -17,6 +25,7 @@ export interface PublishCliArgs {
   out: string | null;
   repo: string | null;
   branch: string;
+  phase: 'begin' | 'push' | 'all';
 }
 
 const USAGE = `Usage: pnpm publish:<validate|prepare|dry-run|run> --state DIR [options]
@@ -25,6 +34,9 @@ const USAGE = `Usage: pnpm publish:<validate|prepare|dry-run|run> --state DIR [o
   prepare    write the validated bundle to --out DIR (staging only, no git)
   dry-run    plan what would change in --repo DIR (the checked-out generated branch); writes nothing
   run        publish to --repo DIR. Disabled unless BYETEVINN_PUBLISH_ENABLED=1 AND the seal key exists
+  invalidate withdraw the public data (status invalidated, no dataset/images); same switch as run
+
+  --phase P       run only: begin (durable intent), push (resume from the intent) or all (default)
 
   --state DIR     private state directory with published/approved.json and published/seal.json
   --out DIR       staging directory (prepare)
@@ -42,14 +54,22 @@ export function parsePublishArgs(argv: readonly string[]): PublishCliArgs {
       out: { type: 'string' },
       repo: { type: 'string' },
       branch: { type: 'string', default: 'generated' },
+      phase: { type: 'string', default: 'all' },
     },
   });
   const command = positionals[0];
-  if (command !== 'validate' && command !== 'prepare' && command !== 'dry-run' && command !== 'run')
+  if (
+    command !== 'validate' &&
+    command !== 'prepare' &&
+    command !== 'dry-run' &&
+    command !== 'run' &&
+    command !== 'invalidate'
+  )
     throw new Error(USAGE);
   if (!values.state) throw new Error('--state is required');
   if (command === 'prepare' && !values.out) throw new Error('--out is required');
-  if ((command === 'dry-run' || command === 'run') && !values.repo)
+  if (!['all', 'begin', 'push'].includes(values.phase)) throw new Error('--phase invalid');
+  if ((command === 'dry-run' || command === 'run' || command === 'invalidate') && !values.repo)
     throw new Error('--repo is required');
   return {
     command,
@@ -57,6 +77,7 @@ export function parsePublishArgs(argv: readonly string[]): PublishCliArgs {
     out: values.out ?? null,
     repo: values.repo ?? null,
     branch: values.branch,
+    phase: values.phase as PublishCliArgs['phase'],
   };
 }
 
@@ -84,47 +105,75 @@ function loadBundle(a: PublishCliArgs, env: NodeJS.ProcessEnv, nowIso: string): 
   return buildPublicBundle({ approved, nowIso, previousStatus, previousSnapshotSha256 });
 }
 
-export function runPublish(
+const describe = (r: PublisherResult): { code: number; message: string } => {
+  switch (r.status) {
+    case 'rejected':
+      return { code: EXIT.rejected, message: `rejected (${r.reason})` };
+    case 'stale-base':
+      return {
+        code: EXIT.staleBase,
+        message: 'stale-base (remote kept moving; nothing published)',
+      };
+    case 'dry-run':
+      return {
+        code: EXIT.ok,
+        message: `dry-run: ${r.changed.length} changed, ${r.removed.length} removed`,
+      };
+    case 'published':
+    case 'recovered':
+    case 'invalidated':
+      return { code: EXIT.ok, message: `${r.status} ${r.commit.slice(0, 12)}` };
+    default:
+      return { code: EXIT.ok, message: r.status };
+  }
+};
+
+export async function runPublish(
   a: PublishCliArgs,
   env: NodeJS.ProcessEnv,
   nowIso = new Date().toISOString(),
-): string {
-  const real = a.command === 'run';
+): Promise<{ code: number; message: string }> {
+  const real = a.command === 'run' || a.command === 'invalidate';
   // Fail closed before touching anything: real publication needs an explicit switch.
   if (real && env['BYETEVINN_PUBLISH_ENABLED'] !== '1')
-    throw new Error(
-      'publication is disabled (set BYETEVINN_PUBLISH_ENABLED=1 in the authorized job)',
-    );
-  const bundle = loadBundle(a, env, nowIso);
-  const summary = `bundle ok: ${bundle.files.size} files, snapshot ${bundle.snapshotSha256.slice(0, 12)}`;
-  if (a.command === 'validate') return summary;
-  if (a.command === 'prepare') {
+    return {
+      code: EXIT.disabled,
+      message: 'publication is disabled (set BYETEVINN_PUBLISH_ENABLED=1 in the authorized job)',
+    };
+  const key = env['BYETEVINN_SEAL_KEY'];
+  if (a.command === 'validate' || a.command === 'prepare') {
+    const bundle = loadBundle(a, env, nowIso);
+    const summary = `bundle ok: ${bundle.files.size} files, snapshot ${bundle.snapshotSha256.slice(0, 12)}`;
+    if (a.command === 'validate') return { code: EXIT.ok, message: summary };
     for (const [p, c] of bundle.files) {
       const dest = join(resolve(a.out!), p);
       mkdirSync(dirname(dest), { recursive: true });
       writeFileSync(dest, c, 'utf8');
     }
-    return `${summary}; staged in ${a.out}`;
+    return { code: EXIT.ok, message: `${summary}; staged in ${a.out}` };
   }
-  const r = publishBundle({
+  if (!key) throw new Error('BYETEVINN_SEAL_KEY is required');
+  const fs = createNodeFs(resolve(a.state));
+  if (a.command === 'invalidate') await requestInvalidation(fs, 'manual', nowIso);
+  const r = await runPublisher({
+    fs,
     repoDir: resolve(a.repo!),
     branch: a.branch,
-    files: bundle.files,
-    message: `chore(data): publicar snapshot ${bundle.snapshotSha256.slice(0, 12)}`,
-    identity: {
-      name: 'byetevinn-publisher',
-      email: 'byetevinn-publisher@users.noreply.github.com',
-    },
+    sealKey: key,
+    nowIso,
     dryRun: !real,
+    phase: a.phase,
   });
-  return `${summary}; ${r.status}`;
+  return describe(r);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    console.log(runPublish(parsePublishArgs(process.argv.slice(2)), process.env));
+    const r = await runPublish(parsePublishArgs(process.argv.slice(2)), process.env);
+    (r.code === 0 ? console.log : console.error)(`publish: ${r.message}`);
+    process.exit(r.code);
   } catch (e) {
     console.error(`publish: ${(e as Error).message.split('\n')[0]}`);
-    process.exit(1);
+    process.exit(e instanceof Error && e.message.startsWith('Usage') ? EXIT.usage : EXIT.error);
   }
 }

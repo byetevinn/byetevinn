@@ -84,7 +84,10 @@ jobs:
           persist-credentials: true
 
       # Credencial A: leitura das fontes autorizadas (somente nesta etapa).
+      # O código de saída NUNCA é engolido nem usa continue-on-error: é capturado, o estado parcial é
+      # persistido e o resultado real é propagado na etapa final (0 completo, 2 parcial, 3 bloqueado, outro = falha).
       - name: Coletar
+        id: collect
         env:
           GITHUB_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
@@ -93,10 +96,15 @@ jobs:
           args=(--state-dir .private-state --budget "$BUDGET_INPUT" --anchor-file .private-state/anchor/publication.json)
           [ "$DRY_RUN_INPUT" = true ] && args+=(--dry-run)
           [ "$MODE_INPUT" = backfill ] && args+=(--from "$FROM_INPUT")
+          set +e
           pnpm "metrics:$MODE_INPUT" "${args[@]}"
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
+      # Persistir SEMPRE (checkpoints de execução parcial não podem ser perdidos); o estado é journalado.
       - name: Persistir estado privado (push condicional; rejeitado se o remoto mudou)
-        if: env.DRY_RUN_INPUT == 'false'
+        if: always() && env.DRY_RUN_INPUT == 'false' && steps.collect.outputs.code != ''
         working-directory: .private-state
         run: |
           git config user.name "byetevinn-state"
@@ -105,17 +113,61 @@ jobs:
           git diff --cached --quiet || { git commit -m "chore(state): atualizar estado privado" && git push; }
 
       # Credencial C: publicação no repositório público, somente a branch `generated`.
+      # Só publica se a coleta terminou (0 completo, 2 parcial) ou bloqueou (3: pode haver invalidação a publicar).
       - name: Preparar branch generated
-        if: env.DRY_RUN_INPUT == 'false'
+        if: env.DRY_RUN_INPUT == 'false' && contains(fromJSON('["0","2","3"]'), steps.collect.outputs.code)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: generated
           token: ${{ secrets.PUBLISH_TOKEN }}
           path: .generated
           persist-credentials: true
-      - name: Publicar snapshot aprovado
-        if: env.DRY_RUN_INPUT == 'false'
+      - name: Registrar intenção de publicação (antes do push)
+        id: intent
+        if: env.DRY_RUN_INPUT == 'false' && contains(fromJSON('["0","2","3"]'), steps.collect.outputs.code)
         env:
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
           BYETEVINN_PUBLISH_ENABLED: '1'
-        run: pnpm publish:run --state .private-state --repo .generated
+        run: pnpm publish:run --state .private-state --repo .generated --phase begin
+      - name: Persistir intenção (escrita antecipada)
+        if: env.DRY_RUN_INPUT == 'false' && steps.intent.outcome == 'success'
+        working-directory: .private-state
+        run: |
+          git config user.name "byetevinn-state"
+          git config user.email "byetevinn-state@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || { git commit -m "chore(state): registrar intenção de publicação" && git push; }
+      - name: Publicar snapshot aprovado (códigos 0 ok, 4 rejeitado, 5 base obsoleta)
+        id: publish
+        if: env.DRY_RUN_INPUT == 'false' && steps.intent.outcome == 'success'
+        env:
+          BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
+          BYETEVINN_PUBLISH_ENABLED: '1'
+        run: |
+          set +e
+          pnpm publish:run --state .private-state --repo .generated --phase push
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      # Mesmo que o push tenha ocorrido e esta etapa falhe, a próxima execução se recupera pelo conteúdo remoto.
+      - name: Persistir divulgação confirmada
+        if: always() && env.DRY_RUN_INPUT == 'false' && steps.publish.outcome != 'skipped'
+        working-directory: .private-state
+        run: |
+          git config user.name "byetevinn-state"
+          git config user.email "byetevinn-state@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || { git commit -m "chore(state): registrar divulgação" && git push; }
+
+      - name: Resultado real da execução
+        if: always()
+        env:
+          COLLECT_CODE: ${{ steps.collect.outputs.code }}
+          PUBLISH_CODE: ${{ steps.publish.outputs.code }}
+        run: |
+          [ "${PUBLISH_CODE:-0}" = 0 ] || { echo "falha de publicação (código $PUBLISH_CODE)"; exit 1; }
+          case "${COLLECT_CODE:-}" in
+            0) echo "coleta completa" ;;
+            2) echo "::warning::coleta parcial: estado persistido, não tratar como completa" ;;
+            *) echo "coleta falhou ou bloqueada (código ${COLLECT_CODE:-ausente})"; exit 1 ;;
+          esac

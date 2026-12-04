@@ -16,6 +16,7 @@ import {
   type SuppressionPolicy,
 } from '@byetevinn/privacy';
 import { canonical, commitFiles, sha256, type StateFs, type TxnFiles } from '@byetevinn/storage';
+import { effectivePrevious, readInvalidation } from './disclosure.js';
 import { ensureSeal } from './seal.js';
 import { randomBytes } from 'node:crypto';
 import type { AnchorStore } from './anchor.js';
@@ -88,15 +89,18 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   checkContinuity(prior, anchor, i.bootstrap === true);
   const previous = prior?.dataset ?? null;
   const prevHashes = prior?.hashes ?? null;
-  const authChanged =
-    prevHashes !== null && prevHashes.authorization !== authorizationHash(i.fingerprint);
-  const methodChanged = previous !== null && previous.methodologyVersion !== i.methodologyVersion;
+  // The gate's history is what was EFFECTIVELY disclosed (or may have been: pending push), never a
+  // merely approved candidate. A different authorization/methodology, or an invalidation, invalidates it.
+  const [eff, invalidation] = await Promise.all([effectivePrevious(i.fs), readInvalidation(i.fs)]);
   const gatePrevious =
-    previous === null
+    eff === null
       ? ('first-publication' as const)
-      : authChanged || methodChanged
+      : invalidation !== null ||
+          eff.record.state === 'invalidated' ||
+          eff.record.authorizationHash !== authorizationHash(i.fingerprint) ||
+          eff.record.methodologyVersion !== i.methodologyVersion
         ? ('invalidated' as const)
-        : previous;
+        : eff.dataset;
   const prev = previous?.sync;
   const syncRun = i.sync.mode === 'sync' && i.sync.outcome !== 'none';
   const lastAttemptAt = syncRun ? i.nowIso : (prev?.lastAttemptAt ?? null);
@@ -160,7 +164,8 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   );
   const changed = change !== 'none' && change !== 'status-only';
   const approved = changed ? run(true) : provisional;
-  const written = !i.dryRun && change !== 'none';
+  // An open invalidation is closed only by a fresh, newer snapshot: force it even if the content is equal.
+  const written = !i.dryRun && (change !== 'none' || invalidation !== null);
   if (written) {
     const marker: InitMarker = {
       version: 1,

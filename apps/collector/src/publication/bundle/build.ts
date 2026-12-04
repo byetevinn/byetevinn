@@ -63,7 +63,18 @@ export function validateBundle(files: ReadonlyMap<string, string>): void {
   if (problems.length > 0) throw new BundleError(problems[0]!);
   const dataset = files.get('data/approved.json');
   const statusRaw = files.get('data/status.json');
-  if (dataset === undefined || statusRaw === undefined) throw new BundleError('missing-file');
+  if (statusRaw === undefined) throw new BundleError('missing-file');
+  const inv = PublicStatusSchema.safeParse(JSON.parse(statusRaw));
+  if (inv.success && inv.data.invalidated) {
+    // Withdrawal bundle: only the two control files, an empty manifest, no data and no images.
+    if (
+      files.size !== 2 ||
+      Object.keys(JSON.parse(files.get('data/manifest.json')!).files).length > 0
+    )
+      throw new BundleError('invalidation-not-minimal');
+    return;
+  }
+  if (dataset === undefined) throw new BundleError('missing-file');
   const parsed = PublicDatasetSchema.safeParse(JSON.parse(dataset));
   if (!parsed.success || parsed.data.synthetic) throw new BundleError('dataset-invalid');
   const status = PublicStatusSchema.safeParse(JSON.parse(statusRaw));

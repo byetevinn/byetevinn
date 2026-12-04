@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 
 export interface GitIdentity {
@@ -23,7 +31,9 @@ export type PublishOutcome =
   | { status: 'unchanged' }
   | { status: 'dry-run'; changed: string[]; removed: string[] }
   | { status: 'published'; commit: string; changed: string[]; removed: string[] }
-  | { status: 'rejected' | 'stale-base' };
+  /** `conflict`: the remote moved (recoverable by re-syncing and re-validating); `refused`: not recoverable here. */
+  | { status: 'rejected'; reason: 'conflict' | 'refused' }
+  | { status: 'stale-base' };
 
 const MANAGED = ['data', 'svg'] as const;
 const FORBIDDEN_BRANCHES = new Set(['main', 'master']);
@@ -41,8 +51,10 @@ function listManaged(root: string): string[] {
   const walk = (rel: string): void => {
     const abs = join(root, rel);
     if (!existsSync(abs)) return;
+    if (lstatSync(abs).isSymbolicLink()) throw new Error('symlink in managed path refused');
     for (const e of readdirSync(abs, { withFileTypes: true })) {
       const r = `${rel}/${e.name}`;
+      if (e.isSymbolicLink()) throw new Error('symlink in managed path refused');
       if (e.isDirectory()) walk(r);
       else out.push(r);
     }
@@ -65,11 +77,15 @@ function assertSafePaths(root: string, files: ReadonlyMap<string, string>): void
  * fast-forward-only push) and creates no commit when nothing changed. Publication failure is reported,
  * not hidden: the caller must NOT promote a success status before this returns `published`.
  */
+export function assertPublishBranch(branch: string): void {
+  if (FORBIDDEN_BRANCHES.has(branch)) throw new Error('refusing to publish to a protected branch');
+}
+
 export function publishBundle(o: PublishOptions): PublishOutcome {
-  if (FORBIDDEN_BRANCHES.has(o.branch))
-    throw new Error('refusing to publish to a protected branch');
+  assertPublishBranch(o.branch);
   assertSafePaths(o.repoDir, o.files);
   const remote = o.remote ?? 'origin';
+  assertBoundary(o.repoDir, o.branch);
   git(o.repoDir, ['fetch', '--quiet', remote, o.branch]);
   const remoteHead = git(o.repoDir, ['rev-parse', `${remote}/${o.branch}`]);
   if (git(o.repoDir, ['rev-parse', 'HEAD']) !== remoteHead) return { status: 'stale-base' };
@@ -88,8 +104,14 @@ export function publishBundle(o: PublishOptions): PublishOutcome {
     mkdirSync(dirname(join(o.repoDir, p)), { recursive: true });
     writeFileSync(join(o.repoDir, p), c, 'utf8');
   }
-  for (const p of removed) rmSync(join(o.repoDir, p));
-  git(o.repoDir, ['add', '-A', '--', ...MANAGED]);
+  for (const p of removed) {
+    rmSync(join(o.repoDir, p));
+    // drop directories left empty (git does not track them, consumers must not see a stale tree)
+    for (let d = dirname(join(o.repoDir, p)); d !== resolve(o.repoDir); d = dirname(d))
+      if (readdirSync(d).length === 0) rmSync(d, { recursive: true });
+      else break;
+  }
+  git(o.repoDir, ['add', '-A', '--', ...names, ...removed]);
   const idEnv = {
     GIT_AUTHOR_NAME: o.identity.name,
     GIT_AUTHOR_EMAIL: o.identity.email,
@@ -100,10 +122,70 @@ export function publishBundle(o: PublishOptions): PublishOutcome {
   const commit = git(o.repoDir, ['rev-parse', 'HEAD']);
   try {
     git(o.repoDir, ['push', '--quiet', remote, `HEAD:refs/heads/${o.branch}`]);
-  } catch {
-    // Rejected (remote moved or refused): drop the local commit so the working copy matches the remote again.
+  } catch (e) {
+    // Rejected: drop the local commit so the working copy matches the remote again. Git's text is
+    // only classified, never echoed (it can carry URLs).
     git(o.repoDir, ['reset', '--quiet', '--hard', remoteHead]);
-    return { status: 'rejected' };
+    const text = String((e as { stderr?: unknown }).stderr ?? '');
+    return {
+      status: 'rejected',
+      reason: /non-fast-forward|fetch first|stale info|\[rejected\]/.test(text)
+        ? 'conflict'
+        : 'refused',
+    };
   }
+  // Success is what the remote now HAS, not what the push command said.
+  git(o.repoDir, ['fetch', '--quiet', remote, o.branch]);
+  if (git(o.repoDir, ['rev-parse', `${remote}/${o.branch}`]) !== commit)
+    return { status: 'rejected', reason: 'conflict' };
   return { status: 'published', commit, changed: names, removed };
+}
+
+/** The checkout must be exactly the authorized branch with nothing pre-staged (it would ride along in our commit). */
+function assertBoundary(repoDir: string, branch: string): void {
+  if (git(repoDir, ['symbolic-ref', '--short', 'HEAD']) !== branch)
+    throw new Error('checked-out branch is not the authorized publication branch');
+  if (git(repoDir, ['diff', '--cached', '--name-only']) !== '')
+    throw new Error('pre-staged changes refused');
+}
+
+/** Re-syncs the working copy with the remote after a conflict (the caller re-validates and retries). */
+export function resetToRemote(repoDir: string, branch: string, remote = 'origin'): void {
+  assertBoundary(repoDir, branch);
+  git(repoDir, ['fetch', '--quiet', remote, branch]);
+  git(repoDir, ['reset', '--quiet', '--hard', `${remote}/${branch}`]);
+}
+
+/** Every managed file the remote branch holds right now (after a fresh fetch). Empty map when none. */
+export function readRemoteFiles(
+  repoDir: string,
+  branch: string,
+  remote = 'origin',
+): Map<string, string> {
+  git(repoDir, ['fetch', '--quiet', remote, branch]);
+  const ref = `${remote}/${branch}`;
+  const listed = git(repoDir, ['ls-tree', '-r', '--name-only', ref, '--', ...MANAGED])
+    .split('\n')
+    .filter(Boolean);
+  const out = new Map<string, string>();
+  for (const p of listed) {
+    if (!/^(data|svg)\/[A-Za-z0-9._-]+$/.test(p)) throw new Error('unexpected remote path');
+    out.set(
+      p,
+      execFileSync('git', ['show', `${ref}:${p}`], {
+        cwd: repoDir,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    );
+  }
+  return out;
+}
+
+export const remoteHead = (repoDir: string, branch: string, remote = 'origin'): string =>
+  git(repoDir, ['rev-parse', `${remote}/${branch}`]);
+
+/** True when the remote holds exactly the expected files (byte for byte, nothing extra, nothing missing). */
+export function sameFiles(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
+  return a.size === b.size && [...a].every(([p, c]) => b.get(p) === c);
 }
