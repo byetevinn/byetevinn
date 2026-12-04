@@ -28,21 +28,21 @@ Por onda: 1 (A+B, 20%) = 12,5% (62,5% da onda); 2 (C+D, 40%) = 32,5% (81,25% da 
 
 ## Pendências por onda (Waves 01–03)
 
-| Issue | Onda | Estado             | Pendência                                                                                            |
-| ----- | ---- | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| #3    | 1    | parcial            | Amostra histórica **privada** com dados reais (exige #7)                                             |
-| #7    | 1    | parcial, `blocked` | Autorização explícita de coleta/divulgação e secrets (mantenedor)                                    |
-| #9    | 1    | parcial, `blocked` | Escolha/aprovação da licença (`docs/governance/license-proposal.md`)                                 |
-| #17   | 2    | parcial            | Validação com amostra histórica real autorizada (exige #7)                                           |
-| #19   | 2    | parcial            | Validação com amostra real autorizada contra referência (exige #7)                                   |
-| #20   | 3    | parcial, `blocked` | Confirmação de cargos, competências e links institucionais (mantenedor)                              |
-| #23   | 3    | parcial            | Substituição definitiva dos READMEs na raiz (depende de #20 e Wave 04)                               |
-| #21   | 3    | reaberta           | Validação real do banner animado no GitHub; licenças de ícones; contraste/mobile por inspeção visual |
-| #22   | 3    | reaberta           | Critério exato do overview e analytics; renderização real e cache do GitHub (exige publicação)       |
-| #25   | 3    | reaberta           | Período efetivo/cobertura dos KPIs, consistência com SVGs no ambiente real, PRs criados/integrados   |
-| #26   | 3    | reaberta           | Tooltips localizados, totais/médias/meses de destaque, contraste e teclado                           |
-| #27   | 3    | reaberta           | Histórico mensal/anual, código bruto/ajustado, metodologia e navegação na interface                  |
-| #28   | 3    | reaberta           | Links bidirecionais README × dashboard, testes de teclado/foco/contraste, canários no CSV            |
+| Issue | Onda | Estado             | Pendência                                                                                                                       |
+| ----- | ---- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| #3    | 1    | parcial            | Amostra histórica **privada** com dados reais (exige #7)                                                                        |
+| #7    | 1    | parcial, `blocked` | Autorização explícita de coleta/divulgação e secrets (mantenedor)                                                               |
+| #9    | 1    | parcial, `blocked` | Escolha/aprovação da licença (`docs/governance/license-proposal.md`)                                                            |
+| #17   | 2    | parcial            | Validação com amostra histórica real autorizada (exige #7)                                                                      |
+| #19   | 2    | parcial            | Validação com amostra real autorizada contra referência (exige #7)                                                              |
+| #20   | 3    | parcial, `blocked` | Confirmação de cargos, competências e links institucionais (mantenedor)                                                         |
+| #23   | 3    | parcial            | Substituição definitiva dos READMEs na raiz (depende de #20 e Wave 04)                                                          |
+| #21   | 3    | reaberta           | Validação real do banner animado no GitHub; licenças de ícones; contraste/mobile por inspeção visual                            |
+| #22   | 3    | reaberta           | Critério exato do overview e analytics; renderização real e cache do GitHub (exige publicação)                                  |
+| #25   | 3    | reaberta           | Período efetivo, cobertura e PRs criados implementados (#102); falta consistência com SVGs no ambiente real                     |
+| #26   | 3    | reaberta           | Totais/médias/destaques e tooltips localizados implementados (#104); faltam teclado/foco e validação com dados reais            |
+| #27   | 3    | reaberta           | Histórico mensal/anual, código bruto/ajustado, metodologia e navegação na interface (e2e e contraste automatizados em #91/#101) |
+| #28   | 3    | reaberta           | Links bidirecionais README × dashboard, testes de teclado/foco/contraste, canários no CSV                                       |
 
 ## Bloqueios do mantenedor
 
@@ -70,3 +70,7 @@ Pesos inalterados (G = 8%). Nenhuma das issues foi fechada: a ativação real de
 | #31   | Verificador de workflows (`check:workflows`), template de deploy do Pages, leitura de dados de origem separada com verificação de manifesto, checagem de bundle/base path, runbook | URL do Pages, CORS/cache reais, ativação                                                                                    |
 
 Custo e viabilidade da frequência de 5 minutos: `docs/quality/benchmarks.md` (estimativa; decisão do mantenedor). Procedimento de ativação: `docs/guides/runbook.md`.
+
+## Consolidação técnica das Waves 01–04 (2026-12-04)
+
+F42–F49 corrigidos e validados localmente (PRs #94–#100, #103); complementos #101, #102, #104; política de testes e medição (#105) e gate de duplicação ≤ 3% (#106, ver `docs/quality/testing-and-timing.md` e `docs/quality/duplication.md`). Detalhes e limitações em `docs/quality/audit-2026-12.md`. Nenhuma issue foi fechada nesta rodada: os critérios restantes dependem de dados reais, publicação, Pages ou decisões do mantenedor. Pesos e progresso inalterados (**48,00%**, 14/32). Nenhuma ativação de produção; Wave 05 não iniciada.
