@@ -7,6 +7,8 @@ import {
   type GranularityPref,
   type UrlFilterState,
 } from '../../app/providers/AppContext.js';
+import { ComparisonChart } from '../../shared/charts/ComparisonChart.js';
+import { buildComparisonModel } from '../../shared/data/comparison-engine.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { metricLabel, tr } from '../../shared/i18n/i18n.js';
 import { granularityOptions } from '../../shared/ui/control-options.js';
@@ -62,7 +64,9 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
     ),
   ).sort((a, b) => b.localeCompare(a));
 
-  const comparison = pickComparison(dataset, filters, selection.granularity);
+  const outcome = pickComparison(dataset, filters, selection.granularity);
+  const comparison = outcome ? buildComparisonModel(dataset, metric, outcome) : null;
+  const color = metricSemanticColor(metric, theme);
 
   return (
     <div className="space-y-4">
@@ -108,18 +112,30 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
 
       <SelectionSummary lang={lang} selection={selection} />
 
-      {comparison && <ComparisonPanel lang={lang} metric={metric} outcome={comparison} />}
+      {comparison && <ComparisonPanel lang={lang} metric={metric} model={comparison} />}
 
       <SeriesStatsPanel lang={lang} metric={metric} points={selection.points} />
 
-      <TimeSeriesChart
-        lang={lang}
-        title={metricLabel(lang, metric)}
-        data={selection.points}
-        chartType={chart}
-        color={metricSemanticColor(metric, theme)}
-        onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
-      />
+      {comparison && comparison.rows.length > 0 ? (
+        <ComparisonChart
+          lang={lang}
+          title={metricLabel(lang, metric)}
+          rows={comparison.rows}
+          chartType={chart}
+          color={color}
+          labelA={comparison.outcome.a.label}
+          labelB={comparison.outcome.b.label}
+        />
+      ) : (
+        <TimeSeriesChart
+          lang={lang}
+          title={metricLabel(lang, metric)}
+          data={selection.points}
+          chartType={chart}
+          color={color}
+          onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
+        />
+      )}
     </div>
   );
 }

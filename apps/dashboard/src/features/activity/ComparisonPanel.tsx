@@ -1,5 +1,6 @@
 import type { MetricId } from '@byetevinn/contracts';
-import type { CompareOutcome, CompareSide } from '../../shared/data/compare-selection.js';
+import type { CompareSide } from '../../shared/data/compare-selection.js';
+import type { ComparisonModel } from '../../shared/data/comparison-engine.js';
 import { formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 
 const style = { backgroundColor: 'var(--surface)', borderColor: 'var(--border)' } as const;
@@ -25,13 +26,16 @@ function Side({ lang, name, side }: { lang: Lang; name: string; side: CompareSid
 export function ComparisonPanel({
   lang,
   metric,
-  outcome,
+  model,
 }: {
   lang: Lang;
   metric: MetricId;
-  outcome: CompareOutcome;
+  model: ComparisonModel;
 }) {
-  const { a, b, result, granularity } = outcome;
+  const { a, b, result, granularity } = model.outcome;
+  const { summary } = model;
+  const signed = (n: number, d = 0): string => `${n >= 0 ? '+' : ''}${formatNumber(lang, n, d)}`;
+  const noteKey = summary.ratioNote ? `cmp.note.${summary.ratioNote}` : null;
   const granKey =
     granularity === 'day'
       ? 'filter.day'
@@ -53,21 +57,40 @@ export function ComparisonPanel({
         <div>
           <dt style={{ color: 'var(--text-muted)' }}>Δ (A − B)</dt>
           <dd className="text-base font-semibold tabular-nums">
-            {result.comparable && result.delta !== null
-              ? `${result.delta >= 0 ? '+' : ''}${formatNumber(lang, result.delta)}`
+            {summary.totalDelta !== null
+              ? signed(summary.totalDelta)
               : tr(lang, 'status.unavailable')}
           </dd>
         </div>
         <div>
           <dt style={{ color: 'var(--text-muted)' }}>%</dt>
           <dd className="text-base font-semibold tabular-nums">
-            {result.comparable && result.ratioPercent !== null
-              ? `${result.ratioPercent >= 0 ? '+' : ''}${formatNumber(lang, result.ratioPercent, 1)}%`
+            {summary.totalRatioPercent !== null
+              ? `${signed(summary.totalRatioPercent, 1)}%`
               : tr(lang, 'status.unavailable')}
           </dd>
         </div>
       </dl>
-      {!result.comparable && (
+      {summary.avg && (
+        <p className="mt-2 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+          {tr(lang, 'cmp.avgTitle')}: A {formatNumber(lang, summary.avg.a, 2)} · B{' '}
+          {formatNumber(lang, summary.avg.b, 2)} · Δ {signed(summary.avg.delta, 2)}
+          {summary.avg.ratioPercent !== null ? ` (${signed(summary.avg.ratioPercent, 1)}%)` : ''}
+        </p>
+      )}
+      {summary.durationMismatch && (
+        <p className="mt-2" style={{ color: 'var(--text-muted)' }} role="status">
+          {tr(lang, 'cmp.durationWarning')
+            .replace('{a}', String(summary.days.a))
+            .replace('{b}', String(summary.days.b))}
+        </p>
+      )}
+      {noteKey && (
+        <p className="mt-2" style={{ color: 'var(--text-muted)' }}>
+          {tr(lang, noteKey)}
+        </p>
+      )}
+      {!result.comparable && !summary.durationMismatch && (
         <p className="mt-2" style={{ color: 'var(--text-muted)' }} role="status">
           {tr(lang, `cmp.reason.${result.reason ?? 'unavailable'}`)}
         </p>
