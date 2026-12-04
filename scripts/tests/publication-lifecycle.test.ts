@@ -16,8 +16,11 @@ import {
   readInvalidation,
   readPending,
 } from '../../apps/collector/src/publication/disclosure.js';
+import { buildConfig } from '../../apps/collector/src/cli/cli.js';
+import { runPipeline } from '../../apps/collector/src/pipeline/pipeline.js';
+import { fakeGithub } from '../../apps/collector/tests/helpers/fake-github.js';
 import { parsePublishArgs, runPublish } from '../publish/publish.js';
-import { cli, cliAt, git, KEY, publicRepo, root, stateDir } from './helpers/live-harness.js';
+import { cli, cliAt, git, world, KEY, publicRepo, root, stateDir } from './helpers/live-harness.js';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -202,6 +205,36 @@ describe('F46: revoked authorization withdraws what was public', () => {
     expect((await readInvalidation(fs))?.reason).toBe('authorization-revoked');
     expect((await pub('run')).message).toMatch(/^invalidated/);
     expect(existsSync(join(repo, 'data/approved.json'))).toBe(false);
+  });
+});
+
+describe('gate rejection preserves the last valid version', () => {
+  it('a snapshot the privacy gate refuses is never stored nor published; the previous one stays', async () => {
+    const { state, fs, pub, repo } = await ready();
+    expect((await pub('run')).message).toMatch(/^published/);
+    const before = readFileSync(join(state, 'published/approved.json'), 'utf8');
+    const head = git(repo, 'rev-parse', 'HEAD');
+    // the live collector only emits allowlisted languages; to exercise the gate itself the polluted
+    // value is injected into the real pipeline configuration
+    const cfg = await buildConfig(
+      ['sync', '--state-dir', state, '--bootstrap'],
+      ENV,
+      () => Date.now() + 86_400_000,
+      { transport: fakeGithub(world()) },
+    );
+    if ('blocked' in cfg) throw new Error('unexpected block');
+    const poisoned = { percent: 100, basis: 'bytes', language: 'ghp' + '_' + 'A'.repeat(36) };
+    const { languagesProvider: _live, ...rest } = cfg;
+    void _live;
+    const report = await runPipeline({ ...rest, languages: [poisoned] as never });
+    expect(report.exitCode).toBe(3);
+    expect(report.blocked).toMatch(/^publication-blocked:privacy:/);
+    const logs = [JSON.stringify(report)];
+    expect(readFileSync(join(state, 'published/approved.json'), 'utf8')).toBe(before);
+    expect(logs.join('\n')).not.toContain('A'.repeat(36));
+    expect((await pub('run')).message).toBe('unchanged');
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(head); // no partial snapshot, no new commit
+    expect(await readPending(fs)).toBeNull();
   });
 });
 
