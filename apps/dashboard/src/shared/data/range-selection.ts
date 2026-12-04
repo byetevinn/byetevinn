@@ -53,8 +53,12 @@ export interface RangeSelection {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const isRealDate = (s: string): boolean =>
-  DATE_RE.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+/** Calendar-valid `YYYY-MM-DD` (never throws: `2026-99-99` and `2026-02-30` are simply not real dates). */
+export function isRealDate(s: string): boolean {
+  if (!DATE_RE.test(s)) return false;
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+}
 
 /** Reference "today" of the snapshot, in America/Sao_Paulo (never the viewer's clock). */
 export const referenceDate = (d: PublicDataset): string => localDate(d.generatedAt);
