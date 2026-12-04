@@ -19,6 +19,7 @@ import {
   resetToRemote,
   sameFiles,
 } from './bundle/git-publish.js';
+import { reuseFromRemote } from './bundle/reuse.js';
 import { buildInvalidationBundle } from './bundle/invalidate.js';
 import { sha256Hex } from './bundle/manifest.js';
 import { PublicStatusSchema, type PublicStatus } from './bundle/status.js';
@@ -120,6 +121,7 @@ async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResul
           nowIso: o.nowIso,
           previousStatus: statusOf(remote),
           previousSnapshotSha256: statusOf(remote)?.snapshotSha256 ?? null,
+          ...(reuseFromRemote(remote) && { reuse: reuseFromRemote(remote)! }),
         });
     validateBundle(bundle.files);
     const done = await alreadyPublic(o, fs, bundle, remote, withdraw);

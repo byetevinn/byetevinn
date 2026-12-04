@@ -35,24 +35,24 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
  * against the contract and scanned at this boundary and every output passes the SVG safety guard.
  * Deterministic: the same input always yields byte-identical files.
  */
+export const SVG_NAMES = [...Object.keys(DATA_RENDERERS), 'banner', 'banner-static'] as const;
+
+/** One image from an already validated dataset (the unit of selective rendering). */
+export function renderOne(d: PublicDataset, name: string, lang: Lang, theme: Theme): Rendered {
+  const c = ctxOf(theme);
+  const fn = DATA_RENDERERS[name];
+  const svg = fn ? fn(d, lang, c) : renderBanner(lang, c, name === 'banner'); // `banner` animated, `banner-static` not
+  const safe = assertSafeSvg(svg);
+  return { path: svgPath(name, lang, theme), svg: safe, hash: sha(safe) };
+}
+
 export function renderAll(input: unknown, opts: PrepareOptions): Rendered[] {
   const d = prepare(input, opts);
   const out: Rendered[] = [];
-  for (const lang of LANGS) {
-    for (const theme of THEMES) {
-      const c = ctxOf(theme);
-      for (const [name, fn] of Object.entries(DATA_RENDERERS))
-        push(out, svgPath(name, lang, theme), fn(d, lang, c));
-      push(out, svgPath('banner', lang, theme), renderBanner(lang, c, true));
-      push(out, svgPath('banner-static', lang, theme), renderBanner(lang, c, false));
-    }
-  }
+  for (const lang of LANGS)
+    for (const theme of THEMES)
+      for (const name of SVG_NAMES) out.push(renderOne(d, name, lang, theme));
   return out;
-}
-
-function push(out: Rendered[], path: string, svg: string): void {
-  const safe = assertSafeSvg(svg);
-  out.push({ path, svg: safe, hash: sha(safe) });
 }
 
 /** Selective generation: only files whose content hash changed are returned for writing. */

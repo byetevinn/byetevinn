@@ -1,4 +1,17 @@
-export { renderAll, renderSelective, svgPath, type Rendered } from './render.js';
+export {
+  renderAll,
+  renderOne,
+  renderSelective,
+  svgPath,
+  SVG_NAMES,
+  type Rendered,
+} from './render.js';
+export {
+  renderIncremental,
+  RENDERER_VERSION,
+  type IncrementalResult,
+  type Reuse,
+} from './incremental.js';
 export { renderOverview } from './renderers/overview.js';
 export { renderMonthly } from './renderers/monthly.js';
 export { renderAnalytics } from './renderers/analytics.js';

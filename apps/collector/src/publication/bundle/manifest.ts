@@ -13,6 +13,8 @@ export const PublicManifestSchema = z
   .object({
     schemaVersion: z.literal(MANIFEST_SCHEMA_VERSION),
     methodologyVersion: z.string(),
+    /** Renderer/design version the images were produced with (reuse is only valid for the same one). */
+    rendererVersion: z.string().optional(),
     snapshotSha256: Hex,
     files: z.record(
       z.string().regex(/^(data|svg)\/[A-Za-z0-9._-]+$/),
@@ -28,11 +30,13 @@ export function buildManifest(
   files: ReadonlyMap<string, string>,
   snapshotSha256: string,
   methodologyVersion: string,
+  rendererVersion?: string,
 ): PublicManifest {
   const entries = [...files.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
   return PublicManifestSchema.parse({
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     methodologyVersion,
+    ...(rendererVersion !== undefined && { rendererVersion }),
     snapshotSha256,
     files: Object.fromEntries(
       entries.map(([p, c]) => [p, { sha256: sha256Hex(c), bytes: Buffer.byteLength(c) }]),
