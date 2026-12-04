@@ -49,13 +49,20 @@ export function renderOverview(d: PublicDataset, lang: Lang, c: Ctx): string {
     const x = 24 + i * (w + 12);
     const v = show(lang, id, period?.metrics[id]);
     out += card(x, 52, w, 88, c);
-    out += text(x + 14, 76, clip(metricLabel(lang, id), 26), c, { size: 12, muted: true });
+    out += text(x + 14, 76, clip(metricLabel(lang, id), 24), c, { size: 12, muted: true });
     out += text(x + 14, 112, v.text, c, { size: 28, weight: 700 });
-    const mark = STATE_MARK[v.kind] ?? '';
+    const mark = STATE_MARK[v.kind] || (v.kind === 'observed' ? '●' : v.kind === 'zero' ? '○' : '');
     const label =
       v.kind === 'observed' || v.kind === 'zero'
         ? ''
         : t(lang, `status.${v.kind === 'missing' ? 'unavailable' : v.kind}`);
+    if (mark && (v.kind === 'observed' || v.kind === 'zero')) {
+      out += text(x + w - 14, 76, mark, c, {
+        size: 10,
+        anchor: 'end',
+        fill: v.kind === 'observed' ? c.p.accent : c.p.textMuted,
+      });
+    }
     if (label)
       out += text(x + 14, 130, clip(`${mark} ${label}`.trim(), 30), c, { size: 10, muted: true });
   });
