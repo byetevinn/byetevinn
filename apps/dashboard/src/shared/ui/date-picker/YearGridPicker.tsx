@@ -47,7 +47,7 @@ export function YearGridPicker({ bounds, from, to, onSelectRange }: YearGridPick
                 : inRange
                   ? 'var(--surface-hover)'
                   : 'var(--bg)',
-              color: isEdge ? '#ffffff' : 'var(--text)',
+              color: isEdge ? 'var(--on-accent)' : 'var(--text)',
             }}
           >
             {y}

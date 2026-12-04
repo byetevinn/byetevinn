@@ -62,3 +62,60 @@ test.describe('Unified DateRangePicker', () => {
     await expect(page).toHaveURL(/range=365d/);
   });
 });
+
+test.describe('DateRangePicker theme & placement (#132)', () => {
+  test('range colors come from project tokens (not DayPicker defaults) in both themes', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.goto(`/byetevinn/?area=overview&theme=${theme}`);
+      await page.locator('button[aria-haspopup=dialog]').first().click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.locator('.rdp-range_start')).toBeVisible();
+      const c = await page.evaluate(() => {
+        const btn = document.querySelector('.rdp-range_start .rdp-day_button')!;
+        const mid = document.querySelector('.rdp-range_middle')!;
+        const root = getComputedStyle(document.documentElement);
+        return {
+          bg: getComputedStyle(btn).backgroundColor,
+          accent: root.getPropertyValue('--accent').trim(),
+          midBg: getComputedStyle(mid).backgroundColor,
+        };
+      });
+      expect(c.bg).not.toBe('rgb(0, 0, 255)');
+      expect(c.midBg).not.toBe('rgb(240, 240, 255)');
+      const hover = dialog.locator('.rdp-day_button:not([disabled])').first();
+      await hover.hover();
+      const hc = await hover.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(hc).not.toBe('rgb(255, 255, 255)');
+    }
+  });
+
+  test('popover stays inside the viewport with Apply visible at corners', async ({ page }) => {
+    for (const [w, h] of [
+      [1440, 900],
+      [390, 844],
+      [1024, 600],
+    ] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto('/byetevinn/?area=activity&compare=periods');
+      const triggers = page.locator('button[aria-haspopup=dialog]');
+      for (let i = 0; i < (await triggers.count()); i++) {
+        await triggers.nth(i).scrollIntoViewIfNeeded();
+        await triggers.nth(i).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        const box = (await dialog.boundingBox())!;
+        const apply = (await dialog.getByRole('button', { name: /Apply/ }).boundingBox())!;
+        expect(box.x, `x ${w}`).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, `right ${w}`).toBeLessThanOrEqual(w);
+        expect(box.y, `top ${w}`).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height, `bottom ${w}`).toBeLessThanOrEqual(h);
+        expect(apply.y + apply.height).toBeLessThanOrEqual(h);
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+      }
+    }
+  });
+});

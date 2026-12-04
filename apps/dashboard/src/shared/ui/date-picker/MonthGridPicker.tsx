@@ -91,7 +91,7 @@ export function MonthGridPicker({ lang, bounds, from, to, onSelectRange }: Month
                   : inRange
                     ? 'var(--surface-hover)'
                     : 'var(--bg)',
-                color: isEdge ? '#ffffff' : 'var(--text)',
+                color: isEdge ? 'var(--on-accent)' : 'var(--text)',
               }}
             >
               {label}

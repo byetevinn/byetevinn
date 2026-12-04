@@ -30,6 +30,7 @@ Fonte de verdade visual: [design system existente](docs/design/design-system.md)
 - Nunca atribuir cores ou ícones ad-hoc em componentes ou renderizadores SVG; usar `getMetricVisual` e `metricSemanticColor`. Ex.: PRs criados usam verde (`GitPullRequest`), PRs integrados usam violeta (`GitMerge`), PRs fechados sem merge usam vermelho (`GitPullRequestClosed`).
 - Seletor de métrica da Atividade usa `MetricSelect` (listbox acessível; select nativo não renderiza SVG): ícone e cor de `MetricIcon`/catálogo em todas as opções e no trigger, teclado (setas, Home/End, Enter, Escape, digitação), alvos 44px mobile/32px desktop e URL/filtros preservados.
 - Seleção temporal unificada via `DateRangePicker` (`@daypicker/react` v10 + `TZDate` em `America/Sao_Paulo`, carregado sob demanda em `DateRangePopover`), com abas Dias / Meses / Anos, presets contextuais e agregação estrita de células completas sem pro-rata nem soma de métricas não aditivas.
+- O popover do calendário é renderizado em portal com `position: fixed` calculado por `computePlacement` (clamp horizontal, flip vertical, altura máxima, 2 meses só se couber 760px, rolagem interna e rodapé sempre visível). Estilos do DayPicker ficam sob `.ui-calendar` (carregamento lazy sobrescreve `.rdp-root`); texto sobre acento usa `--on-accent`, nunca `#fff`.
 
 ## Critérios de aceite visual
 

@@ -2,7 +2,7 @@ import '@daypicker/react/style.css';
 import { DayPicker, type DateRange } from '@daypicker/react';
 import { enUS } from '@daypicker/react/locale/en-US';
 import { ptBR } from '@daypicker/react/locale/pt-BR';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { tr, type Lang } from '../../i18n/i18n.js';
 import {
   countDaysInclusive,
@@ -18,6 +18,7 @@ import {
   type PresetId,
 } from '../../data/date-range-presets.js';
 import { SegmentedControl } from '../SegmentedControl.js';
+import { usePopoverPlacement } from './popover-placement.js';
 import { MonthGridPicker } from './MonthGridPicker.js';
 import { YearGridPicker } from './YearGridPicker.js';
 
@@ -28,6 +29,7 @@ interface DateRangePopoverProps {
   defaultSelection: DateSelection;
   onApply: (next: DateSelection) => void;
   onCancel: () => void;
+  anchorRef: RefObject<HTMLElement | null>;
 }
 
 const PRESET_ORDER: ReadonlyArray<{ id: PresetId; labelKey: string }> = [
@@ -48,18 +50,13 @@ export default function DateRangePopover({
   defaultSelection,
   onApply,
   onCancel,
+  anchorRef,
 }: DateRangePopoverProps) {
   const [mode, setMode] = useState<PickerMode>(bounds.dailyAvailable ? 'days' : 'months');
   const [draft, setDraft] = useState<DateSelection>(initial);
-  const [isWide, setIsWide] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
-  );
-
-  useEffect(() => {
-    const onResize = () => setIsWide(window.innerWidth >= 768);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => dialogRef.current?.focus({ preventScroll: true }), []);
+  const { style: placement, wide: isWide } = usePopoverPlacement(anchorRef);
 
   const selectedRange: DateRange | undefined =
     draft.from && draft.to
@@ -76,11 +73,18 @@ export default function DateRangePopover({
   return (
     <div
       role="dialog"
+      ref={dialogRef}
+      tabIndex={-1}
+      data-calendar-popover=""
       aria-label={tr(lang, 'picker.dialogLabel')}
-      className="ui-dropdown fixed inset-x-3 top-20 z-50 max-h-[82vh] overflow-y-auto rounded-lg border p-3 shadow-xl sm:absolute sm:inset-x-auto sm:top-full sm:left-0 sm:mt-1.5 sm:w-[700px] sm:max-w-[92vw]"
-      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      className="ui-dropdown ui-calendar fixed z-50 flex flex-col rounded-lg border shadow-xl focus:outline-none"
+      style={{
+        backgroundColor: 'var(--surface)',
+        borderColor: 'var(--border)',
+        ...placement,
+      }}
     >
-      <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 sm:flex-row">
         <div
           className="flex flex-wrap gap-1 border-b pb-2 sm:w-44 sm:shrink-0 sm:flex-col sm:border-r sm:border-b-0 sm:pr-3 sm:pb-0"
           style={{ borderColor: 'var(--border)' }}
@@ -196,7 +200,7 @@ export default function DateRangePopover({
       </div>
 
       <div
-        className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-3 py-2.5"
         style={{ borderColor: 'var(--border)' }}
       >
         <button
@@ -224,7 +228,7 @@ export default function DateRangePopover({
             style={{
               backgroundColor: 'var(--accent)',
               borderColor: 'var(--accent)',
-              color: '#ffffff',
+              color: 'var(--on-accent)',
             }}
           >
             {tr(lang, 'picker.apply')}

@@ -1,4 +1,5 @@
 import { CalendarDays, ChevronDown } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { PublicDataset } from '@byetevinn/contracts';
 import { tr, type Lang } from '../../i18n/i18n.js';
@@ -36,7 +37,9 @@ export function DateRangePicker({
   useEffect(() => {
     if (!open) return;
     const onDocClick = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Element;
+      if (rootRef.current?.contains(target) || target.closest?.('[data-calendar-popover]')) return;
+      setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -75,34 +78,37 @@ export function DateRangePicker({
         <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
       </button>
 
-      {open && (
-        <Suspense
-          fallback={
-            <div
-              className="absolute left-0 z-50 mt-1.5 rounded-lg border px-4 py-3 text-xs shadow-lg"
-              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-            >
-              {tr(lang, 'state.loading')}
-            </div>
-          }
-        >
-          <LazyPopover
-            lang={lang}
-            bounds={bounds}
-            initial={value}
-            defaultSelection={defaultSelection}
-            onCancel={() => {
-              setOpen(false);
-              triggerRef.current?.focus();
-            }}
-            onApply={(next) => {
-              onChange(next);
-              setOpen(false);
-              triggerRef.current?.focus();
-            }}
-          />
-        </Suspense>
-      )}
+      {open &&
+        createPortal(
+          <Suspense
+            fallback={
+              <div
+                className="fixed left-3 top-20 z-50 rounded-lg border px-4 py-3 text-xs shadow-lg"
+                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+              >
+                {tr(lang, 'state.loading')}
+              </div>
+            }
+          >
+            <LazyPopover
+              lang={lang}
+              bounds={bounds}
+              anchorRef={triggerRef}
+              initial={value}
+              defaultSelection={defaultSelection}
+              onCancel={() => {
+                setOpen(false);
+                triggerRef.current?.focus();
+              }}
+              onApply={(next) => {
+                onChange(next);
+                setOpen(false);
+                triggerRef.current?.focus();
+              }}
+            />
+          </Suspense>,
+          document.body,
+        )}
     </div>
   );
 }
