@@ -65,3 +65,25 @@ Repositório **público** (workflow e `generated` públicos, estado em repositó
 # Evidências de homologação visual (local, sintéticas)
 
 `PREVIEW_SCREENSHOT_DIR=.evidence/screenshots pnpm --filter @byetevinn/dashboard test:e2e` (com `VITE_PREVIEW_FIXTURE=true pnpm --filter @byetevinn/dashboard build` antes) executa os smoke tests em todas as áreas, EN/PT-BR, claro/escuro e 5 larguras (360–1440 px: sem overflow horizontal) e grava screenshots de 390 px em `.evidence/` (ignorado pelo Git). **Todas as imagens usam dados sintéticos** (o aviso de prévia aparece nelas): não são evidência de métricas reais e nada disso vai ao perfil nem à branch `generated`. Não cobre contraste automatizado nem leitores de tela.
+
+# Ciclo de publicação simulado (medido em 2026-12-04)
+
+Reproduzir: `pnpm exec tsx scripts/bench/publication.ts 7` e `pnpm exec tsx scripts/bench/cycle.ts 5`. Ambiente: Node 24.18, WSL2 (16 núcleos), disco local com `fsync`; dados **sintéticos**; API **simulada** (latência zero: mede só o processamento local, nunca o GitHub real); Git local temporário (remoto bare em disco). Mediana das amostras.
+
+| Etapa (bundle de 24 SVGs + dataset + status + manifesto, 86 KB)                               |         Mediana |
+| --------------------------------------------------------------------------------------------- | --------------: |
+| Bundle completo                                                                               |           33 ms |
+| Bundle com status-only (render seletivo: 12 renderizados, 12 reaproveitados)                  |           34 ms |
+| Bundle sem mudança (24 reaproveitados)                                                        |           26 ms |
+| Git: primeira publicação (27 arquivos)                                                        |          144 ms |
+| Git: status-only (poucos arquivos)                                                            |          125 ms |
+| Git: no-op (sem commit)                                                                       |           32 ms |
+| Ciclo CLI: sync completo de 200 commits (502 requisições simuladas, persistência com `fsync`) |          11,0 s |
+| Ciclo CLI: repetição na mesma janela (sobreposição de 24 h)                                   |          13,6 s |
+| Publicador (intenção, push, verificação, registro): completo / no-op                          | 440 ms / 238 ms |
+
+Leituras honestas:
+
+- O render seletivo **não reduz o tempo** de forma mensurável (os SVGs são baratos; a validação domina); seu ganho é **menos arquivos reescritos/commitados** (status-only não toca `monthly` nem banners), comprovado por teste.
+- O custo do ciclo simulado é dominado por persistência durável (checkpoint por página, `fsync`), não pela API simulada nem pelo gate. A checagem de posse do lock (fencing) custava ~30 % nesse cenário quando renovava a cada escrita (14,3 s); passou a ler o lock a cada escrita e só reescrevê-lo a cada 1/3 da concessão (10,9 s). Latência real da API e do runner **continuam desconhecidas**.
+- Tamanho do bundle do dashboard (preview): `index` 398 KB (118 KB gzip), `charts` 412 KB (112 KB gzip), `i18n` 55 KB (17 KB), CSS 13 KB (3,5 KB); total `dist` ≈ 884 KB.
