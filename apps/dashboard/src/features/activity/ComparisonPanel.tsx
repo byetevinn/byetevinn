@@ -1,7 +1,6 @@
-import type { MetricId } from '@byetevinn/contracts';
 import type { CompareSide } from '../../shared/data/compare-selection.js';
 import type { ComparisonModel } from '../../shared/data/comparison-engine.js';
-import { formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
+import { formatNumber, tr, type Lang } from '../../shared/i18n/i18n.js';
 
 const style = { backgroundColor: 'var(--surface)', borderColor: 'var(--border)' } as const;
 
@@ -25,11 +24,11 @@ function Side({ lang, name, side }: { lang: Lang; name: string; side: CompareSid
 /** Both sides, the difference and — when the comparison is not valid — the explicit reason. */
 export function ComparisonPanel({
   lang,
-  metric,
+  title,
   model,
 }: {
   lang: Lang;
-  metric: MetricId;
+  title: string;
   model: ComparisonModel;
 }) {
   const { a, b, result, granularity } = model.outcome;
@@ -49,7 +48,7 @@ export function ComparisonPanel({
       aria-label={tr(lang, 'cmp.title')}
     >
       <p className="mb-2 font-medium" style={{ color: 'var(--text-muted)' }}>
-        {tr(lang, 'cmp.title')} — {metricLabel(lang, metric)} ({tr(lang, granKey)})
+        {tr(lang, 'cmp.title')} — {title} ({tr(lang, granKey)})
       </p>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Side lang={lang} name="A" side={a} />
@@ -90,7 +89,12 @@ export function ComparisonPanel({
           {tr(lang, noteKey)}
         </p>
       )}
-      {!result.comparable && !summary.durationMismatch && (
+      {summary.openPeriod && (
+        <p className="mt-2" style={{ color: 'var(--text-muted)' }} role="status">
+          {tr(lang, 'cmp.reason.open_period')}
+        </p>
+      )}
+      {!result.comparable && !summary.durationMismatch && !summary.openPeriod && (
         <p className="mt-2" style={{ color: 'var(--text-muted)' }} role="status">
           {tr(lang, `cmp.reason.${result.reason ?? 'unavailable'}`)}
         </p>
