@@ -68,6 +68,10 @@ export interface PipelineConfig {
   dailyGranularity?: boolean;
   /** Proven by the producer: every disclosed source is public (no private aggregates, no official calendar). */
   publicOrigin?: boolean;
+  /** Local-only aggregation (e.g. own private repos): never publishable remotely. */
+  localOnly?: boolean;
+  /** Emits every covered month since `firstDay` (used by local-only view). */
+  allMonths?: boolean;
   /** Scope restrictions that remain even when coverage is complete (e.g. default branch only). */
   coverageLimits?: Partial<
     Record<SourceId, Array<'default-branch-only' | 'official-scope-unverified'>>
@@ -224,10 +228,12 @@ async function execute(
       languages,
       policy: { minCount: 5, ...cfg.policy, publicOrigin: cfg.publicOrigin === true },
       dataScope,
+      ...(cfg.localOnly && { localOnly: true }),
+      ...(cfg.allMonths && { allMonths: true }),
       granularity: {
         day: !cfg.dailyGranularity
           ? 'unavailable'
-          : cfg.publicOrigin
+          : cfg.publicOrigin || cfg.localOnly
             ? 'available'
             : 'not-authorized',
         month: 'available',

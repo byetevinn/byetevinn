@@ -322,4 +322,33 @@ describe('languages of authored changes (observed-changes)', () => {
       lang(buildDataset(input([many])).dataset).reduce((a, l) => a + l.percent, 0),
     ).toBeLessThanOrEqual(100);
   });
+
+  it('F01: retains 25 months by default and emits all covered months when allMonths is true', () => {
+    const cov: Coverage[] = [
+      { source: 'commits', status: 'complete', from: '2021-11-28', to: '2026-12-04' },
+    ];
+    const baseInput = {
+      ...input([]),
+      generatedAt: '2026-12-04T15:00:00Z',
+      coverage: cov,
+    };
+    const pubMonths = buildDataset(baseInput).dataset.periods.filter(
+      (p) => p.period.granularity === 'month',
+    );
+    expect(pubMonths).toHaveLength(25);
+    expect(pubMonths[0]?.period).toEqual({ granularity: 'month', month: '2024-12' });
+
+    const local = buildDataset({
+      ...baseInput,
+      synthetic: false,
+      dataScope: 'private-aggregates',
+      localOnly: true,
+      allMonths: true,
+    }).dataset;
+    expect(local.localOnly).toBe(true);
+    const localMonths = local.periods.filter((p) => p.period.granularity === 'month');
+    expect(localMonths).toHaveLength(62);
+    expect(localMonths[0]?.period).toEqual({ granularity: 'month', month: '2021-11' });
+    expect(localMonths.at(-1)?.period).toEqual({ granularity: 'month', month: '2026-12' });
+  });
 });

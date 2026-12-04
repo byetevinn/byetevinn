@@ -144,6 +144,8 @@ function metadataIssues(d: PublicDataset, today: string): Issue[] {
     bad('reconcile_without_full_sync', 'lastFullReconcileAt');
   if (d.synthetic !== (d.dataScope === 'synthetic'))
     out.push({ message: 'scope_synthetic_mismatch', path: ['dataScope'] });
+  if (d.localOnly === true && d.synthetic)
+    out.push({ message: 'local_only_cannot_be_synthetic', path: ['localOnly'] });
   const gran: Array<[keyof typeof d.granularity, string]> = [
     ['day', 'day'],
     ['month', 'month'],

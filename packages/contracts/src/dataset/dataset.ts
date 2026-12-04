@@ -75,6 +75,8 @@ export const PublicDatasetSchema = z
     methodologyVersion: z.string().regex(/^[A-Za-z0-9._-]{1,32}$/),
     /** True only for deterministic fixtures: never publishable as the maintainer's real metrics. */
     synthetic: z.boolean(),
+    /** True only for local-only aggregations (e.g. own private repos): never publishable remotely. */
+    localOnly: z.literal(true).optional(),
     /** Where the figures come from: public sources, authorized private aggregates, both, or fixtures. */
     dataScope: z.enum(['public-sources', 'private-aggregates', 'mixed', 'synthetic']),
     /** Which granularities are actually published (a missing one is unavailable, never zero). */

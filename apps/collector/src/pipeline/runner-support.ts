@@ -46,7 +46,6 @@ export function mergeGaps(a: readonly Gap[], b: readonly Gap[]): Gap[] {
   return [...seen.values()];
 }
 
-const DAY_MS = 86_400_000;
 const toIso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 function subtractHiatus(g: Gap, w: { from: string; to: string }): Gap[] {
@@ -160,7 +159,7 @@ export async function planBackfillWindow(
     to: cp.window.to > range.to ? cp.window.to : range.to,
   };
   const hiatus: Gap[] = [];
-  if (covered !== null && Date.parse(range.from) > Date.parse(covered) + DAY_MS + 1000) {
+  if (covered !== null && Date.parse(range.from) > Date.parse(covered) + 1000) {
     const gapFrom = toIso(Date.parse(covered) + 1000);
     const gapTo = toIso(Date.parse(range.from) - 1000);
     if (gapFrom <= gapTo) hiatus.push({ from: gapFrom, to: gapTo, reason: 'hiatus' });

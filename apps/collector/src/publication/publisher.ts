@@ -104,6 +104,16 @@ async function tolerant<T>(read: () => Promise<T>): Promise<T | undefined> {
   }
 }
 
+async function isLocalOnlyAuth(fs: StateFs): Promise<boolean> {
+  const raw = await tolerant(() => fs.read('authorization.json'));
+  if (!raw) return false;
+  try {
+    return (JSON.parse(raw) as { purpose?: unknown }).purpose === 'local-only';
+  } catch {
+    return false;
+  }
+}
+
 async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResult> {
   assertPublishBranch(o.branch);
   if (o.expectedRepo) assertOrigin(o.repoDir, o.expectedRepo);
@@ -126,6 +136,7 @@ async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResul
   // An invalidation holds until a snapshot gated AFTER it exists; only then data may flow again.
   const withdraw =
     invAt !== null && (approved === null || Date.parse(approved.generatedAt) <= invAt);
+  if (!withdraw && (await isLocalOnlyAuth(fs))) throw new IntentError('no-approved');
   if (!withdraw && approvedFailure !== undefined) throw approvedFailure;
   if (!withdraw && approved === null) throw new IntentError('no-approved');
 

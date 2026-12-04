@@ -54,6 +54,8 @@ export interface PublishInput {
     reconcileFull: boolean;
   };
   dataScope?: PublicDataset['dataScope'];
+  localOnly?: boolean;
+  allMonths?: boolean;
   granularity?: PublicDataset['granularity'];
   policy?: SuppressionPolicy | undefined;
   /** Trusted-boundary key (>= 32 chars) used to seal the approved snapshot; never persisted. */
@@ -146,11 +148,17 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
           languages: i.languages,
           synthetic: i.synthetic,
           ...(i.dataScope && { dataScope: i.dataScope }),
+          ...(i.localOnly && { localOnly: true }),
+          ...(i.allMonths && { allMonths: true }),
           ...(i.granularity && { granularity: i.granularity }),
         },
         i.state,
       ).dataset,
-      { authorized: i.authorized, allowSynthetic: i.synthetic },
+      {
+        authorized: i.authorized,
+        allowSynthetic: i.synthetic,
+        allowLocalOnly: i.localOnly === true,
+      },
       { previous: gatePrevious, ...(i.policy && { policy: i.policy }) },
     );
   const provisional = run(false);
