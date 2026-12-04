@@ -160,11 +160,16 @@ async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResul
       return r.status === 'dry-run' ? r : { status: 'unchanged' };
     }
     if (!withdraw) {
-      // `push` resumes the persisted intent: the FIRST attempt must match it exactly. Any other
-      // case (begin/all, or a bundle rebuilt after a conflict) persists a new intent before pushing.
-      const resume = o.phase === 'push' && n === 0;
-      if (!resume) await beginIntent(fs, bundle, approved!, o.nowIso);
-      await assertIntentMatches(fs, bundle, approved!);
+      if (o.phase === 'push') {
+        // `--phase push` requires the intent to ALREADY be durably persisted (and pushed to the
+        // private remote in `--phase begin`). If a conflict forced a retry (n > 0), abort so
+        // the caller persists a new intent remotely before retrying the push.
+        if (n > 0) return { status: 'stale-base' };
+        await assertIntentMatches(fs, bundle, approved!);
+      } else {
+        await beginIntent(fs, bundle, approved!, o.nowIso);
+        await assertIntentMatches(fs, bundle, approved!);
+      }
     }
     if (o.phase === 'begin') return { status: 'pending' };
 
