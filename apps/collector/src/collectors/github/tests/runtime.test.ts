@@ -315,5 +315,32 @@ describe('live runtime (fake GitHub)', () => {
     expect(approved.granularity.day).toBe('available');
     const hist = approved.periods.find((p: any) => p.period.granularity === 'history');
     expect(hist.metrics.commitsObserved).toEqual({ status: 'partial', value: 3 });
+
+    // A10: local-only with official:<login> acknowledged keeps official separate from observed and never publicOrigin
+    fs.files.set(
+      'authorization.json',
+      authFile({
+        purpose: 'local-only',
+        dailyGranularity: true,
+        officialAggregate: 'acknowledged',
+        collect: ['repo:1', 'repo:4', 'official:me'],
+        disclose: ['repo:1', 'repo:4', 'official:me'],
+        baselines: {
+          'repo:1': { private: false, ownerLogin: 'me' },
+          'repo:4': { private: true, ownerLogin: 'me' },
+          'official:me': { private: false, ownerLogin: 'me' },
+        },
+      }),
+    );
+    const offCfg = await live(fs, w);
+    expect(offCfg.config!.publicOrigin).toBe(false);
+    expect(offCfg.config!.localOnly).toBe(true);
+    const offRes = await runPipeline({ ...offCfg.config!, initialDays: 20 });
+    expect(offRes.exitCode).toBe(0);
+    const offApproved = JSON.parse(fs.files.get('published/approved.json')!);
+    expect(offApproved.localOnly).toBe(true);
+    const offHist = offApproved.periods.find((p: any) => p.period.granularity === 'history');
+    expect(offHist.metrics.officialContributions).toEqual({ status: 'partial', value: 3 });
+    expect(offHist.metrics.commitsObserved).toEqual({ status: 'partial', value: 3 });
   });
 });
