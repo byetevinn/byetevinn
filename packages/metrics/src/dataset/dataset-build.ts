@@ -36,6 +36,8 @@ export interface BuildInput {
   allDays?: boolean;
   /** Where the figures come from; defaults to synthetic/private-aggregates by the `synthetic` flag. */
   dataScope?: PublicDataset['dataScope'];
+  /** Optional explicit provenance scope (e.g. `account-activity`). */
+  activityScope?: PublicDataset['activityScope'];
   /** Authorized granularities; daily cells are published only when `day` is `available`. */
   granularity?: PublicDataset['granularity'];
 }
@@ -89,6 +91,7 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
     synthetic: input.synthetic ?? false,
     ...(input.localOnly ? { localOnly: true as const } : {}),
     dataScope: input.dataScope ?? (input.synthetic ? 'synthetic' : 'private-aggregates'),
+    ...(input.activityScope ? { activityScope: input.activityScope } : {}),
     granularity,
     displayTimezone: 'America/Sao_Paulo',
     sync: input.sync,

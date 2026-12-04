@@ -54,6 +54,7 @@ export interface PublishInput {
     reconcileFull: boolean;
   };
   dataScope?: PublicDataset['dataScope'];
+  activityScope?: PublicDataset['activityScope'];
   localOnly?: boolean;
   allMonths?: boolean;
   allDays?: boolean;
@@ -149,6 +150,7 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
           languages: i.languages,
           synthetic: i.synthetic,
           ...(i.dataScope && { dataScope: i.dataScope }),
+          ...(i.activityScope && { activityScope: i.activityScope }),
           ...(i.localOnly && { localOnly: true }),
           ...(i.allMonths && { allMonths: true }),
           ...(i.allDays && { allDays: true }),

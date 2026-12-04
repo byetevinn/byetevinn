@@ -79,6 +79,8 @@ export const PublicDatasetSchema = z
     localOnly: z.literal(true).optional(),
     /** Where the figures come from: public sources, authorized private aggregates, both, or fixtures. */
     dataScope: z.enum(['public-sources', 'private-aggregates', 'mixed', 'synthetic']),
+    /** Explicit provenance scope: repository-owned vs account-first local-only activity. */
+    activityScope: z.enum(['repo-owned', 'account-activity']).optional(),
     /** Which granularities are actually published (a missing one is unavailable, never zero). */
     granularity: z
       .object({ day: GranularityStatus, month: GranularityStatus, year: GranularityStatus })
@@ -103,6 +105,16 @@ export const PublicDatasetSchema = z
       const total = d.languages.filter((l) => l.basis === basis).reduce((a, l) => a + l.percent, 0);
       if (total > 100.0001)
         ctx.addIssue({ code: 'custom', message: 'languages_exceed_100', path: ['languages'] });
+    }
+    if (
+      d.activityScope === 'account-activity' &&
+      (d.localOnly !== true || d.synthetic || d.dataScope !== 'private-aggregates')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'account_activity_requires_local_only',
+        path: ['activityScope'],
+      });
     }
     try {
       for (const i of datasetIssues(d)) ctx.addIssue({ code: 'custom', ...i });

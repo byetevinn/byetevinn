@@ -13,6 +13,8 @@ export const PolicySchema = z
     publicOrigin: z.boolean().default(false),
     /** True ONLY for non-publishable local-only aggregations (fail-closed without allowLocalOnly). */
     localOnly: z.boolean().default(false),
+    /** True ONLY for account-first local-only aggregations (forbids publicOrigin). */
+    accountActivity: z.boolean().default(false),
     minLanguagePercent: z.number().min(0.5).max(50).default(1),
   })
   .strict();
@@ -25,6 +27,7 @@ export const DEFAULT_POLICY: ResolvedPolicy = {
   minLanguagePercent: 1,
   publicOrigin: false,
   localOnly: false,
+  accountActivity: false,
 };
 
 export function validatePolicy(input: unknown): ResolvedPolicy {
