@@ -5,7 +5,11 @@ import {
   confirmDisclosure,
   confirmInvalidated,
   readDisclosure,
+  INVALIDATION,
+  MAYBE_DIR,
+  PENDING,
   readInvalidation,
+  requestInvalidation,
   readPending,
 } from './disclosure.js';
 import { buildPublicBundle, validateBundle, type Bundle } from './bundle/build.js';
@@ -36,7 +40,10 @@ export interface PublisherOptions {
   fs: StateFs;
   repoDir: string;
   branch: string;
-  sealKey: string;
+  /** HMAC key of the trusted boundary. Not needed to WITHDRAW; always needed to publish data. */
+  sealKey?: string;
+  /** Records a manual invalidation inside the state lease before planning. */
+  invalidateReason?: 'manual';
   /** `owner/name` the working copy's origin must be (required for real runs by the CLI). */
   expectedRepo?: string;
   /** Business timestamp of the run (recorded in the state). NOT used for the lease. */
@@ -88,27 +95,53 @@ export async function runPublisher(o: PublisherOptions): Promise<PublisherResult
   return withStateLock(o.fs, 'publisher', o.leaseNow ?? Date.now, (fs) => execute(o, fs));
 }
 
+/** Reads a private record without letting an unreadable one stop a withdrawal. */
+async function tolerant<T>(read: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await read();
+  } catch {
+    return undefined;
+  }
+}
+
 async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResult> {
   assertPublishBranch(o.branch);
   if (o.expectedRepo) assertOrigin(o.repoDir, o.expectedRepo);
-  const approved = await loadApproved(fs, o.sealKey);
-  const inv = await readInvalidation(fs);
-  const disclosed = await readDisclosure(fs);
+  if (o.invalidateReason && !o.dryRun) await requestInvalidation(fs, o.invalidateReason, o.nowIso);
+  // An untrusted artifact (bad seal, rotated key, corrupt snapshot) can never publish data, but it
+  // must not be able to stop a withdrawal either: loading failures are kept, not thrown, here.
+  let approved: Awaited<ReturnType<typeof loadApproved>> = null;
+  let approvedFailure: unknown;
+  if (o.sealKey)
+    try {
+      approved = await loadApproved(fs, o.sealKey);
+    } catch (e) {
+      approvedFailure = e;
+    }
+  const invRaw = await fs.read(INVALIDATION);
+  const inv = invRaw === null ? null : await tolerant(() => readInvalidation(fs));
+  // Unreadable invalidation record: read as "invalidated at the end of time" (always withdraw).
+  const invAt = invRaw === null ? null : inv ? Date.parse(inv.at) : Number.POSITIVE_INFINITY;
+  const disclosed = await tolerant(() => readDisclosure(fs));
   // An invalidation holds until a snapshot gated AFTER it exists; only then data may flow again.
   const withdraw =
-    inv !== null && (approved === null || Date.parse(approved.generatedAt) <= Date.parse(inv.at));
+    invAt !== null && (approved === null || Date.parse(approved.generatedAt) <= invAt);
+  if (!withdraw && approvedFailure !== undefined) throw approvedFailure;
   if (!withdraw && approved === null) throw new IntentError('no-approved');
-  if (withdraw && disclosed === null && !approved) return { status: 'unchanged' }; // nothing was ever disclosed: nothing to withdraw
 
   const attempts = o.maxAttempts ?? 3;
   let last: PublisherResult = { status: 'stale-base' };
   for (let n = 0; n < attempts; n++) {
     const remote = readRemoteFiles(o.repoDir, o.branch);
+    if (withdraw && !(await mayBePublic(fs, disclosed, remote))) return { status: 'unchanged' };
     const bundle = withdraw
       ? buildInvalidationBundle({
           snapshotSha256: disclosed?.record.snapshotSha256 ?? '0'.repeat(64),
           methodologyVersion:
-            disclosed?.record.methodologyVersion ?? approved?.methodologyVersion ?? 'm1',
+            disclosed?.record.methodologyVersion ??
+            statusOf(remote)?.methodologyVersion ??
+            approved?.methodologyVersion ??
+            'm1',
           previousStatus: statusOf(remote),
           nowIso: o.nowIso,
         })
@@ -172,7 +205,7 @@ async function alreadyPublic(
   approved: Awaited<ReturnType<typeof loadApproved>>,
 ): Promise<PublisherResult | null> {
   if (!sameFiles(remote, bundle.files)) return null;
-  const rec = (await readDisclosure(fs))?.record;
+  const rec = (await tolerant(() => readDisclosure(fs)))?.record;
   const manifest = sha256Hex(bundle.files.get('data/manifest.json')!);
   const recorded = withdraw
     ? rec?.state === 'invalidated'
@@ -193,3 +226,14 @@ async function alreadyPublic(
 }
 
 const manifestOf = (b: Bundle): string => sha256Hex(b.files.get('data/manifest.json')!);
+
+/** Evidence that something may be public: a private record of it, or data still on the remote. */
+async function mayBePublic(
+  fs: StateFs,
+  disclosed: unknown,
+  remote: ReadonlyMap<string, string>,
+): Promise<boolean> {
+  if (disclosed) return true;
+  if ((await fs.read(PENDING)) !== null || (await fs.list(MAYBE_DIR)).length > 0) return true;
+  return [...remote.keys()].some((k) => k !== 'data/status.json' && k !== 'data/manifest.json');
+}

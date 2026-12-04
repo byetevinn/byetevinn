@@ -49,7 +49,7 @@ Sequência operacional (o template do workflow faz exatamente isto):
 
 Estados de um snapshot: candidato → aprovado (`approved.json`, interno) → pendente (`pending.json`) → divulgado (`disclosed.json`) → invalidado (`invalidation.json`). O gate de privacidade usa o histórico **divulgado** (ou pendente, de forma conservadora), nunca um aprovado que não foi publicado.
 
-`pnpm publish:validate` e `pnpm publish:dry-run` não gravam nada. `publish:run` e `publish:invalidate` exigem `BYETEVINN_PUBLISH_ENABLED=1` e `BYETEVINN_SEAL_KEY`. Crie a branch `generated` (órfã, só `data/` e `svg/`) **[mantenedor]** antes do primeiro `publish:run`.
+`pnpm publish:validate` e `pnpm publish:dry-run` não gravam nada. `publish:run` e `publish:invalidate` exigem `BYETEVINN_PUBLISH_ENABLED=1` e `BYETEVINN_PUBLIC_REPO=owner/nome` (o `origin` da cópia precisa ser esse repositório; só a branch `generated` é aceita; edições locais não commitadas recusam a execução). `publish:run` também exige `BYETEVINN_SEAL_KEY`; **a retirada não depende dela** (`publish:invalidate` funciona sem chave). Crie a branch `generated` (órfã, só `data/` e `svg/`) **[mantenedor]** antes do primeiro `publish:run`.
 
 Códigos de saída do publicador: **0** publicado, inalterado (no-op legítimo), dry-run, recuperado, invalidado ou intenção registrada · **1** erro (selo inválido, estado adulterado, fronteira Git violada) · **3** desativado · **4** rejeitado (`conflict`: o remoto recusou como não fast-forward; `refused`: recusa não recuperável, p.ex. permissão) · **5** base obsoleta após as tentativas · **64** uso. Conflitos recuperáveis re-sincronizam, reconstroem e revalidam até 3 vezes; nunca há force push.
 
@@ -82,6 +82,7 @@ Só após a publicação autorizada: CORS (`raw.githubusercontent.com`), cache d
 ## 10. Revogação, invalidação, rollback e desativação emergencial
 
 - **Revogar a autorização** (`authorized: false`): a coleta bloqueia (saída 3) e, se algo já foi divulgado (ou está pendente), registra `published/invalidation.json`; o próximo `publish:run` **retira** os dados.
+- **Retirada com artefato não confiável**: selo ausente/errado, chave rotacionada, snapshot ilegível ou registros privados corrompidos **não impedem** a retirada (registro de invalidação ilegível é lido como "retirar"); eles nunca permitem publicar dados novos. A revogação registra a invalidação sempre que houver estado publicado (a existência de dados no remoto também basta para retirar, mesmo sem registro de divulgação). Falha transitória de API/rede não é revogação.
 - **Invalidar manualmente**: `pnpm publish:invalidate --state … --repo …` (mesma chave/chave de liberação). O pacote de retirada remove `data/approved.json` e todos os SVGs da cabeça da `generated`, deixa o manifesto vazio e um `status.json` com `invalidated: true`, `status: unavailable`, sem motivo nem fonte. Repetir é um no-op.
 - **Efeito no dashboard** (política fail-closed): `invalidated`, status ausente/corrompido e HTTP 401/403/410 bloqueiam e descartam o snapshot anterior; só falha **transitória** (rede, 429, 5xx, timeout) mantém um snapshot já validado, marcado como obsoleto. Há uma segunda leitura do status após ler os dados (corrida).
 - **Fim da invalidação**: um snapshot **novo**, gerado depois dela e re-aprovado pelo gate (com histórico `invalidated`), é publicado normalmente e encerra a invalidação.

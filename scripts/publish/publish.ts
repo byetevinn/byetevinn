@@ -3,7 +3,6 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadSealedDataset } from '@byetevinn/privacy';
 import { createNodeFs } from '@byetevinn/storage';
-import { requestInvalidation } from '../../apps/collector/src/publication/disclosure.js';
 import {
   runPublisher,
   type PublisherResult,
@@ -153,17 +152,18 @@ export async function runPublish(
     }
     return { code: EXIT.ok, message: `${summary}; staged in ${a.out}` };
   }
-  if (!key) throw new Error('BYETEVINN_SEAL_KEY is required');
+  // Publishing data needs the seal key; WITHDRAWING must work without it (rotated/lost key, bad seal).
+  if (!key && a.command !== 'invalidate') throw new Error('BYETEVINN_SEAL_KEY is required');
   const pin = env['BYETEVINN_PUBLIC_REPO'];
   if (real && !pin)
     throw new Error('BYETEVINN_PUBLIC_REPO (owner/name) is required for real publication');
   const fs = createNodeFs(resolve(a.state));
-  if (a.command === 'invalidate') await requestInvalidation(fs, 'manual', nowIso);
   const r = await runPublisher({
     fs,
     repoDir: resolve(a.repo!),
     branch: a.branch,
-    sealKey: key,
+    ...(key && { sealKey: key }),
+    ...(a.command === 'invalidate' && { invalidateReason: 'manual' as const }),
     nowIso,
     dryRun: !real,
     phase: a.phase,
