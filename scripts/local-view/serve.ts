@@ -1,6 +1,6 @@
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const MIME: Record<string, string> = {
@@ -15,6 +15,23 @@ const MIME: Record<string, string> = {
 
 const ALLOWED_DATA_FILES = new Set(['approved.json', 'manifest.json', 'status.json']);
 const FORBIDDEN_STATE_MARKERS = ['authorization.json', 'published/seal.json', 'lock'];
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+function isAllowedHost(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return true;
+  const host = hostHeader.startsWith('[')
+    ? hostHeader.slice(0, hostHeader.indexOf(']') + 1)
+    : hostHeader.split(':')[0]!;
+  return LOOPBACK_HOSTS.has(host.toLowerCase());
+}
+
+function isSafeNonSymlinkInside(rootReal: string, candidate: string): boolean {
+  if (!candidate.startsWith(rootReal + sep)) return false;
+  if (!existsSync(candidate)) return false;
+  if (lstatSync(candidate).isSymbolicLink()) return false;
+  const real = realpathSync(candidate);
+  return real.startsWith(rootReal + sep) && statSync(real).isFile();
+}
 
 export function assertSafeStagingDir(dataDir: string): void {
   const root = resolve(dataDir);
@@ -45,11 +62,15 @@ export function createLocalViewHandler(opts: {
   distDir: string;
   basePath?: string;
 }): (req: IncomingMessage, res: ServerResponse) => void {
-  const dataRoot = resolve(opts.dataDir, 'data');
-  const distRoot = resolve(opts.distDir);
+  const dataRoot = realpathSync(resolve(opts.dataDir, 'data'));
+  const distRoot = realpathSync(resolve(opts.distDir));
   const base = opts.basePath ?? '/byetevinn/';
 
   return (req, res) => {
+    if (!isAllowedHost(req.headers.host)) {
+      res.writeHead(403).end();
+      return;
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405).end();
       return;
@@ -71,15 +92,15 @@ export function createLocalViewHandler(opts: {
         return;
       }
       const target = resolve(dataRoot, name);
-      if (!target.startsWith(dataRoot) || !existsSync(target)) {
-        res.writeHead(404).end();
+      if (!isSafeNonSymlinkInside(dataRoot, target)) {
+        res.writeHead(403).end();
         return;
       }
       sendFile(res, target);
       return;
     }
     const candidate = resolve(distRoot, rel === '' || rel === '.' ? 'index.html' : rel);
-    if (candidate.startsWith(distRoot) && existsSync(candidate) && statSync(candidate).isFile()) {
+    if (isSafeNonSymlinkInside(distRoot, candidate)) {
       sendFile(res, candidate);
       return;
     }
@@ -88,7 +109,7 @@ export function createLocalViewHandler(opts: {
       return;
     }
     const fallback = join(distRoot, 'index.html');
-    if (existsSync(fallback)) sendFile(res, fallback);
+    if (isSafeNonSymlinkInside(distRoot, fallback)) sendFile(res, fallback);
     else res.writeHead(404).end();
   };
 }
