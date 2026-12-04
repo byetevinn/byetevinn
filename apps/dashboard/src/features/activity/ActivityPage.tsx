@@ -9,6 +9,7 @@ import {
 } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { metricLabel, tr } from '../../shared/i18n/i18n.js';
+import { MetricSelect } from '../../shared/ui/MetricSelect.js';
 import { StateBanner } from '../../shared/ui/StateBanner.js';
 import { selectionFor } from '../export/export-utils.js';
 import { CompareFields } from './CompareFields.js';
@@ -75,18 +76,12 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <Field label={tr(lang, 'filter.metric')}>
-          <select
+          <MetricSelect
+            lang={lang}
             value={metric}
-            onChange={(e) => onChange({ metric: e.target.value as MetricId })}
-            className="ui-control rounded border px-2 py-1.5 text-sm"
-            style={controlStyle}
-          >
-            {EXPLORER_METRICS.map((m) => (
-              <option key={m} value={m}>
-                {metricLabel(lang, m)}
-              </option>
-            ))}
-          </select>
+            options={EXPLORER_METRICS}
+            onChange={(next) => onChange({ metric: next })}
+          />
         </Field>
 
         <Field label={tr(lang, 'filter.granularity')}>

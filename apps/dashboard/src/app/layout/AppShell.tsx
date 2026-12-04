@@ -4,6 +4,7 @@ import { useApp, type AreaId } from '../providers/AppContext.js';
 import { tr } from '../../shared/i18n/i18n.js';
 import { LanguageMenu } from '../../shared/ui/LanguageMenu.js';
 import { ThemeSegmented } from '../../shared/ui/ThemeSegmented.js';
+import { useHeaderScrollPadding } from './useHeaderScrollPadding.js';
 
 interface AppShellProps {
   children: ReactNode;
@@ -32,6 +33,7 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  useHeaderScrollPadding(menuRef);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -89,7 +91,7 @@ export function AppShell({
               onClick={onRefresh}
               disabled={refreshing}
               aria-busy={refreshing}
-              className="ui-control inline-flex h-11 w-9 items-center justify-center gap-1.5 rounded-md border text-xs font-medium sm:h-9 sm:w-auto sm:min-w-[116px] sm:px-2.5"
+              className="ui-control inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-md border text-xs font-medium sm:h-9 sm:w-auto sm:min-w-[116px] sm:px-2.5"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
               aria-label={refreshing ? tr(lang, 'action.refreshing') : tr(lang, 'action.refresh')}
               title={refreshing ? tr(lang, 'action.refreshing') : tr(lang, 'action.refresh')}
@@ -218,7 +220,7 @@ export function AppShell({
             <a
               href="https://github.com/byetevinn/byetevinn#readme"
               rel="noopener noreferrer"
-              className="inline-flex min-h-6 items-center underline"
+              className="inline-flex min-h-11 items-center underline sm:min-h-8"
               hrefLang={lang === 'pt-BR' ? 'pt-BR' : 'en'}
             >
               {tr(lang, 'footer.profile')}
