@@ -14,6 +14,7 @@ const baseFilters: UrlFilterState = {
   metric: 'commitsObserved',
   metrics: [],
   cmode: 'grouped',
+  noMetric: false,
   range: 'history',
   granularity: 'month',
   chart: 'bar',

@@ -48,7 +48,7 @@ test.describe('Activity metric picker (#133)', () => {
     for (const width of [1440, 360]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${BASE}?area=activity&lang=en&theme=dark`);
-      const trigger = page.getByRole('button', { name: /Metric/ });
+      const trigger = page.getByTestId('metric-multiselect').getByRole('button').first();
       await expect(trigger.locator('svg').first()).toBeVisible();
       await trigger.click();
       const options = page.getByRole('listbox').getByRole('option');
@@ -57,9 +57,14 @@ test.describe('Activity metric picker (#133)', () => {
       const box = await page.getByRole('listbox').boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      // single metric = clear all, then pick one; the list stays open while toggling
+      const all = page.getByRole('checkbox', { name: /Clear all|Select all/ });
+      await all.click(); // mixed -> all
+      await all.click(); // all -> none
       await page.getByRole('option', { name: /^PRs created/ }).click();
       await expect(page).toHaveURL(/metric=prsCreated/);
       await expect(trigger).toContainText('PRs created');
+      await page.keyboard.press('Escape');
       await expect(trigger).toBeFocused();
     }
   });

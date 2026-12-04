@@ -29,6 +29,7 @@ function isIncompleteComparison(f: UrlFilterState): boolean {
 export function ExportMenu({ dataset, filters }: ExportMenuProps) {
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const incomplete = isIncompleteComparison(filters);
+  const disabled = filters.noMetric && filters.area === 'activity';
 
   const handleCsv = (): void => {
     try {
@@ -61,6 +62,7 @@ export function ExportMenu({ dataset, filters }: ExportMenuProps) {
       <button
         type="button"
         onClick={handleCsv}
+        disabled={disabled}
         className="ui-control inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs"
         style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
       >
@@ -70,12 +72,18 @@ export function ExportMenu({ dataset, filters }: ExportMenuProps) {
       <button
         type="button"
         onClick={handleJson}
+        disabled={disabled}
         className="ui-control inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs"
         style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
       >
         <Download className="h-3.5 w-3.5" aria-hidden="true" />
         {tr(filters.lang, 'action.exportJson')}
       </button>
+      {disabled && (
+        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          {tr(filters.lang, 'multi.emptyBody')}
+        </span>
+      )}
       {incomplete && (
         <span className="text-xs" style={{ color: 'var(--warning)' }}>
           {tr(filters.lang, 'export.incompleteHint')}
