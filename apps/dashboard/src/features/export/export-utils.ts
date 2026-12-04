@@ -40,25 +40,24 @@ export const selectionFor = (dataset: PublicDataset, filters: UrlFilterState): R
 
 const scopeLabel = (d: PublicDataset): string => (d.synthetic ? 'synthetic-preview' : d.dataScope);
 
+const ALLOWED_COMPARE = new Set(['none', 'prev-month', 'prev-year', 'years', 'periods']);
+
 const CSV_HEADER = [
-  'period',
-  'granularity',
+  'record_type',
+  'export_schema_version',
+  'methodology',
+  'data_scope',
   'metric',
+  'unit',
+  'granularity',
+  'coverage',
+  'period',
   'value',
   'status',
   'period_state',
   'requested_start',
   'requested_end',
-  'coverage',
-  'methodology',
-  'data_scope',
-].join(',');
-
-const CMP_CSV_HEADER = [
   'compare_mode',
-  'compare_granularity',
-  'metric',
-  'unit',
   'side_a_label',
   'side_a_start',
   'side_a_end',
@@ -73,8 +72,6 @@ const CMP_CSV_HEADER = [
   'delta',
   'ratio_percent',
   'reason',
-  'methodology',
-  'data_scope',
 ].join(',');
 
 export function metricUnit(
@@ -91,10 +88,12 @@ export function metricUnit(
       return 'commits';
     case 'prsCreated':
     case 'prsMergedAuthored':
+    case 'prsMergedByMe':
     case 'prsClosedUnmerged':
       return 'pull_requests';
     case 'issuesCreated':
     case 'issuesClosedAuthored':
+    case 'issuesClosedByMe':
       return 'issues';
     case 'reviewsSubmitted':
       return 'reviews';
@@ -103,10 +102,12 @@ export function metricUnit(
     case 'longestStreak':
       return 'days';
     case 'mergeRate':
-      return 'ratio';
+      return 'percent';
     case 'medianPrCycleSeconds':
     case 'medianIssueResolutionSeconds':
       return 'seconds';
+    case 'avgContributionsPerDay':
+      return 'contributions_per_day';
     case 'avgCommitsPerActiveDay':
       return 'commits_per_day';
     case 'avgPrsPerWeek':
@@ -118,33 +119,54 @@ export function metricUnit(
 
 export function buildCsvExport(dataset: PublicDataset, filters: UrlFilterState): string {
   const sel = selectionFor(dataset, filters);
-  const cmp = filters.compare === 'none' ? null : pickComparison(dataset, filters, sel.granularity);
+  const compareMode = ALLOWED_COMPARE.has(filters.compare) ? filters.compare : 'none';
+  const cmp =
+    compareMode === 'none'
+      ? null
+      : pickComparison(dataset, { ...filters, compare: compareMode }, sel.granularity);
   const unit = metricUnit(filters.metric);
   const scope = scopeLabel(dataset);
+  const emptyCmp = Array.from({ length: 15 }, () => '');
+  const emptySeries = Array.from({ length: 6 }, () => '');
   const rows = sel.points.map((p) => {
     // Zero and absence stay distinct: observed zero is "0", everything else carries its status.
     const value = p.value === null ? '' : String(p.value);
     return [
-      cell(p.label),
-      cell(sel.granularity),
+      cell('series'),
+      cell(EXPORT_SCHEMA_VERSION),
+      cell(dataset.methodologyVersion),
+      cell(scope),
       cell(filters.metric),
+      cell(unit),
+      cell(sel.granularity),
+      cell(sel.coverage),
+      cell(p.label),
       cell(value, true),
       cell(p.metricStatus),
       cell(p.state),
       cell(sel.requested?.start ?? ''),
       cell(sel.requested?.end ?? ''),
-      cell(sel.coverage),
-      cell(dataset.methodologyVersion),
-      cell(scope),
+      ...emptyCmp,
     ].join(',');
   });
   const lines = [CSV_HEADER, ...rows];
-  if (cmp && filters.compare !== 'none') {
+  if (cmp && compareMode !== 'none') {
+    const cmpCoverage = cmp.result.comparable
+      ? 'exact'
+      : cmp.a.coverage === 'none' && cmp.b.coverage === 'none'
+        ? 'none'
+        : 'partial';
     const cmpRow = [
-      cell(filters.compare),
-      cell(cmp.granularity),
+      cell('comparison'),
+      cell(EXPORT_SCHEMA_VERSION),
+      cell(dataset.methodologyVersion),
+      cell(scope),
       cell(filters.metric),
       cell(unit),
+      cell(cmp.granularity),
+      cell(cmpCoverage),
+      ...emptySeries,
+      cell(compareMode),
       cell(cmp.a.label),
       cell(cmp.a.interval?.start ?? ''),
       cell(cmp.a.interval?.end ?? ''),
@@ -159,10 +181,8 @@ export function buildCsvExport(dataset: PublicDataset, filters: UrlFilterState):
       cell(cmp.result.delta === null ? '' : String(cmp.result.delta), true),
       cell(cmp.result.ratioPercent === null ? '' : String(cmp.result.ratioPercent), true),
       cell(cmp.result.reason ?? ''),
-      cell(dataset.methodologyVersion),
-      cell(scope),
     ].join(',');
-    lines.push('', CMP_CSV_HEADER, cmpRow);
+    lines.push(cmpRow);
   }
   return lines.join('\n') + '\n';
 }

@@ -1,7 +1,7 @@
 import { METRIC_IDS, MetricValueSchema, PeriodSchema } from '@byetevinn/contracts';
 import { z } from 'zod';
 
-export const EXPORT_SCHEMA_VERSION = '2.2.0' as const;
+export const EXPORT_SCHEMA_VERSION = '2.3.0' as const;
 
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const OptYear = z.string().regex(/^(\d{4})?$/);
@@ -10,11 +10,7 @@ const Interval = z.object({ start: IsoDate, end: IsoDate }).strict();
 
 const CompareSideSchema = z
   .object({
-    label: z
-      .string()
-      .regex(
-        /^(\d{4}(-\d{2})?( → \d{4}-\d{2}-\d{2})?|\d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2}| → )?$/,
-      ),
+    label: z.string().regex(/^(\d{4}(-\d{2})?|\d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2})?$/),
     interval: Interval.nullable(),
     total: z.number().nullable(),
     counted: z.number().int().nonnegative(),
@@ -73,8 +69,9 @@ export const ExportSchema = z
           'reviews',
           'lines',
           'days',
-          'ratio',
+          'percent',
           'seconds',
+          'contributions_per_day',
           'commits_per_day',
           'prs_per_week',
         ]),

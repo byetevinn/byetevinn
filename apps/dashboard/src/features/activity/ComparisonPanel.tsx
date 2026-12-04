@@ -11,7 +11,7 @@ function Side({ lang, name, side }: { lang: Lang; name: string; side: CompareSid
   return (
     <div>
       <dt style={{ color: 'var(--text-muted)' }}>
-        {name}: {side.label}
+        {name}: {side.label || tr(lang, 'cmp.incompleteSide')}
       </dt>
       <dd className="text-base font-semibold tabular-nums">
         {side.total === null ? tr(lang, 'value.unavailable') : formatNumber(lang, side.total)}

@@ -62,7 +62,7 @@ function side(
   from: string,
   to: string,
 ): CompareSide {
-  const label = `${from} → ${to}`;
+  const label = isRealDate(from) && isRealDate(to) ? `${from} → ${to}` : '';
   if (!isRealDate(from) || !isRealDate(to) || from > to)
     return { label, interval: null, total: null, counted: 0, coverage: 'none' };
   const sel = selectSeries(dataset, {
@@ -156,15 +156,16 @@ export function compareYears(
   yearB: string,
 ): CompareOutcome {
   const side = (y: string): CompareSide => {
-    const rec = dataset.periods.find(
-      (p) => p.period.granularity === 'year' && String(p.period.year) === y,
-    );
+    const validYear = /^\d{4}$/.test(y);
+    const rec = validYear
+      ? dataset.periods.find((p) => p.period.granularity === 'year' && String(p.period.year) === y)
+      : undefined;
     const m = rec?.metrics[metric];
     const usable =
       rec?.state === 'complete' && m && (m.status === 'observed' || m.status === 'zero');
     return {
-      label: y,
-      interval: /^\d{4}$/.test(y) ? { start: `${y}-01-01`, end: `${y}-12-31` } : null,
+      label: validYear ? y : '',
+      interval: validYear ? { start: `${y}-01-01`, end: `${y}-12-31` } : null,
       total: usable ? m.value : null,
       counted: usable ? 1 : 0,
       coverage: usable ? 'exact' : 'none',
