@@ -23,6 +23,40 @@ interface TimeSeriesChartProps {
   color?: string;
 }
 
+/** Tooltip content in the interface language, with the value status (never a bare number). */
+function localizedTooltip(lang: Lang, data: readonly SeriesPoint[]) {
+  return function Content({
+    active,
+    label,
+  }: {
+    active?: boolean | undefined;
+    label?: string | number | undefined;
+  }) {
+    if (!active) return null;
+    const p = data.find((d) => d.label === String(label));
+    if (!p) return null;
+    return (
+      <div
+        className="rounded border px-2 py-1 text-xs"
+        style={{
+          backgroundColor: 'var(--surface)',
+          borderColor: 'var(--border)',
+          color: 'var(--text)',
+        }}
+      >
+        <p className="font-semibold">{p.label}</p>
+        <p className="tabular-nums">
+          {p.value === null ? tr(lang, 'value.unavailable') : formatNumber(lang, p.value)}
+        </p>
+        <p style={{ color: 'var(--text-muted)' }}>
+          {p.state === 'partial' ? '◐ ' : ''}
+          {tr(lang, `status.${p.metricStatus}`)}
+        </p>
+      </div>
+    );
+  };
+}
+
 export function TimeSeriesChart({
   lang,
   title,
@@ -96,9 +130,9 @@ export function TimeSeriesChart({
           <table className="w-full text-left text-xs tabular-nums">
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-muted)' }}>
-                <th className="py-2 pr-4">Period</th>
-                <th className="py-2 pr-4">Value</th>
-                <th className="py-2">Status</th>
+                <th className="py-2 pr-4">{tr(lang, 'table.period')}</th>
+                <th className="py-2 pr-4">{tr(lang, 'table.value')}</th>
+                <th className="py-2">{tr(lang, 'table.status')}</th>
               </tr>
             </thead>
             <tbody>
@@ -112,7 +146,7 @@ export function TimeSeriesChart({
                   </td>
                   <td className="py-1.5" style={{ color: 'var(--text-muted)' }}>
                     {row.state === 'partial' ? '◐ ' : ''}
-                    {row.metricStatus}
+                    {tr(lang, `status.${row.metricStatus}`)}
                   </td>
                 </tr>
               ))}
@@ -127,13 +161,7 @@ export function TimeSeriesChart({
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} />
                 <YAxis stroke="var(--text-muted)" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: 'var(--surface)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text)',
-                  }}
-                />
+                <Tooltip content={localizedTooltip(lang, data)} />
                 <Bar dataKey="value" fill={color} radius={[3, 3, 0, 0]} />
               </BarChart>
             ) : (
@@ -141,13 +169,7 @@ export function TimeSeriesChart({
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} />
                 <YAxis stroke="var(--text-muted)" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: 'var(--surface)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text)',
-                  }}
-                />
+                <Tooltip content={localizedTooltip(lang, data)} />
                 <Line
                   type="monotone"
                   dataKey="value"
