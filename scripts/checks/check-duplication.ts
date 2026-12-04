@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,35 +51,123 @@ export function parseTotals(json: string): DuplicationTotals {
     .statistics?.total;
   const num = (k: string): number => {
     const v = total?.[k];
-    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`relatório sem "${k}"`);
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0)
+      throw new Error(`relatório inválido: "${k}" deve ser inteiro não negativo`);
     return v;
   };
-  return {
+  const t = {
     lines: num('lines'),
     duplicatedLines: num('duplicatedLines'),
     sources: num('sources'),
     clones: num('clones'),
   };
+  if (t.duplicatedLines > t.lines) throw new Error('relatório incoerente: duplicadas > linhas');
+  if (t.clones > 0 && t.duplicatedLines === 0)
+    throw new Error('relatório incoerente: blocos sem linhas');
+  const pct = total?.['percentage'];
+  if (typeof pct === 'number' && Math.abs(pct - percentOf(t)) > 1e-6)
+    throw new Error('relatório incoerente: percentual diverge de duplicadas/linhas');
+  return t;
 }
 
-/** Rejects a config that lowers sensitivity below the agreed floor (mild, 5 lines, 50 tokens). */
-export function configProblems(config: Record<string, unknown>): string[] {
+/**
+ * The agreed scope of the production gate. A config that narrows `pattern`/`format`, drops an
+ * exclusion or adds one silently shrinks the denominator, so it is rejected. A legitimate change is a
+ * reviewed PR that edits this constant, `.jscpd.json` and docs/quality/duplication.md together.
+ */
+export const PRODUCTION_SCOPE = {
+  pattern: '{apps,packages,scripts}/**/*.{ts,tsx,js,jsx,mjs,cjs,css}',
+  format: ['typescript', 'tsx', 'javascript', 'jsx', 'css'],
+  gitignore: true,
+  ignore: [
+    '**/node_modules/**',
+    '**/dist/**',
+    '**/coverage/**',
+    '**/.vite/**',
+    '**/test-results/**',
+    '**/playwright-report/**',
+    '**/*.d.ts',
+    '**/tests/**',
+    '**/*.test.*',
+    '**/*.spec.*',
+    '**/fixtures/**',
+  ],
+} as const;
+
+export interface Policy {
+  /** Exact scope the config must declare (null only for isolated synthetic fixtures). */
+  scope: typeof PRODUCTION_SCOPE | null;
+  /** Directories scanned to count the files the gate must analyze. */
+  roots: readonly string[];
+  /** Share of eligible files that must appear in the report (tiny files below minTokens are skipped). */
+  minCoverage: number;
+}
+
+export const PRODUCTION: Policy = {
+  scope: PRODUCTION_SCOPE,
+  roots: ['apps', 'packages', 'scripts'],
+  minCoverage: 0.9,
+};
+
+const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && [...a].sort().join('\0') === [...b].sort().join('\0');
+
+/** Rejects a config that lowers sensitivity or changes the agreed scope. */
+export function configProblems(
+  config: Record<string, unknown>,
+  scope: Policy['scope'] = null,
+): string[] {
   const problems: string[] = [];
   if (config['mode'] !== 'mild') problems.push('mode deve ser "mild"');
   if (typeof config['minLines'] !== 'number' || config['minLines'] > MAX_MIN_LINES)
     problems.push(`minLines deve ser <= ${MAX_MIN_LINES}`);
   if (typeof config['minTokens'] !== 'number' || config['minTokens'] > MAX_MIN_TOKENS)
     problems.push(`minTokens deve ser <= ${MAX_MIN_TOKENS}`);
+  if (scope) {
+    const list = (k: string): string[] => (Array.isArray(config[k]) ? (config[k] as string[]) : []);
+    if (config['pattern'] !== scope.pattern) problems.push('pattern diverge do escopo acordado');
+    if (!sameSet(list('format'), scope.format)) problems.push('format diverge do escopo acordado');
+    if (!sameSet(list('ignore'), scope.ignore))
+      problems.push('ignore diverge das exclusões acordadas');
+    if (config['gitignore'] !== scope.gitignore)
+      problems.push('gitignore diverge do escopo acordado');
+  }
   return problems;
+}
+
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'coverage',
+  '.vite',
+  'test-results',
+  'playwright-report',
+  'tests',
+  'fixtures',
+]);
+const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|css)$/;
+
+/** Hand-written production files the gate is supposed to analyze (same exclusions as the scope). */
+export function eligibleFiles(cwd: string, roots: readonly string[]): number {
+  const walk = (dir: string): number =>
+    readdirSync(dir, { withFileTypes: true }).reduce((n, e) => {
+      if (e.isDirectory()) return n + (SKIP_DIRS.has(e.name) ? 0 : walk(join(dir, e.name)));
+      return n + (CODE.test(e.name) && !/\.(d\.ts|test\.\w+|spec\.\w+)$/.test(e.name) ? 1 : 0);
+    }, 0);
+  return roots.reduce((n, r) => n + (existsSync(join(cwd, r)) ? walk(join(cwd, r)) : 0), 0);
 }
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 
 /** Runs jscpd (report in a throwaway temp dir, never versioned) and returns the verdict. */
-export function checkDuplication(cwd: string = ROOT, configFile = '.jscpd.json'): Verdict {
+export function checkDuplication(
+  cwd: string = ROOT,
+  configFile = '.jscpd.json',
+  policy: Policy = PRODUCTION,
+): Verdict {
   const configPath = join(cwd, configFile);
   if (!existsSync(configPath)) throw new Error(`configuração ausente: ${configFile}`);
-  const problems = configProblems(JSON.parse(readFileSync(configPath, 'utf8')));
+  const problems = configProblems(JSON.parse(readFileSync(configPath, 'utf8')), policy.scope);
   if (problems.length > 0) throw new Error(`configuração enfraquecida: ${problems.join('; ')}`);
   const out = mkdtempSync(join(tmpdir(), 'jscpd-'));
   try {
@@ -93,7 +181,13 @@ export function checkDuplication(cwd: string = ROOT, configFile = '.jscpd.json')
       const why = res.error?.message ?? res.stderr.trim().split('\n').slice(-1)[0] ?? '';
       throw new Error(`jscpd falhou (status ${res.status ?? 'n/a'}): ${why}`);
     }
-    return evaluate(parseTotals(readFileSync(report, 'utf8')));
+    const totals = parseTotals(readFileSync(report, 'utf8'));
+    const eligible = eligibleFiles(cwd, policy.roots);
+    if (totals.sources < eligible * policy.minCoverage)
+      throw new Error(
+        `escopo reduzido: ${totals.sources} arquivos analisados de ${eligible} elegíveis (mínimo ${Math.round(policy.minCoverage * 100)}%)`,
+      );
+    return evaluate(totals);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
