@@ -1,6 +1,11 @@
 import { PublicDatasetSchema } from '@byetevinn/contracts';
 import { canonicalJson, findSensitiveStrings, isApprovedDataset } from '@byetevinn/privacy';
-import { assertSafeSvg, renderAll } from '@byetevinn/svg-renderer';
+import {
+  assertSafeSvg,
+  renderIncremental,
+  RENDERER_VERSION,
+  type Reuse,
+} from '@byetevinn/svg-renderer';
 import { buildManifest, sha256Hex, verifyManifest } from './manifest.js';
 import { PublicStatusSchema, buildStatus, type PublicStatus } from './status.js';
 
@@ -19,9 +24,13 @@ export interface BuildInput {
   /** Previous snapshot hash, to know whether content changed. */
   previousSnapshotSha256?: string | null;
   nowIso: string;
+  /** Verified files of the previous publication: images whose inputs did not change are reused, not re-rendered. */
+  reuse?: Reuse;
 }
 
 export interface Bundle {
+  /** Effective work of the SVG stage (for measurement and tests). */
+  render?: { rendered: number; reused: number };
   files: Map<string, string>;
   snapshotSha256: string;
   status: PublicStatus;
@@ -40,10 +49,10 @@ export function buildPublicBundle(i: BuildInput): Bundle {
   const dataset = canonicalJson(d) + '\n';
   const snapshotSha256 = sha256Hex(dataset);
   const content = new Map<string, string>([['data/approved.json', dataset]]);
-  for (const r of renderAll(i.approved, { preview: false }))
-    content.set(r.path.replace(/^generated\//, ''), r.svg);
+  const inc = renderIncremental(i.approved, { preview: false }, i.reuse);
+  for (const r of inc.items) content.set(r.path.replace(/^generated\//, ''), r.svg);
 
-  const manifest = buildManifest(content, snapshotSha256, d.methodologyVersion);
+  const manifest = buildManifest(content, snapshotSha256, d.methodologyVersion, RENDERER_VERSION);
   const changed = i.previousSnapshotSha256 !== snapshotSha256;
   const lastPublicationAt = changed ? i.nowIso : (i.previousStatus?.lastPublicationAt ?? i.nowIso);
   const status = buildStatus(d, snapshotSha256, lastPublicationAt);
@@ -52,7 +61,12 @@ export function buildPublicBundle(i: BuildInput): Bundle {
   files.set('data/manifest.json', canonicalJson(manifest) + '\n');
   files.set('data/status.json', canonicalJson(status) + '\n');
   validateBundle(files);
-  return { files, snapshotSha256, status };
+  return {
+    files,
+    snapshotSha256,
+    status,
+    render: { rendered: inc.rendered, reused: inc.reused },
+  };
 }
 
 /** Whole-set validation, reusable by consumers and by the recovery path. Throws on any problem. */
