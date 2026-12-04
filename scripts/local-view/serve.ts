@@ -1,0 +1,116 @@
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { extname, join, normalize, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+const ALLOWED_DATA_FILES = new Set(['approved.json', 'manifest.json', 'status.json']);
+const FORBIDDEN_STATE_MARKERS = ['authorization.json', 'published/seal.json', 'lock'];
+
+export function assertSafeStagingDir(dataDir: string): void {
+  const root = resolve(dataDir);
+  for (const marker of FORBIDDEN_STATE_MARKERS) {
+    if (existsSync(join(root, marker))) {
+      throw new Error(`Refusing to serve private state directory (found ${marker})`);
+    }
+  }
+  for (const reqFile of ALLOWED_DATA_FILES) {
+    if (!existsSync(join(root, 'data', reqFile))) {
+      throw new Error(`Missing staged aggregate file: data/${reqFile}`);
+    }
+  }
+}
+
+function sendFile(res: ServerResponse, filePath: string): void {
+  const ext = extname(filePath);
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] ?? 'application/octet-stream',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  createReadStream(filePath).pipe(res);
+}
+
+export function createLocalViewHandler(opts: {
+  dataDir: string;
+  distDir: string;
+  basePath?: string;
+}): (req: IncomingMessage, res: ServerResponse) => void {
+  const dataRoot = resolve(opts.dataDir, 'data');
+  const distRoot = resolve(opts.distDir);
+  const base = opts.basePath ?? '/byetevinn/';
+
+  return (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405).end();
+      return;
+    }
+    const urlPath = (req.url ?? '/').split('?')[0] ?? '/';
+    if (!urlPath.startsWith(base)) {
+      res.writeHead(404).end();
+      return;
+    }
+    if (urlPath.includes('..')) {
+      res.writeHead(403).end();
+      return;
+    }
+    const rel = normalize(urlPath.slice(base.length)).replace(/^(\.\.[/\\])+/, '');
+    if (rel.startsWith('data/')) {
+      const name = rel.slice('data/'.length);
+      if (!ALLOWED_DATA_FILES.has(name)) {
+        res.writeHead(403).end();
+        return;
+      }
+      const target = resolve(dataRoot, name);
+      if (!target.startsWith(dataRoot) || !existsSync(target)) {
+        res.writeHead(404).end();
+        return;
+      }
+      sendFile(res, target);
+      return;
+    }
+    const candidate = resolve(distRoot, rel === '' || rel === '.' ? 'index.html' : rel);
+    if (candidate.startsWith(distRoot) && existsSync(candidate) && statSync(candidate).isFile()) {
+      sendFile(res, candidate);
+      return;
+    }
+    if (extname(rel) !== '') {
+      res.writeHead(404).end();
+      return;
+    }
+    const fallback = join(distRoot, 'index.html');
+    if (existsSync(fallback)) sendFile(res, fallback);
+    else res.writeHead(404).end();
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { values } = parseArgs({
+    options: {
+      'data-dir': { type: 'string' },
+      'dist-dir': { type: 'string', default: 'apps/dashboard/dist' },
+      port: { type: 'string', default: '5189' },
+    },
+  });
+  const dataDir = values['data-dir'];
+  if (!dataDir) {
+    console.error('Usage: tsx scripts/local-view/serve.ts --data-dir <staging-dir> [--port 5189]');
+    process.exit(64);
+  }
+  assertSafeStagingDir(dataDir);
+  const port = Number(values.port);
+  const handler = createLocalViewHandler({ dataDir, distDir: values['dist-dir'] });
+  const server = createServer(handler);
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`Local real view listening on http://127.0.0.1:${port}/byetevinn/`);
+  });
+}
