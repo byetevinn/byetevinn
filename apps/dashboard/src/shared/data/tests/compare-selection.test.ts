@@ -187,4 +187,41 @@ describe('compare-selection (F35)', () => {
       ).result.reason,
     ).toBe('not_additive');
   });
+
+  it('rejects partial or full future intervals instead of clamping and treating them as exact coverage', () => {
+    const base = structuredClone(syntheticFixtures()['full']!);
+    const dTpl = base.periods[0]!;
+    base.generatedAt = '2026-02-05T15:00:00Z';
+    base.granularity = { day: 'available', month: 'available', year: 'available' };
+    const mkDay = (date: string, commits: number) => ({
+      ...structuredClone(dTpl),
+      period: { granularity: 'day' as const, date },
+      state: 'complete' as const,
+      metrics: { ...structuredClone(dTpl.metrics), commitsObserved: mv('observed', commits) },
+    });
+    base.periods = [mkDay('2026-02-02', 10), mkDay('2026-02-03', 10), mkDay('2026-02-05', 10)];
+
+    // Auditor reproduction: 05–06/02 (clamped to 05/02) vs 02–03/02 must NOT be comparable
+    const partialFuture = compareIntervals(
+      base,
+      'commitsObserved',
+      'day',
+      { start: '2026-02-05', end: '2026-02-06' },
+      { start: '2026-02-02', end: '2026-02-03' },
+    );
+    expect(partialFuture.result).toMatchObject({ comparable: false, reason: 'coverage' });
+    expect(partialFuture.a.coverage).toBe('partial');
+    expect(partialFuture.a.total).toBeNull();
+
+    const fullFuture = compareIntervals(
+      base,
+      'commitsObserved',
+      'day',
+      { start: '2026-02-06', end: '2026-02-07' },
+      { start: '2026-02-02', end: '2026-02-03' },
+    );
+    expect(fullFuture.result).toMatchObject({ comparable: false, reason: 'coverage' });
+    expect(fullFuture.a.coverage).toBe('none');
+    expect(fullFuture.a.total).toBeNull();
+  });
 });

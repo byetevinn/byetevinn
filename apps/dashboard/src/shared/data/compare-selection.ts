@@ -44,6 +44,8 @@ export interface CompareSide {
 }
 
 export interface CompareOutcome {
+  /** Effective granularity of the comparison itself (independent of the chart filter). */
+  granularity: SeriesGranularity;
   /** `a` is the subject, `b` the reference: delta = a − b. */
   a: CompareSide;
   b: CompareSide;
@@ -73,13 +75,27 @@ function side(
     to,
   });
   const stats = seriesStats(metric, sel.points);
+  const fullCover =
+    sel.coverage === 'exact' &&
+    sel.represented !== null &&
+    sel.represented.start === from &&
+    sel.represented.end === to;
+  const coverage: CompareSide['coverage'] = fullCover
+    ? 'exact'
+    : sel.points.length > 0
+      ? 'partial'
+      : 'none';
   return {
     label,
-    interval: { start: from, end: to },
-    // A total only exists for a fully covered interval made of complete, observed periods.
-    total: sel.coverage === 'exact' && stats.excluded === 0 ? stats.total : null,
+    interval:
+      sel.represented ??
+      (from <= sel.referenceDate
+        ? { start: from, end: to > sel.referenceDate ? sel.referenceDate : to }
+        : null),
+    // A total only exists when the ENTIRE requested [from, to] interval is covered by complete, observed periods.
+    total: fullCover && stats.excluded === 0 ? stats.total : null,
     counted: stats.counted,
-    coverage: sel.coverage,
+    coverage,
   };
 }
 
@@ -104,10 +120,24 @@ export function compareIntervals(
 ): CompareOutcome {
   const sa = side(dataset, metric, granularity, a.start, a.end);
   const sb = side(dataset, metric, granularity, b.start, b.end);
-  const outcome = (result: SafeComparison): CompareOutcome => ({ a: sa, b: sb, result });
-  if (!sa.interval || !sb.interval) return outcome(no('invalid_dates'));
+  const outcome = (result: SafeComparison): CompareOutcome => ({
+    granularity,
+    a: sa,
+    b: sb,
+    result,
+  });
+  if (
+    !isRealDate(a.start) ||
+    !isRealDate(a.end) ||
+    a.start > a.end ||
+    !isRealDate(b.start) ||
+    !isRealDate(b.end) ||
+    b.start > b.end
+  )
+    return outcome(no('invalid_dates'));
   if (!seriesStats(metric, []).additive) return outcome(no('not_additive'));
-  if (sa.coverage !== 'exact' || sb.coverage !== 'exact') return outcome(no('coverage'));
+  if (sa.coverage !== 'exact' || sb.coverage !== 'exact' || !sa.interval || !sb.interval)
+    return outcome(no('coverage'));
   if (sa.total === null || sb.total === null) return outcome(no('unavailable'));
   if (dayCount(sa.interval) !== dayCount(sb.interval)) return outcome(no('duration'));
   const delta = sa.total - sb.total;
@@ -141,8 +171,13 @@ export function compareYears(
     };
   };
   const [a, b] = [side(yearA), side(yearB)];
-  if (!a.interval || !b.interval) return { a, b, result: no('missing') };
-  return { a, b, result: comparePeriodsSafe(dataset, metric, `year:${yearA}`, `year:${yearB}`) };
+  if (!a.interval || !b.interval) return { granularity: 'year', a, b, result: no('missing') };
+  return {
+    granularity: 'year',
+    a,
+    b,
+    result: comparePeriodsSafe(dataset, metric, `year:${yearA}`, `year:${yearB}`),
+  };
 }
 
 /** Shifts an interval back by whole days (helper for presets expressed as intervals). */

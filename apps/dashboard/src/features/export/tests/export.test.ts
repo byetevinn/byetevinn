@@ -51,7 +51,7 @@ describe('export-utils (CSV & JSON)', () => {
   it('produces versioned filtered JSON matching the selection (not the whole dataset)', () => {
     const full = structuredClone(syntheticFixtures()['full']!);
     const json = buildJsonExport(full, { ...baseFilters, granularity: 'day' });
-    expect(json.exportSchemaVersion).toBe('2.1.0');
+    expect(json.exportSchemaVersion).toBe('2.2.0');
     expect(json.filters.granularity).toBe('month'); // daily unavailable -> monthly
     expect(json.selection.issues).toContain('granularity_unavailable');
     expect(json.periods.every((p) => p.period.granularity === 'month')).toBe(true);
@@ -117,24 +117,42 @@ describe('export-utils (CSV & JSON)', () => {
       expect(safeExportFilename(kind, f)).toMatch(/^[A-Za-z0-9._-]+$/);
   });
 
-  it('exports the active comparison in JSON and CSV and rejects canaries in comparison fields', () => {
+  it('exports comparison with its own effective granularity (not chart granularity) and renders comparison even with empty main series', () => {
     const full = structuredClone(syntheticFixtures()['full']!);
-    const years = full.periods
-      .filter((p) => p.period.granularity === 'year')
-      .map((p) => String((p.period as { year: number }).year));
+    const yTpl = structuredClone(full.periods[0]!);
+    full.periods.push(
+      { ...structuredClone(yTpl), period: { granularity: 'year', year: 2022 }, state: 'complete' },
+      { ...structuredClone(yTpl), period: { granularity: 'year', year: 2023 }, state: 'complete' },
+    );
     const f: UrlFilterState = {
       ...baseFilters,
-      compare: years.length >= 2 ? 'years' : 'prev-month',
-      ya: years[0] ?? '',
-      yb: years[1] ?? '',
+      granularity: 'month',
+      range: 'custom',
+      from: '2099-01-01',
+      to: '2099-02-01', // empty main series
+      compare: 'years',
+      ya: '2023',
+      yb: '2022',
     };
     const json = buildJsonExport(full, f);
+    expect(json.periods).toHaveLength(0);
     expect(json.comparison).not.toBeNull();
-    expect(json.comparison?.mode).toBe(f.compare);
-    expect(json.comparison?.metric).toBe(f.metric);
+    expect(json.comparison?.granularity).toBe('year'); // effective comparison granularity, NOT 'month'
+    expect(json.comparison?.unit).toBe('commits');
+
     const csv = buildCsvExport(full, f);
-    expect(csv).toContain('compare_mode,compare_a,compare_a_total');
-    expect(csv).toContain(f.compare);
+    expect(csv).toContain('compare_mode,compare_granularity,metric,unit,side_a_label');
+    expect(csv).toContain(`${f.compare},year,commitsObserved,commits`);
+
+    // Incomplete comparison form fails safely with invalid_dates
+    const incomplete = buildJsonExport(full, {
+      ...baseFilters,
+      compare: 'periods',
+      af: '2026-01-01',
+      at: '2026-01-31',
+    });
+    expect(incomplete.comparison?.comparable).toBe(false);
+    expect(incomplete.comparison?.reason).toBe('invalid_dates');
 
     const canary = 'CANARY=cmd|calc!A1';
     expect(() =>
