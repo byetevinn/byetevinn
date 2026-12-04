@@ -1,0 +1,18 @@
+---
+name: byetevinn-design
+description: Padrão obrigatório de engenharia visual do dashboard, SVGs e READMEs do byetevinn.
+---
+
+# byetevinn-design
+
+Leia [DESIGN.md](../../../DESIGN.md), [Design System](../../../docs/design/design-system.md) e [AGENTS.md](../../../AGENTS.md). As regras do projeto prevalecem sobre skills externas.
+
+## Fluxo de trabalho
+
+1. Inspecione o estado atual e as telas com fixture sintética. Defina objetivo, hierarquia, estados, navegação e riscos.
+2. Use as skills locais de UX, refinamento, movimento, acessibilidade e React conforme o impacto. Leia apenas as referências pertinentes, sem comandos externos.
+3. Reutilize tokens e componentes existentes. Preserve contratos, métricas, privacidade e comportamento.
+4. Teste navegação, foco, temas, idioma, redução de movimento e responsividade. Compare screenshots antes/depois; não aceite apenas lint ou a aparência no desktop.
+5. Registre evidências reais no PR. Aplique os gates existentes e não repita validações sem alteração de estado.
+
+Sem instalação de dependências ou serviços por iniciativa própria. Sem alteração de produção, dados privados ou publicação sem autorização.

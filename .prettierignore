@@ -4,3 +4,7 @@ dist
 coverage
 README.md
 README.pt-BR.md
+
+# Referências upstream fixadas: preservar bytes e hashes de proveniência.
+.agents/skills/*/upstream/
+.claude/skills/

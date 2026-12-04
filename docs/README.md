@@ -11,6 +11,6 @@
 | [Guias](guides/)               | [Setup](guides/setup.md) · [Operação](guides/operations.md) · [Runbook de ativação](guides/runbook.md)                                                                                                                             |
 | [Qualidade](quality/)          | [Benchmarks e custos](quality/benchmarks.md) · [Auditoria 2026-12](quality/audit-2026-12.md) · [Testes e medição de tempo](quality/testing-and-timing.md)                                                                                                                                                     |
 | [Segurança](security/)         | [Privacidade](security/privacy.md) · [Autenticação e permissões](security/auth.md)                                                                                                      |
-| [Design](design/)              | [Design System](design/design-system.md) · [Conteúdo profissional (preview)](design/profile-content.md) · [Mapeamento dos READMEs](preview/README-mapping.md) |
+| [Design](design/)              | [Design System](design/design-system.md) · [Direção visual](../DESIGN.md) · [Skills de engenharia visual](design/agent-skills.md) · [Conteúdo profissional (preview)](design/profile-content.md) · [Mapeamento dos READMEs](preview/README-mapping.md) |
 
 Planejamento: [`roadmap.md`](roadmap.md) (progresso ponderado, melhorias transversais). Contribuição: [`../CONTRIBUTING.md`](../CONTRIBUTING.md). Segurança: [`../SECURITY.md`](../SECURITY.md).
