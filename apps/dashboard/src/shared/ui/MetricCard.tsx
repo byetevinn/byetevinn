@@ -1,6 +1,7 @@
 import type { MetricId, MetricValue } from '@byetevinn/contracts';
 import { formatMetricValue } from '../data/metrics-helpers.js';
 import { metricLabel, tr, type Lang } from '../i18n/i18n.js';
+import { MetricIcon } from './MetricIcon.js';
 
 interface MetricCardProps {
   lang: Lang;
@@ -43,8 +44,12 @@ export function MetricCard({ lang, id, value, subtitle }: MetricCardProps) {
       }}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-        <h3 className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-          {metricLabel(lang, id)}
+        <h3
+          className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <MetricIcon id={id} />
+          <span className="truncate">{metricLabel(lang, id)}</span>
         </h3>
         <span
           className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium"

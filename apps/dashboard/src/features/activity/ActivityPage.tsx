@@ -1,6 +1,12 @@
 import type { ReactNode } from 'react';
 import type { MetricId, PublicDataset } from '@byetevinn/contracts';
-import type { ChartPref, GranularityPref, UrlFilterState } from '../../app/providers/AppContext.js';
+import { metricSemanticColor } from '@byetevinn/design';
+import {
+  useOptionalTheme,
+  type ChartPref,
+  type GranularityPref,
+  type UrlFilterState,
+} from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { metricLabel, tr } from '../../shared/i18n/i18n.js';
 import { StateBanner } from '../../shared/ui/StateBanner.js';
@@ -38,6 +44,7 @@ const EXPLORER_METRICS: readonly MetricId[] = [
 ];
 
 export function ActivityPage({ dataset, filters, onChange, exportControl }: ActivityPageProps) {
+  const theme = useOptionalTheme();
   const { lang, metric, granularity, chart } = filters;
   const dailyAllowed = dataset.granularity.day === 'available';
   const effectiveGranularity: GranularityPref =
@@ -117,6 +124,7 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
         title={metricLabel(lang, metric)}
         data={selection.points}
         chartType={chart}
+        color={metricSemanticColor(metric, theme)}
         onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
       />
     </div>

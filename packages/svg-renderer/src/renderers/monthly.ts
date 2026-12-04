@@ -1,4 +1,5 @@
 import type { PublicDataset } from '@byetevinn/contracts';
+import { metricSemanticColor } from '@byetevinn/design';
 import { formatNumber, t, type Lang } from '@byetevinn/i18n';
 import { card, clip, e, n, svgClose, svgOpen, text } from '../layout/primitives.js';
 import type { Ctx } from '../themes/theme.js';
@@ -70,13 +71,15 @@ export function renderMonthly(d: PublicDataset, lang: Lang, c: Ctx): string {
     out += `<line x1="${x0}" y1="${n(gy)}" x2="${W - 40}" y2="${n(gy)}" stroke="${c.p.border}" stroke-dasharray="3 3" opacity="0.55"/>`;
   }
   out += `<line x1="${x0}" y1="${base}" x2="${W - 40}" y2="${base}" stroke="${c.p.border}"/>`;
+  const createdColor = metricSemanticColor('prsCreated', c.theme);
+  const mergedColor = metricSemanticColor('prsMergedAuthored', c.theme);
   data.forEach((m, i) => {
     const cx = x0 + i * slot;
     const bw = Math.max(4, slot / 2 - 5);
     (
       [
-        [m.created, c.p.series[0], m.kinds[0]],
-        [m.merged, c.p.series[1], m.kinds[1]],
+        [m.created, createdColor, m.kinds[0]],
+        [m.merged, mergedColor, m.kinds[1]],
       ] as const
     ).forEach(([val, color, kind], k) => {
       const x = cx + 4 + k * (bw + 2);
@@ -105,10 +108,10 @@ export function renderMonthly(d: PublicDataset, lang: Lang, c: Ctx): string {
     });
   const ly = 302;
   out +=
-    `<rect x="24" y="${ly - 9}" width="10" height="10" fill="${c.p.series[0]}"/>` +
+    `<rect x="24" y="${ly - 9}" width="10" height="10" fill="${createdColor}"/>` +
     text(40, ly, t(lang, 'svg.created'), c, { size: 11 });
   out +=
-    `<rect x="110" y="${ly - 9}" width="10" height="10" fill="${c.p.series[1]}"/>` +
+    `<rect x="110" y="${ly - 9}" width="10" height="10" fill="${mergedColor}"/>` +
     text(126, ly, t(lang, 'svg.merged'), c, { size: 11 });
   out +=
     `<rect x="200" y="${ly - 9}" width="10" height="10" fill="url(#mo-hatch)" stroke="${c.p.textMuted}"/>` +

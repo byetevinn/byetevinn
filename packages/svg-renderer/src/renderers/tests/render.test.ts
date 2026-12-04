@@ -123,7 +123,7 @@ describe('extreme and unusual values', () => {
   it('escapes markup-like text and long labels cannot break the file', () => {
     for (const r of render('full'))
       expect(r.svg).not.toMatch(
-        /<(?!\/?(svg|title|desc|style|rect|text|g|line|circle|defs|pattern)\b)[a-zA-Z]/,
+        /<(?!\/?(svg|title|desc|style|rect|text|g|line|circle|path|defs|pattern)\b)[a-zA-Z]/,
       );
   });
 });

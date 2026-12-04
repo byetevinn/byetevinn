@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { MetricId, PublicDataset } from '@byetevinn/contracts';
+import { metricSemanticColor } from '@byetevinn/design';
+import { useOptionalTheme } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import {
   getCoverageBounds,
@@ -28,6 +30,7 @@ const AUTHORIAL_IDS: readonly MetricId[] = [
 const VOLUME_IDS: readonly MetricId[] = ['rawVolume', 'adjustedVolume', 'excludedVolume'];
 
 export function CodePage({ dataset, lang }: CodePageProps) {
+  const theme = useOptionalTheme();
   const [ovp, setOvp] = useState<string>('history');
   const bounds = getCoverageBounds(dataset);
   const defaultSel = resolvePreset('history', bounds);
@@ -114,7 +117,7 @@ export function CodePage({ dataset, lang }: CodePageProps) {
         title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
         data={series}
         chartType="bar"
-        color="var(--accent)"
+        color={metricSemanticColor('adjustedVolume', theme)}
       />
     </div>
   );

@@ -269,3 +269,7 @@ export function useApp(): AppContextValue {
   if (!ctx) throw new Error('useApp must be used inside AppProvider');
   return ctx;
 }
+
+export function useOptionalTheme(): 'light' | 'dark' {
+  return useContext(AppContext)?.resolvedTheme ?? 'light';
+}

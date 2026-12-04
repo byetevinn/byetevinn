@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { PublicDataset } from '@byetevinn/contracts';
 import { formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
+import { MetricIcon } from '../../shared/ui/MetricIcon.js';
 
 type Rec = PublicDataset['records'][number];
 
@@ -68,7 +69,12 @@ export function RecordsTable({ records, lang }: { records: PublicDataset['record
               <td className="py-2 pr-4">
                 {r.window.kind === 'year' ? r.window.year : tr(lang, 'filter.history')}
               </td>
-              <td className="py-2 pr-4">{metricLabel(lang, r.metric)}</td>
+              <td className="py-2 pr-4">
+                <span className="inline-flex items-center gap-1.5">
+                  <MetricIcon id={r.metric} />
+                  <span>{metricLabel(lang, r.metric)}</span>
+                </span>
+              </td>
               <td className="py-2 pr-4">{tr(lang, `gran.${r.granularity}`)}</td>
               <td className="py-2 pr-4 font-semibold">
                 {recordValueText(lang, r)}

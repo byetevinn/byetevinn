@@ -106,3 +106,5 @@ export function cssVariables(theme: Theme): string {
     `--series-b:${p.series[1]}`,
   ].join(';');
 }
+
+export * from './metric-visuals.js';
