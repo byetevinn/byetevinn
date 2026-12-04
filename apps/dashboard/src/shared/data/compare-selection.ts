@@ -2,6 +2,7 @@ import type { MetricId, PublicDataset } from '@byetevinn/contracts';
 import { addDays } from '@byetevinn/contracts';
 import { comparePeriodsSafe, type SafeComparison } from './metrics-helpers.js';
 import {
+  dayCount,
   isRealDate,
   selectSeries,
   type Interval,
@@ -51,9 +52,6 @@ export interface CompareOutcome {
   b: CompareSide;
   result: SafeComparison;
 }
-
-const dayCount = (i: Interval): number =>
-  (Date.parse(`${i.end}T00:00:00Z`) - Date.parse(`${i.start}T00:00:00Z`)) / 86_400_000 + 1;
 
 function side(
   dataset: PublicDataset,
