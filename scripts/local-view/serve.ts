@@ -2,6 +2,7 @@ import { createReadStream, existsSync, lstatSync, realpathSync, statSync } from 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
+import { createGzip } from 'node:zlib';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -47,14 +48,25 @@ export function assertSafeStagingDir(dataDir: string): void {
   }
 }
 
-function sendFile(res: ServerResponse, filePath: string): void {
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg']);
+
+function sendFile(req: IncomingMessage, res: ServerResponse, filePath: string): void {
   const ext = extname(filePath);
+  const accept = String(req.headers['accept-encoding'] ?? '');
+  const gzip = req.method === 'GET' && COMPRESSIBLE.has(ext) && /\bgzip\b/i.test(accept);
   res.writeHead(200, {
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
+    ...(gzip && { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }),
   });
-  createReadStream(filePath).pipe(res);
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  const stream = createReadStream(filePath);
+  if (gzip) stream.pipe(createGzip()).pipe(res);
+  else stream.pipe(res);
 }
 
 export function createLocalViewHandler(opts: {
@@ -96,12 +108,12 @@ export function createLocalViewHandler(opts: {
         res.writeHead(403).end();
         return;
       }
-      sendFile(res, target);
+      sendFile(req, res, target);
       return;
     }
     const candidate = resolve(distRoot, rel === '' || rel === '.' ? 'index.html' : rel);
     if (isSafeNonSymlinkInside(distRoot, candidate)) {
-      sendFile(res, candidate);
+      sendFile(req, res, candidate);
       return;
     }
     if (extname(rel) !== '') {
@@ -109,7 +121,7 @@ export function createLocalViewHandler(opts: {
       return;
     }
     const fallback = join(distRoot, 'index.html');
-    if (isSafeNonSymlinkInside(distRoot, fallback)) sendFile(res, fallback);
+    if (isSafeNonSymlinkInside(distRoot, fallback)) sendFile(req, res, fallback);
     else res.writeHead(404).end();
   };
 }

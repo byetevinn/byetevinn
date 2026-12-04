@@ -59,6 +59,14 @@ describe('local-view read-only server', () => {
       // Blocks symlinks inside dist/data
       symlinkSync(join(dataDir, 'data/secret.json'), join(distDir, 'leak.json'));
       expect((await fetch(`${base}/leak.json`)).status).toBe(404);
+
+      // Serves gzipped JSON when requested by client
+      const gzRes = await fetch(`${base}/data/approved.json`, {
+        headers: { 'Accept-Encoding': 'gzip' },
+      });
+      expect(gzRes.status).toBe(200);
+      expect(gzRes.headers.get('content-encoding')).toBe('gzip');
+      expect(await gzRes.text()).toBe('{"ok":true}');
     } finally {
       server.close();
     }

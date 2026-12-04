@@ -174,3 +174,38 @@ export async function planBackfillWindow(
   );
   return { reusable: true, covered, window, initialGaps: mergeGaps(pruned, hiatus) };
 }
+
+/** Serializes `store.commit` calls across concurrent source workers so manifest/partition writes never race. */
+export function serializeStoreCommits(store: Store): Store {
+  let tail: Promise<unknown> = Promise.resolve();
+  return {
+    ...store,
+    commit(changes) {
+      const next = tail.then(
+        () => store.commit(changes),
+        () => store.commit(changes),
+      );
+      tail = next.catch(() => undefined);
+      return next;
+    },
+  };
+}
+
+/** Runs `fn` over `items` with at most `concurrency` in-flight workers, preserving input order. */
+export async function mapPool<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const limit = Math.max(1, Math.min(items.length || 1, Math.floor(concurrency)));
+  const out = new Array<R>(items.length);
+  let cursor = 0;
+  async function worker(): Promise<void> {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      out[idx] = await fn(items[idx]!, idx);
+    }
+  }
+  await Promise.all(Array.from({ length: limit }, () => worker()));
+  return out;
+}
