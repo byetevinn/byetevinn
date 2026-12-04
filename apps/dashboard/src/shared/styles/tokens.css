@@ -11,6 +11,7 @@
   --text: #f0f6fc;
   --text-muted: #8b949e;
   --accent: #3fb950;
+  --on-accent: #0d1117;
   --accent-muted: #238636;
   --institutional: #456579;
   --warning: #d29922;
@@ -41,6 +42,7 @@
   --text: #1f2328;
   --text-muted: #59636e;
   --accent: #1a7f37;
+  --on-accent: #ffffff;
   --accent-muted: #2da44e;
   --institutional: #456579;
   --warning: #9a6700;
@@ -225,22 +227,60 @@ textarea {
   overflow: clip;
 }
 
-/* DayPicker v10 theme integration using project palette tokens. */
-.rdp-root {
+/* DayPicker v10 theme integration. The DayPicker stylesheet loads lazily AFTER this file and also targets
+   `.rdp-root`, so overrides are scoped under `.ui-calendar` (higher specificity) to win regardless of order. */
+.ui-calendar .rdp-root {
   --rdp-accent-color: var(--accent);
-  --rdp-accent-background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  --rdp-accent-background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  --rdp-range_middle-background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  --rdp-range_middle-color: var(--text);
   --rdp-day-height: 36px;
   --rdp-day-width: 36px;
   --rdp-day_button-height: 34px;
   --rdp-day_button-width: 34px;
-  --rdp-range_start-color: #ffffff;
-  --rdp-range_end-color: #ffffff;
-  --rdp-today-color: var(--accent);
+  --rdp-range_start-color: var(--on-accent);
+  --rdp-range_end-color: var(--on-accent);
+  --rdp-selected-border: 2px solid var(--accent);
+  --rdp-today-color: var(--text);
   --rdp-months-gap: 1.25rem;
   font-size: 0.75rem;
   color: var(--text);
 }
 
-.rdp-day_button:hover:not(:disabled) {
+.ui-calendar .rdp-day_button {
+  color: inherit;
+  background-color: transparent;
+  cursor: pointer;
+}
+
+.ui-calendar .rdp-day_button:hover:not(:disabled),
+.ui-calendar .rdp-day_button:focus-visible {
   background-color: var(--surface-hover);
+  color: var(--text);
+}
+
+.ui-calendar .rdp-range_start .rdp-day_button,
+.ui-calendar .rdp-range_end .rdp-day_button,
+.ui-calendar .rdp-range_start .rdp-day_button:hover:not(:disabled),
+.ui-calendar .rdp-range_end .rdp-day_button:hover:not(:disabled) {
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.ui-calendar .rdp-today:not(.rdp-outside):not(.rdp-selected) .rdp-day_button {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ui-calendar .rdp-day_button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ui-calendar .rdp-chevron {
+  fill: var(--text-muted);
+}
+
+.ui-calendar .rdp-selected {
+  font-size: inherit;
+  font-weight: 600;
 }
