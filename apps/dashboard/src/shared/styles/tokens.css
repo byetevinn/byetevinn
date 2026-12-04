@@ -52,6 +52,17 @@ html {
   scrollbar-gutter: stable both-edges;
 }
 
+.ui-header-surface {
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+  /* Extend header surface & bottom border across classic scrollbar gutters without affecting scrollWidth or clipping dropdowns. */
+  box-shadow:
+    -32px 0 0 0 var(--surface),
+    32px 0 0 0 var(--surface),
+    -32px 1px 0 0 var(--border),
+    32px 1px 0 0 var(--border);
+}
+
 .ui-container {
   width: 100%;
   max-width: 1920px;

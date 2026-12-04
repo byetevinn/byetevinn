@@ -74,26 +74,22 @@ export function AppShell({
         {lang === 'pt-BR' ? 'Ir para o conteúdo principal' : 'Skip to main content'}
       </a>
 
-      <header
-        ref={menuRef}
-        className="sticky top-0 z-30 border-b pt-2.5 pb-2"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-      >
+      <header ref={menuRef} className="ui-header-surface sticky top-0 z-30 pt-2.5 pb-2">
         <div className="ui-container flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-baseline gap-2.5">
-            <h1 className="text-base font-bold tracking-tight">byetevinn</h1>
+            <h1 className="shrink-0 text-sm font-bold tracking-tight sm:text-base">byetevinn</h1>
             <span className="hidden text-xs sm:inline" style={{ color: 'var(--text-muted)' }}>
               Engineering Analytics
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={onRefresh}
               disabled={refreshing}
               aria-busy={refreshing}
-              className="ui-control inline-flex h-11 items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-medium sm:h-9 sm:min-w-[116px]"
+              className="ui-control inline-flex h-11 w-9 items-center justify-center gap-1.5 rounded-md border text-xs font-medium sm:h-9 sm:w-auto sm:min-w-[116px] sm:px-2.5"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
               aria-label={refreshing ? tr(lang, 'action.refreshing') : tr(lang, 'action.refresh')}
               title={refreshing ? tr(lang, 'action.refreshing') : tr(lang, 'action.refresh')}
@@ -120,14 +116,14 @@ export function AppShell({
               aria-expanded={mobileOpen}
               aria-controls="mobile-nav-panel"
               aria-label={mobileOpen ? tr(lang, 'nav.closeMenu') : tr(lang, 'nav.menu')}
-              className="ui-control inline-flex h-11 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium md:hidden"
+              className="ui-control inline-flex h-11 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap md:hidden"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
             >
-              <span>{tr(lang, `nav.${area}`)}</span>
+              <span className="max-w-[66px] truncate sm:max-w-none">{tr(lang, `nav.${area}`)}</span>
               {mobileOpen ? (
-                <X className="h-4 w-4" aria-hidden="true" />
+                <X className="h-4 w-4 shrink-0" aria-hidden="true" />
               ) : (
-                <Menu className="h-4 w-4" aria-hidden="true" />
+                <Menu className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
             </button>
           </div>

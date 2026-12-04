@@ -48,7 +48,7 @@ export function LanguageMenu({ lang, onChange }: LanguageMenuProps) {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`${tr(lang, 'lang.label')}: ${current.name}`}
-        className="ui-control inline-flex h-11 w-[108px] items-center justify-between gap-1.5 rounded-md border px-2.5 text-xs font-medium sm:h-9 sm:w-[112px]"
+        className="ui-control inline-flex h-11 w-[82px] items-center justify-between gap-1 rounded-md border px-1.5 text-xs font-medium sm:h-9 sm:w-[112px] sm:gap-1.5 sm:px-2.5"
         style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
       >
         <span className="inline-flex items-center gap-1.5 min-w-0">
