@@ -77,8 +77,27 @@ function assertSafePaths(root: string, files: ReadonlyMap<string, string>): void
  * fast-forward-only push) and creates no commit when nothing changed. Publication failure is reported,
  * not hidden: the caller must NOT promote a success status before this returns `published`.
  */
+/** The only branch automation may publish to. */
+export const AUTHORIZED_BRANCH = 'generated';
+
 export function assertPublishBranch(branch: string): void {
   if (FORBIDDEN_BRANCHES.has(branch)) throw new Error('refusing to publish to a protected branch');
+  if (branch !== AUTHORIZED_BRANCH)
+    throw new Error(`not the authorized publication branch (${AUTHORIZED_BRANCH})`);
+}
+
+/**
+ * The working copy's `origin` must be the pinned public repository (`owner/name`): a checkout of
+ * any other repository is refused before anything is fetched, staged or pushed.
+ */
+export function assertOrigin(repoDir: string, pinned: string, remote = 'origin'): void {
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(pinned))
+    throw new Error('invalid public repository pin');
+  const url = git(repoDir, ['remote', 'get-url', remote])
+    .replace(/\/+$/, '')
+    .replace(/\.git$/, '');
+  if (!url.endsWith(`/${pinned}`) && !url.endsWith(`:${pinned}`))
+    throw new Error('origin is not the authorized public repository');
 }
 
 export function publishBundle(o: PublishOptions): PublishOutcome {
@@ -147,6 +166,9 @@ function assertBoundary(repoDir: string, branch: string): void {
     throw new Error('checked-out branch is not the authorized publication branch');
   if (git(repoDir, ['diff', '--cached', '--name-only']) !== '')
     throw new Error('pre-staged changes refused');
+  // Never `reset --hard` over someone else's uncommitted edits to tracked files.
+  if (git(repoDir, ['status', '--porcelain', '--untracked-files=no']) !== '')
+    throw new Error('working tree has local changes: refusing to overwrite them');
 }
 
 /** Re-syncs the working copy with the remote after a conflict (the caller re-validates and retries). */

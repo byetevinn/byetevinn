@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { main } from '../../apps/collector/src/cli/cli.js';
 import { commit, detail, fakeGithub } from '../../apps/collector/tests/helpers/fake-github.js';
 import { parsePublishArgs, runPublish } from '../publish/publish.js';
-import { KEY, NOW, publicRepo, root } from './helpers/live-harness.js';
+import { KEY, NOW, pinOf, publicRepo, root } from './helpers/live-harness.js';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -86,6 +86,7 @@ describe('privacy canaries across every published format and every log', () => {
     const r = await runPublish(parsePublishArgs(['run', '--state', state, '--repo', repo]), {
       BYETEVINN_SEAL_KEY: KEY,
       BYETEVINN_PUBLISH_ENABLED: '1',
+      BYETEVINN_PUBLIC_REPO: pinOf(repo),
     });
     logs.push(r.message);
     expect(r.message).toMatch(/^published/);

@@ -128,6 +128,7 @@ jobs:
         env:
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
           BYETEVINN_PUBLISH_ENABLED: '1'
+          BYETEVINN_PUBLIC_REPO: ${{ github.repository }}
         run: pnpm publish:run --state .private-state --repo .generated --phase begin
       - name: Persistir intenção (escrita antecipada)
         if: env.DRY_RUN_INPUT == 'false' && steps.intent.outcome == 'success'
@@ -143,6 +144,7 @@ jobs:
         env:
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
           BYETEVINN_PUBLISH_ENABLED: '1'
+          BYETEVINN_PUBLIC_REPO: ${{ github.repository }}
         run: |
           set +e
           pnpm publish:run --state .private-state --repo .generated --phase push

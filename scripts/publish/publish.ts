@@ -43,6 +43,7 @@ const USAGE = `Usage: pnpm publish:<validate|prepare|dry-run|run> --state DIR [o
   --repo DIR      working copy of the public repository on the publication branch
   --branch NAME   publication branch (default generated; main is refused)
 
+Real runs require BYETEVINN_PUBLIC_REPO=owner/name: the working copy's origin must match it.
 The seal key is read ONLY from BYETEVINN_SEAL_KEY (never from arguments or files).`;
 
 export function parsePublishArgs(argv: readonly string[]): PublishCliArgs {
@@ -153,6 +154,9 @@ export async function runPublish(
     return { code: EXIT.ok, message: `${summary}; staged in ${a.out}` };
   }
   if (!key) throw new Error('BYETEVINN_SEAL_KEY is required');
+  const pin = env['BYETEVINN_PUBLIC_REPO'];
+  if (real && !pin)
+    throw new Error('BYETEVINN_PUBLIC_REPO (owner/name) is required for real publication');
   const fs = createNodeFs(resolve(a.state));
   if (a.command === 'invalidate') await requestInvalidation(fs, 'manual', nowIso);
   const r = await runPublisher({
@@ -163,6 +167,7 @@ export async function runPublish(
     nowIso,
     dryRun: !real,
     phase: a.phase,
+    ...(pin && { expectedRepo: pin }),
   });
   return describe(r);
 }

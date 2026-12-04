@@ -2,7 +2,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../../apps/collector/src/cli/cli.js';
-import { cli, KEY, publicRepo, root, stateDir } from './helpers/live-harness.js';
+import { cli, KEY, pinOf, publicRepo, root, stateDir } from './helpers/live-harness.js';
 import { parsePublishArgs, runPublish } from '../publish/publish.js';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -36,7 +36,7 @@ describe('F42: seal key from the CLI to the publisher', () => {
     expect(seal).not.toContain(KEY);
 
     const repo = publicRepo();
-    const pub = { ...env, BYETEVINN_PUBLISH_ENABLED: '1' };
+    const pub = { ...env, BYETEVINN_PUBLISH_ENABLED: '1', BYETEVINN_PUBLIC_REPO: pinOf(repo) };
     const run = async () =>
       (await runPublish(parsePublishArgs(['run', '--state', s, '--repo', repo]), pub)).message;
     expect(await run()).toMatch(/published/);

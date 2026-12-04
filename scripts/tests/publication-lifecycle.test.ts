@@ -20,7 +20,17 @@ import { buildConfig } from '../../apps/collector/src/cli/cli.js';
 import { runPipeline } from '../../apps/collector/src/pipeline/pipeline.js';
 import { fakeGithub } from '../../apps/collector/tests/helpers/fake-github.js';
 import { parsePublishArgs, runPublish } from '../publish/publish.js';
-import { cli, cliAt, git, world, KEY, publicRepo, root, stateDir } from './helpers/live-harness.js';
+import {
+  cli,
+  cliAt,
+  git,
+  KEY,
+  pinOf,
+  publicRepo,
+  root,
+  stateDir,
+  world,
+} from './helpers/live-harness.js';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -35,7 +45,10 @@ async function ready() {
   const repo = publicRepo();
   const fs = createNodeFs(state);
   const pub = (cmd: string, env = PUB, ...extra: string[]) =>
-    runPublish(parsePublishArgs([cmd, '--state', state, '--repo', repo, ...extra]), env);
+    runPublish(parsePublishArgs([cmd, '--state', state, '--repo', repo, ...extra]), {
+      ...env,
+      BYETEVINN_PUBLIC_REPO: pinOf(repo),
+    });
   return { state, repo, fs, pub };
 }
 const remoteBare = (repo: string) => git(repo, 'remote', 'get-url', 'origin');
@@ -172,7 +185,7 @@ describe('F46: invalidation end to end', () => {
     expect([0, 2]).toContain(await cliAt(tomorrow, state, ENV));
     const r = await runPublish(
       parsePublishArgs(['run', '--state', state, '--repo', repo]),
-      PUB,
+      { ...PUB, BYETEVINN_PUBLIC_REPO: pinOf(repo) },
       new Date(tomorrow + 60_000).toISOString(),
     );
     expect(r.message).toMatch(/^published/);
@@ -240,7 +253,10 @@ describe('Git boundary of the publisher', () => {
   it('refuses a non-authorized branch, pre-staged changes and symlinks in managed paths', async () => {
     const { state, repo } = await ready();
     const run = (...a: string[]) =>
-      runPublish(parsePublishArgs(['run', '--state', state, '--repo', repo, ...a]), PUB);
+      runPublish(parsePublishArgs(['run', '--state', state, '--repo', repo, ...a]), {
+        ...PUB,
+        BYETEVINN_PUBLIC_REPO: pinOf(repo),
+      });
     await expect(run('--branch', 'main')).rejects.toThrow(/protected/);
     git(repo, 'checkout', '--quiet', '-b', 'other');
     await expect(run()).rejects.toThrow(/authorized publication branch/);
