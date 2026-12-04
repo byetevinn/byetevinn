@@ -101,6 +101,12 @@ describe('F43: invariants of the collect-publish template', () => {
       'if: env.DRY_RUN_INPUT',
       /always\(\)/,
     ],
+    [
+      'lease persisted',
+      /git add -A -- \. ':\(exclude\)lock'/g,
+      'git add -A',
+      /exclude the local lease/,
+    ],
     ['no intent', '--phase begin', '--phase all', /intent/],
     ['install with scripts', '--ignore-scripts', '', /ignore-scripts/],
     ['cancel in progress', 'cancel-in-progress: false', 'cancel-in-progress: true', /cancel/],

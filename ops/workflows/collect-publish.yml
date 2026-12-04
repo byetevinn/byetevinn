@@ -109,7 +109,7 @@ jobs:
         run: |
           git config user.name "byetevinn-state"
           git config user.email "byetevinn-state@users.noreply.github.com"
-          git add -A
+          git add -A -- . ':(exclude)lock'
           git diff --cached --quiet || { git commit -m "chore(state): atualizar estado privado" && git push; }
 
       # Credencial C: publicação no repositório público, somente a branch `generated`.
@@ -136,7 +136,7 @@ jobs:
         run: |
           git config user.name "byetevinn-state"
           git config user.email "byetevinn-state@users.noreply.github.com"
-          git add -A
+          git add -A -- . ':(exclude)lock'
           git diff --cached --quiet || { git commit -m "chore(state): registrar intenção de publicação" && git push; }
       - name: Publicar snapshot aprovado (códigos 0 ok, 4 rejeitado, 5 base obsoleta)
         id: publish
@@ -158,7 +158,7 @@ jobs:
         run: |
           git config user.name "byetevinn-state"
           git config user.email "byetevinn-state@users.noreply.github.com"
-          git add -A
+          git add -A -- . ':(exclude)lock'
           git diff --cached --quiet || { git commit -m "chore(state): registrar divulgação" && git push; }
 
       - name: Resultado real da execução
