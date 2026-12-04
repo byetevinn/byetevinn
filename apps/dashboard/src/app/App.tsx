@@ -110,6 +110,12 @@ function DashboardContent() {
     <AppShell onRefresh={() => void load(true)} refreshing={refreshing} refreshNote={refreshNote}>
       <div className="space-y-4">
         {state.dataset?.synthetic && <StateBanner lang={filters.lang} kind="preview" />}
+        {state.dataset &&
+          !state.dataset.synthetic &&
+          typeof window !== 'undefined' &&
+          window.location.hostname === '127.0.0.1' && (
+            <StateBanner lang={filters.lang} kind="localReal" />
+          )}
         {state.stale && <StateBanner lang={filters.lang} kind="stale" detail={state.errorCode} />}
         {state.status === 'loading' && (
           <>
