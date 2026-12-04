@@ -28,6 +28,7 @@ Fonte de verdade visual: [design system existente](docs/design/design-system.md)
 
 - Toda métrica publicada em `METRIC_IDS` possui identidade visual única e centralizada em `METRIC_VISUAL_CATALOG` (`packages/design/src/metric-visuals.ts`), com ícone Lucide no dashboard, `svgPaths` 24×24 sem React para os SVGs e pares de cores semânticas para `light` e `dark` com contraste >= 4,5:1 sobre superfície e fundo.
 - Nunca atribuir cores ou ícones ad-hoc em componentes ou renderizadores SVG; usar `getMetricVisual` e `metricSemanticColor`. Ex.: PRs criados usam verde (`GitPullRequest`), PRs integrados usam violeta (`GitMerge`), PRs fechados sem merge usam vermelho (`GitPullRequestClosed`).
+- Seletor de métrica da Atividade usa `MetricSelect` (listbox acessível; select nativo não renderiza SVG): ícone e cor de `MetricIcon`/catálogo em todas as opções e no trigger, teclado (setas, Home/End, Enter, Escape, digitação), alvos 44px mobile/32px desktop e URL/filtros preservados.
 - Seleção temporal unificada via `DateRangePicker` (`@daypicker/react` v10 + `TZDate` em `America/Sao_Paulo`, carregado sob demanda em `DateRangePopover`), com abas Dias / Meses / Anos, presets contextuais e agregação estrita de células completas sem pro-rata nem soma de métricas não aditivas.
 
 ## Critérios de aceite visual

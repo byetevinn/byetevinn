@@ -150,6 +150,9 @@ test.describe('Computed layout geometry, scrollbar stability & interaction curso
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await page.goto(`${BASE}?area=overview&lang=pt-BR`);
       await expect(page.getByRole('main')).toBeVisible();
+      // Wait for the data-driven content so the page is scrollable (gutter/clientWidth are stable).
+      await expect(page.locator('article').first()).toBeVisible();
+      await page.waitForFunction(() => document.documentElement.scrollHeight > window.innerHeight);
 
       const headerMetrics = await page.evaluate(() => {
         const h = document.querySelector('header')!;
