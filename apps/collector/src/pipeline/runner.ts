@@ -1,5 +1,12 @@
 import type { Checkpoint, Delta, Store } from '@byetevinn/storage';
-import { carryOver, errorCode, knownOf, mergeGaps, unresolvedAfter } from './runner-support.js';
+import {
+  carryOver,
+  errorCode,
+  knownOf,
+  mergeGaps,
+  pruneResolvedByReconcile,
+  unresolvedAfter,
+} from './runner-support.js';
 import { packCursor, unpackCursor } from './cursor.js';
 import type { Budget, CollectResult, Collector, Gap } from '../collectors/types.js';
 
@@ -144,8 +151,17 @@ export async function syncSource(
         };
   const baseFrom =
     prev?.window?.from && prev.window.from < window.from ? prev.window.from : window.from;
-  // Never drop prior gaps before the new window finishes enumerating completely.
-  const baseGaps = prev?.gaps ?? [];
+  // Never drop prior gaps before the new window finishes enumerating completely, unless already proven resolved by reconcile.
+  const baseGaps = prev
+    ? await pruneResolvedByReconcile(
+        ctx.store,
+        c.name,
+        sourceId,
+        ctx.methodologyVersion,
+        prev,
+        prev.gaps,
+      )
+    : [];
   let runGaps: Gap[] = [];
   const out = await pages(
     ctx,
@@ -212,11 +228,24 @@ export async function backfillSource(
   const bc: Collector = { ...c, name };
   const reusable = cp?.window && cp.window.from <= range.from;
   let covered = reusable ? (cp?.coveredThrough ?? null) : null;
-  let gaps: Gap[] = reusable ? (cp?.gaps ?? []) : [];
+  const initialGaps =
+    reusable && cp
+      ? await pruneResolvedByReconcile(
+          ctx.store,
+          c.name,
+          sourceId,
+          ctx.methodologyVersion,
+          cp,
+          cp.gaps,
+        )
+      : [];
+  let gaps: Gap[] = initialGaps;
   const total: Outcome = { status: 'complete', delta: [], gaps: [], pages: 0 };
   const windows = monthWindows(range.from, range.to);
+  let ranWindow = false;
   for (const [i, w] of windows.entries()) {
     if (covered !== null && w.to <= covered) continue;
+    ranWindow = true;
     const resume = reusable ? unpackCursor(cp?.cursor ?? null) : null;
     const start = resume?.windowFrom === w.from ? resume.inner : null;
     const last = i === windows.length - 1;
@@ -259,6 +288,9 @@ export async function backfillSource(
       };
     }
     covered = w.to;
+  }
+  if (!ranWindow && reusable && cp && gaps.length < cp.gaps.length) {
+    await ctx.store.commit({ checkpoints: [{ ...cp, gaps }] });
   }
   return { ...total, gaps, complete: gaps.length === 0 };
 }
