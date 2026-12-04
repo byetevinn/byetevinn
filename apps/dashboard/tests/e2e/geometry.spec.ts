@@ -140,4 +140,47 @@ test.describe('Computed layout geometry, scrollbar stability & interaction curso
       expect(bad, `bad controls in ${area}`).toEqual([]);
     }
   });
+
+  test('header paints full-bleed across classic gutters without clipping dropdowns and fits cleanly at 360px', async () => {
+    const browser = await chromium.launch({
+      ignoreDefaultArgs: ['--hide-scrollbars'],
+      args: ['--disable-features=OverlayScrollbar'],
+    });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.goto(`${BASE}?area=overview&lang=pt-BR`);
+      await expect(page.getByRole('main')).toBeVisible();
+
+      const headerStyle = await page.evaluate(() => {
+        const h = document.querySelector('header')!;
+        const cs = getComputedStyle(h);
+        return { boxShadow: cs.boxShadow, overflow: cs.overflow };
+      });
+      expect(headerStyle.boxShadow).toContain('-32px');
+      expect(headerStyle.boxShadow).toContain('32px');
+      expect(headerStyle.overflow).not.toBe('hidden');
+
+      // Dropdown opens cleanly without clipping by header
+      await page.getByRole('button', { name: /Idioma:/ }).click();
+      const listRect = await page.getByRole('listbox').boundingBox();
+      expect(listRect).not.toBeNull();
+      expect(listRect!.height).toBeGreaterThan(50);
+      await page.keyboard.press('Escape');
+
+      // 360px mobile header: brand never touches refresh, mobile menu stays single-line
+      await page.setViewportSize({ width: 360, height: 844 });
+      const mob = await page.evaluate(() => {
+        const h1 = document.querySelector('header h1')!.getBoundingClientRect();
+        const refresh = document.querySelector('header button[aria-busy]')!.getBoundingClientRect();
+        const menu = document
+          .querySelector('header button[aria-controls="mobile-nav-panel"]')!
+          .getBoundingClientRect();
+        return { gap: refresh.left - h1.right, menuH: menu.height };
+      });
+      expect(mob.gap).toBeGreaterThanOrEqual(4);
+      expect(mob.menuH).toBeLessThanOrEqual(46);
+    } finally {
+      await browser.close();
+    }
+  });
 });
