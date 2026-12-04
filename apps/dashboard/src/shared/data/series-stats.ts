@@ -1,5 +1,5 @@
 import type { MetricId } from '@byetevinn/contracts';
-import type { SeriesPoint } from '../../shared/data/metrics-helpers.js';
+import type { SeriesPoint } from './metrics-helpers.js';
 
 /** Metrics whose values add up across periods. Rates, medians, averages and streaks never do. */
 const ADDITIVE: ReadonlySet<MetricId> = new Set<MetricId>([

@@ -108,6 +108,8 @@ function DashboardContent() {
                 dataset={state.dataset}
                 lang={filters.lang}
                 onNavigate={(area) => updateFilters({ area })}
+                period={filters.ovp}
+                onPeriodChange={(ovp) => updateFilters({ ovp })}
               />
             )}
             {filters.area === 'activity' && (

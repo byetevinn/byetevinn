@@ -1,16 +1,25 @@
-import { periodInterval, type MetricId, type PublicDataset } from '@byetevinn/contracts';
+import type { MetricId, PublicDataset } from '@byetevinn/contracts';
 import { ArrowRight } from 'lucide-react';
 import type { AreaId } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
-import { buildSeries, findPeriod } from '../../shared/data/metrics-helpers.js';
-import { formatDate, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
+import { buildSeries } from '../../shared/data/metrics-helpers.js';
+import { formatDate, formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 import { describeSync } from '../../shared/data/sync-info.js';
 import { MetricCard } from '../../shared/ui/MetricCard.js';
+import {
+  DEFAULT_OVERVIEW_PERIOD,
+  kpiComparison,
+  overviewChoices,
+  resolveOverviewPeriod,
+} from './overview-period.js';
 
 interface OverviewPageProps {
   dataset: PublicDataset;
   lang: Lang;
   onNavigate: (area: AreaId) => void;
+  /** Selected period (`30d` default, `365d`, `year:YYYY`, `month:YYYY-MM`) and its change handler. */
+  period?: string;
+  onPeriodChange?: (period: string) => void;
 }
 
 const OVERVIEW_KPIS: readonly MetricId[] = [
@@ -24,11 +33,19 @@ const OVERVIEW_KPIS: readonly MetricId[] = [
   'activeDays',
 ];
 
-export function OverviewPage({ dataset, lang, onNavigate }: OverviewPageProps) {
-  const rolling = findPeriod(dataset, (p) => p.granularity === 'rolling' && p.days === 30);
+export function OverviewPage({
+  dataset,
+  lang,
+  onNavigate,
+  period = DEFAULT_OVERVIEW_PERIOD,
+  onPeriodChange,
+}: OverviewPageProps) {
+  const selected = resolveOverviewPeriod(dataset, period);
+  const rolling = selected.row;
+  const choices = overviewChoices(dataset);
   const prSeries = buildSeries(dataset, 'prsMergedAuthored', 'month');
   const prCreatedSeries = buildSeries(dataset, 'prsCreated', 'month');
-  const window = rolling ? periodInterval(rolling.period) : null;
+  const window = selected.interval;
   const commitSeries = buildSeries(dataset, 'commitsObserved', 'month');
   const codeSeries = buildSeries(dataset, 'adjustedVolume', 'month');
   const sync = describeSync(dataset.sync);
@@ -70,9 +87,40 @@ export function OverviewPage({ dataset, lang, onNavigate }: OverviewPageProps) {
           <strong>{tr(lang, 'ov.period')}:</strong>{' '}
           {window ? `${window.start} → ${window.end}` : tr(lang, 'ov.noPeriod')}
         </p>
+        {onPeriodChange && (
+          <label className="flex items-center gap-2">
+            <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'ov.choose')}</span>
+            <select
+              value={period}
+              onChange={(e) => onPeriodChange(e.target.value)}
+              className="rounded border px-2 py-1 text-xs"
+              style={{
+                backgroundColor: 'var(--bg)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            >
+              <option value="30d">{tr(lang, 'filter.30d')}</option>
+              <option value="365d">{tr(lang, 'filter.365d')}</option>
+              {choices.years.map((y) => (
+                <option key={y} value={`year:${y}`}>{`${tr(lang, 'filter.year')} ${y}`}</option>
+              ))}
+              {choices.months.map((m) => (
+                <option
+                  key={m}
+                  value={`month:${m}`}
+                >{`${tr(lang, 'filter.monthSel')} ${m}`}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <p>
           <strong>{tr(lang, 'ov.coverage')}:</strong>{' '}
-          {dataset.coverage.map((c) => `${c.source}: ${c.status}`).join(' · ')}
+          {dataset.coverage
+            .map(
+              (c) => `${tr(lang, `cov.source.${c.source}`)}: ${tr(lang, `cov.status.${c.status}`)}`,
+            )
+            .join(' · ')}
         </p>
       </div>
 
@@ -83,42 +131,68 @@ export function OverviewPage({ dataset, lang, onNavigate }: OverviewPageProps) {
             lang={lang}
             id={id}
             value={rolling?.metrics[id]}
-            subtitle={rolling?.state === 'partial' ? tr(lang, 'status.partial') : undefined}
+            subtitle={subtitleOf(lang, rolling?.state, kpiComparison(dataset, id, selected))}
           />
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <TimeSeriesChart
-          lang={lang}
-          title={`${metricLabel(lang, 'prsCreated')} (${tr(lang, 'filter.month')})`}
-          data={prCreatedSeries}
-          chartType="bar"
-          color="var(--series-1)"
-        />
-        <TimeSeriesChart
-          lang={lang}
-          title={`${metricLabel(lang, 'prsMergedAuthored')} (${tr(lang, 'filter.month')})`}
-          data={prSeries}
-          chartType="bar"
-          color="var(--series-2)"
-        />
-        <TimeSeriesChart
-          lang={lang}
-          title={`${metricLabel(lang, 'commitsObserved')} (${tr(lang, 'filter.month')})`}
-          data={commitSeries}
-          chartType="line"
-          color="var(--series-1)"
-        />
-      </div>
+      <section className="space-y-3" aria-label={tr(lang, 'ov.historyCharts')}>
+        <h3 className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+          {tr(lang, 'ov.historyCharts')}
+        </h3>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <TimeSeriesChart
+            lang={lang}
+            title={`${metricLabel(lang, 'prsCreated')} (${tr(lang, 'filter.month')})`}
+            data={prCreatedSeries}
+            chartType="bar"
+            color="var(--series-1)"
+          />
+          <TimeSeriesChart
+            lang={lang}
+            title={`${metricLabel(lang, 'prsMergedAuthored')} (${tr(lang, 'filter.month')})`}
+            data={prSeries}
+            chartType="bar"
+            color="var(--series-2)"
+          />
+          <TimeSeriesChart
+            lang={lang}
+            title={`${metricLabel(lang, 'commitsObserved')} (${tr(lang, 'filter.month')})`}
+            data={commitSeries}
+            chartType="line"
+            color="var(--series-1)"
+          />
+        </div>
 
-      <TimeSeriesChart
-        lang={lang}
-        title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
-        data={codeSeries}
-        chartType="bar"
-        color="var(--accent)"
-      />
+        <TimeSeriesChart
+          lang={lang}
+          title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
+          data={codeSeries}
+          chartType="bar"
+          color="var(--accent)"
+        />
+      </section>
     </div>
   );
+}
+
+type Cmp = ReturnType<typeof kpiComparison>;
+
+/** Period state, plus the comparison with the previous calendar period (or why there is none). */
+function subtitleOf(lang: Lang, state: string | undefined, cmp: Cmp): string | undefined {
+  const parts: string[] = [];
+  if (state === 'partial') parts.push(tr(lang, 'status.partial'));
+  if (state === 'future') parts.push(tr(lang, 'status.future'));
+  if (cmp) {
+    parts.push(
+      cmp.comparable && cmp.delta !== null
+        ? `Δ ${cmp.delta >= 0 ? '+' : ''}${formatNumber(lang, cmp.delta)}${
+            cmp.ratioPercent !== null
+              ? ` (${cmp.ratioPercent >= 0 ? '+' : ''}${formatNumber(lang, cmp.ratioPercent, 1)}%)`
+              : ''
+          }`
+        : tr(lang, `cmp.reason.${cmp.reason ?? 'unavailable'}`),
+    );
+  }
+  return parts.length > 0 ? parts.join(' · ') : undefined;
 }

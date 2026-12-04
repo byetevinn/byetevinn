@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SeriesPoint } from '../../../shared/data/metrics-helpers.js';
+import type { SeriesPoint } from '../metrics-helpers.js';
 import { seriesStats } from '../series-stats.js';
 
 const pt = (label: string, value: number | null, over: Partial<SeriesPoint> = {}): SeriesPoint => ({

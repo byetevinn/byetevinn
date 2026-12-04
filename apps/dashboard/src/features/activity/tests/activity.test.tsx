@@ -64,4 +64,40 @@ describe('URL state & ActivityPage', () => {
     expect(screen.getAllByText(/Requested period/)[0]).toBeTruthy();
     expect(screen.getAllByText(/Coverage/)[0]).toBeTruthy();
   });
+
+  it('round-trips comparison years, periods and overview period via URL and validates invalid inputs', () => {
+    const yrs = parseUrlState('?area=activity&compare=years&ya=2026&yb=2025');
+    expect(yrs.compare).toBe('years');
+    expect(parseUrlState(serializeUrlState(yrs))).toEqual(yrs);
+
+    const per = parseUrlState(
+      '?area=activity&compare=periods&af=2026-01-01&at=2026-01-31&bf=2025-01-01&bt=2025-01-31',
+    );
+    expect(per.compare).toBe('periods');
+    expect(parseUrlState(serializeUrlState(per))).toEqual(per);
+
+    const ovp = parseUrlState('?ovp=year:2025');
+    expect(ovp.ovp).toBe('year:2025');
+    expect(parseUrlState(serializeUrlState(ovp))).toEqual(ovp);
+
+    // Same year, inverted dates or impossible dates fall back safely to none / 30d.
+    expect(parseUrlState('?compare=years&ya=2026&yb=2026').compare).toBe('none');
+    expect(
+      parseUrlState('?compare=periods&af=2026-02-01&at=2026-01-01&bf=2025-01-01&bt=2025-01-31')
+        .compare,
+    ).toBe('none');
+    expect(
+      parseUrlState('?compare=periods&af=2025-02-29&at=2025-03-01&bf=2024-02-01&bt=2024-02-29')
+        .compare,
+    ).toBe('none');
+    expect(parseUrlState('?ovp=year:abcd').ovp).toBe('30d');
+  });
+
+  it('renders ComparisonPanel with metric, coverage and reason when comparison is active', () => {
+    const d = structuredClone(syntheticFixtures()['full']!);
+    const filters = parseUrlState('?area=activity&compare=prev-month');
+    render(<ActivityPage dataset={d} filters={filters} onChange={vi.fn()} />);
+    expect(screen.getByLabelText('Comparison between two periods')).toBeTruthy();
+    expect(screen.getByText(/Δ \(A − B\)/)).toBeTruthy();
+  });
 });

@@ -5,6 +5,7 @@ import {
   type RangeRequest,
   type RangeSelection,
 } from '../../shared/data/range-selection.js';
+import { pickComparison } from '../activity/pick-comparison.js';
 import { ExportSchema, EXPORT_SCHEMA_VERSION, type FilteredJsonExport } from './export-schema.js';
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
@@ -53,8 +54,33 @@ const CSV_HEADER = [
   'data_scope',
 ].join(',');
 
+const CMP_CSV_COLS = [
+  'compare_mode',
+  'compare_a',
+  'compare_a_total',
+  'compare_b',
+  'compare_b_total',
+  'compare_delta',
+  'compare_ratio_percent',
+  'compare_reason',
+].join(',');
+
 export function buildCsvExport(dataset: PublicDataset, filters: UrlFilterState): string {
   const sel = selectionFor(dataset, filters);
+  const cmp = filters.compare === 'none' ? null : pickComparison(dataset, filters, sel.granularity);
+  const header = cmp ? `${CSV_HEADER},${CMP_CSV_COLS}` : CSV_HEADER;
+  const cmpTail = cmp
+    ? [
+        cell(filters.compare),
+        cell(cmp.a.label),
+        cell(cmp.a.total === null ? '' : String(cmp.a.total), true),
+        cell(cmp.b.label),
+        cell(cmp.b.total === null ? '' : String(cmp.b.total), true),
+        cell(cmp.result.delta === null ? '' : String(cmp.result.delta), true),
+        cell(cmp.result.ratioPercent === null ? '' : String(cmp.result.ratioPercent), true),
+        cell(cmp.result.reason ?? ''),
+      ]
+    : [];
   const rows = sel.points.map((p) => {
     // Zero and absence stay distinct: observed zero is "0", everything else carries its status.
     const value = p.value === null ? '' : String(p.value);
@@ -70,9 +96,10 @@ export function buildCsvExport(dataset: PublicDataset, filters: UrlFilterState):
       cell(sel.coverage),
       cell(dataset.methodologyVersion),
       cell(scopeLabel(dataset)),
+      ...cmpTail,
     ].join(',');
   });
-  return [CSV_HEADER, ...rows].join('\n') + '\n';
+  return [header, ...rows].join('\n') + '\n';
 }
 
 export type { FilteredJsonExport };
@@ -82,6 +109,7 @@ export function buildJsonExport(
   filters: UrlFilterState,
 ): FilteredJsonExport {
   const sel = selectionFor(dataset, filters);
+  const cmp = filters.compare === 'none' ? null : pickComparison(dataset, filters, sel.granularity);
   const keys = new Set(sel.points.map((p) => p.key));
   const periods = dataset.periods
     .filter((rec) => keys.has(periodKey(rec.period)))
@@ -108,6 +136,13 @@ export function buildJsonExport(
       month: filters.month,
       from: filters.from,
       to: filters.to,
+      compare: filters.compare,
+      ya: filters.ya,
+      yb: filters.yb,
+      af: filters.af,
+      at: filters.at,
+      bf: filters.bf,
+      bt: filters.bt,
     },
     selection: {
       requested: sel.requested,
@@ -116,6 +151,20 @@ export function buildJsonExport(
       boundaryPeriods: sel.boundaryPeriods,
       issues: sel.issues,
     },
+    comparison:
+      cmp && filters.compare !== 'none'
+        ? {
+            mode: filters.compare,
+            metric: filters.metric,
+            granularity: sel.granularity,
+            a: cmp.a,
+            b: cmp.b,
+            comparable: cmp.result.comparable,
+            delta: cmp.result.delta,
+            ratioPercent: cmp.result.ratioPercent,
+            ...(cmp.result.reason ? { reason: cmp.result.reason } : {}),
+          }
+        : null,
     periods,
   };
   // Runtime contract check: never emit something that does not satisfy the schema it declares.
