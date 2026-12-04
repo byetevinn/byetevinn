@@ -43,6 +43,7 @@ Pequenos, objetivos, rastreáveis; mais de uma issue só se o escopo for diretam
 - Checklists refletem os critérios específicos das issues. Marcar **apenas** o que foi comprovado; justificar itens não aplicáveis; manter pendências visíveis.
 - Informar comandos executados e resultados; evidências sanitizadas.
 - Pendências bloqueantes impedem o merge. Atualizar PR, issue e roadmap após a integração.
+- **Assignee obrigatório:** todo PR, inclusive draft, é criado com `--assignee byetevinn` (preservar outros assignees e a autoria). Antes do merge, verificar com `gh pr view N --json assignees`.
 - Merge por squash com título em Conventional Commits.
 
 ## 6. Qualidade e engenharia
@@ -80,7 +81,7 @@ Nunca inventar dados. Distinguir zero observado, indisponível, incompleto, parc
 
 ## 10. Revisão e integração
 
-1. Rodar validações locais (focadas durante o desenvolvimento; `pnpm check` uma vez por estado final). 2. Usar `gh issue develop <N> --name <branch> --base main` apenas quando o PR concluir integralmente o aceite da issue (para entregas parciais usar `Refs #N`; não vincular retrospectivamente PR histórico). 3. Abrir PR com template preenchido. 4. Revisar o diff (correção, segurança, limites de linhas). 5. Corrigir findings. 6. Checks obrigatórios verdes. 7. Squash merge. 8. Atualizar issue (checklist/evidências, checagem read-after-write por ID numérico vs. database ID), `docs/roadmap.md` e roadmap #1.
+1. Rodar validações locais (focadas durante o desenvolvimento; `pnpm check` uma vez por estado final). 2. Usar `gh issue develop <N> --name <branch> --base main` apenas quando o PR concluir integralmente o aceite da issue (para entregas parciais usar `Refs #N`; não vincular retrospectivamente PR histórico). 3. Abrir PR com template preenchido e `--assignee byetevinn` (inclusive draft). 4. Revisar o diff (correção, segurança, limites de linhas) e conferir o assignee (`gh pr view N --json assignees`). 5. Corrigir findings. 6. Checks obrigatórios verdes. 7. Squash merge. 8. Atualizar issue (checklist/evidências, checagem read-after-write por ID numérico vs. database ID), `docs/roadmap.md` e roadmap #1.
 
 ## 11. Status e fechamento de issues
 
@@ -91,7 +92,7 @@ Toda nova tarefa aprovada vira issue (ou critério em issue existente) **antes**
 - [ ] Código/docs conformes a este arquivo, limites e modularização.
 - [ ] `pnpm check` aprovado (inclui duplicação ≤ 3%) (ou validações de bootstrap registradas).
 - [ ] Testes e evidências sanitizadas no PR.
-- [ ] Commits convencionais, PR vinculado, checklists reais.
+- [ ] Commits convencionais, PR vinculado com assignee `byetevinn` (verificado), checklists reais.
 - [ ] Issue, roadmap e `docs/roadmap.md` atualizados.
 - [ ] Nenhum dado privado em saídas públicas.
 
