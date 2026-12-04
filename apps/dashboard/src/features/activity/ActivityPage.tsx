@@ -71,7 +71,7 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
           <select
             value={metric}
             onChange={(e) => onChange({ metric: e.target.value as MetricId })}
-            className="rounded border px-2 py-1.5 text-sm"
+            className="ui-control rounded border px-2 py-1.5 text-sm"
             style={controlStyle}
           >
             {EXPLORER_METRICS.map((m) => (
@@ -86,7 +86,7 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
           <select
             value={effectiveGranularity}
             onChange={(e) => onChange({ granularity: e.target.value as GranularityPref })}
-            className="rounded border px-2 py-1.5 text-sm"
+            className="ui-control rounded border px-2 py-1.5 text-sm"
             style={controlStyle}
           >
             {dailyAllowed && <option value="day">{tr(lang, 'filter.day')}</option>}

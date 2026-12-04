@@ -21,10 +21,27 @@ interface TimeSeriesChartProps {
   chartType: 'bar' | 'line';
   onChartTypeChange?: (next: 'bar' | 'line') => void;
   color?: string;
+  primaryLabel?: string;
+  secondaryData?: readonly SeriesPoint[];
+  secondaryLabel?: string;
+  secondaryColor?: string;
+}
+
+function compactTick(v: number): string {
+  const abs = Math.abs(v);
+  if (abs >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (abs >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(v);
 }
 
 /** Tooltip content in the interface language, with the value status (never a bare number). */
-function localizedTooltip(lang: Lang, data: readonly SeriesPoint[]) {
+function localizedTooltip(
+  lang: Lang,
+  data: readonly SeriesPoint[],
+  secondaryData?: readonly SeriesPoint[],
+  primaryLabel?: string,
+  secondaryLabel?: string,
+) {
   return function Content({
     active,
     label,
@@ -35,9 +52,10 @@ function localizedTooltip(lang: Lang, data: readonly SeriesPoint[]) {
     if (!active) return null;
     const p = data.find((d) => d.label === String(label));
     if (!p) return null;
+    const s = secondaryData?.find((d) => d.label === String(label));
     return (
       <div
-        className="rounded border px-2 py-1 text-xs"
+        className="rounded border px-2.5 py-1.5 text-xs shadow-md"
         style={{
           backgroundColor: 'var(--surface)',
           borderColor: 'var(--border)',
@@ -46,8 +64,15 @@ function localizedTooltip(lang: Lang, data: readonly SeriesPoint[]) {
       >
         <p className="font-semibold">{p.label}</p>
         <p className="tabular-nums">
+          {primaryLabel ? `${primaryLabel}: ` : ''}
           {p.value === null ? tr(lang, 'value.unavailable') : formatNumber(lang, p.value)}
         </p>
+        {s && (
+          <p className="tabular-nums">
+            {secondaryLabel ? `${secondaryLabel}: ` : ''}
+            {s.value === null ? tr(lang, 'value.unavailable') : formatNumber(lang, s.value)}
+          </p>
+        )}
         <p style={{ color: 'var(--text-muted)' }}>
           {p.state === 'partial' ? '◐ ' : ''}
           {tr(lang, `status.${p.metricStatus}`)}
@@ -80,10 +105,18 @@ export function TimeSeriesChart({
   chartType,
   onChartTypeChange,
   color = 'var(--series-1)',
+  primaryLabel,
+  secondaryData,
+  secondaryLabel,
+  secondaryColor = 'var(--series-2)',
 }: TimeSeriesChartProps) {
   const [showTable, setShowTable] = useState(false);
   const reducedMotion = useReducedMotion();
   const allMissing = data.length > 0 && data.every((d) => d.value === null);
+  const chartData = data.map((p) => ({
+    ...p,
+    secondaryValue: secondaryData?.find((s) => s.label === p.label)?.value ?? null,
+  }));
 
   return (
     <section
@@ -176,24 +209,43 @@ export function TimeSeriesChart({
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
             {chartType === 'bar' ? (
-              <BarChart data={[...data]}>
+              <BarChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} />
-                <YAxis stroke="var(--text-muted)" fontSize={11} />
-                <Tooltip content={localizedTooltip(lang, data)} />
+                <YAxis stroke="var(--text-muted)" fontSize={11} tickFormatter={compactTick} />
+                <Tooltip
+                  content={localizedTooltip(
+                    lang,
+                    data,
+                    secondaryData,
+                    primaryLabel,
+                    secondaryLabel,
+                  )}
+                />
                 <Bar
                   dataKey="value"
+                  {...(primaryLabel ? { name: primaryLabel } : {})}
                   fill={color}
                   radius={[3, 3, 0, 0]}
                   isAnimationActive={!reducedMotion}
-                  animationDuration={reducedMotion ? 0 : 380}
+                  animationDuration={reducedMotion ? 0 : 420}
                 />
+                {secondaryData && (
+                  <Bar
+                    dataKey="secondaryValue"
+                    {...(secondaryLabel ? { name: secondaryLabel } : {})}
+                    fill={secondaryColor}
+                    radius={[3, 3, 0, 0]}
+                    isAnimationActive={!reducedMotion}
+                    animationDuration={reducedMotion ? 0 : 420}
+                  />
+                )}
               </BarChart>
             ) : (
-              <LineChart data={[...data]}>
+              <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} />
-                <YAxis stroke="var(--text-muted)" fontSize={11} />
+                <YAxis stroke="var(--text-muted)" fontSize={11} tickFormatter={compactTick} />
                 <Tooltip content={localizedTooltip(lang, data)} />
                 <Line
                   type="monotone"
@@ -203,7 +255,7 @@ export function TimeSeriesChart({
                   dot={{ r: 3 }}
                   connectNulls={false}
                   isAnimationActive={!reducedMotion}
-                  animationDuration={reducedMotion ? 0 : 380}
+                  animationDuration={reducedMotion ? 0 : 420}
                 />
               </LineChart>
             )}

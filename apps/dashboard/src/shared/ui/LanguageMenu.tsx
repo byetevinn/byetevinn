@@ -48,12 +48,14 @@ export function LanguageMenu({ lang, onChange }: LanguageMenuProps) {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`${tr(lang, 'lang.label')}: ${current.name}`}
-        className="ui-control inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium"
+        className="ui-control inline-flex h-11 w-[108px] items-center justify-between gap-1.5 rounded-md border px-2.5 text-xs font-medium sm:h-9 sm:w-[112px]"
         style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
       >
-        {lang === 'pt-BR' ? <BrFlag /> : <UsFlag />}
-        <span>{current.short}</span>
-        <ChevronDown className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          {lang === 'pt-BR' ? <BrFlag /> : <UsFlag />}
+          <span className="tabular-nums">{current.short}</span>
+        </span>
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
       </button>
 
       {open && (
