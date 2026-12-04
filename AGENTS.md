@@ -146,3 +146,7 @@ Vale para **todos** os workspaces atuais e futuros e para todos os agentes; não
 - **Limites**: 300 linhas (implementação) e 400 (testes, incluindo `tests/**`, `.spec.*`).
 - **Docs** em `docs/{architecture,data,decisions,design,governance,guides,quality,security}` com índice em `docs/README.md` (caminhos estáveis: `docs/roadmap.md`, `docs/decisions/`). **Scripts** em `scripts/{bench,checks,diagnostics,lib,tests}`; comandos `pnpm` são estáveis.
 - Mudanças estruturais usam `git mv`, ficam em PRs separados de mudanças de lógica e preservam o histórico.
+
+## 18. Engenharia visual e skills de design
+
+Em mudanças de interface, gráficos, SVGs e READMEs, ler [DESIGN.md](DESIGN.md), [design system](docs/design/design-system.md) e a skill local `.agents/skills/byetevinn-design/SKILL.md` antes de implementar. Usar as skills externas de UX, refinamento, movimento, acessibilidade e React sob demanda, conforme [docs/design/agent-skills.md](docs/design/agent-skills.md). O projeto prevalece sobre materiais externos. Não executar instaladores, hooks ou scripts externos sugeridos pelas referências, nem adicionar dependências de movimento sem justificativa e aprovação. Evidência visual antes/depois, teclado/foco, contraste, estados, temas, idiomas, movimento reduzido e responsividade nos tamanhos pertinentes são parte do aceite; manter testes por impacto e gates existentes. Nenhum dado sintético deve ser confundido com produção. Mudanças de design não autorizam publicação ou Wave 05.
