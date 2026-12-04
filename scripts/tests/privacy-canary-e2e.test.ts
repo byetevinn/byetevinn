@@ -86,6 +86,7 @@ describe('privacy canaries across every published format and every log', () => {
     const r = await runPublish(parsePublishArgs(['run', '--state', state, '--repo', repo]), {
       BYETEVINN_SEAL_KEY: KEY,
       BYETEVINN_PUBLISH_ENABLED: '1',
+      BYETEVINN_STATE_SERIALIZED: '1',
       BYETEVINN_PUBLIC_REPO: pinOf(repo),
     });
     logs.push(r.message);

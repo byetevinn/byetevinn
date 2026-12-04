@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadSealedDataset } from '@byetevinn/privacy';
-import { createNodeFs } from '@byetevinn/storage';
+import { checkStateSerializationPolicy, createNodeFs } from '@byetevinn/storage';
 import {
   runPublisher,
   type PublisherResult,
@@ -158,6 +158,17 @@ export async function runPublish(
   if (real && !pin)
     throw new Error('BYETEVINN_PUBLIC_REPO (owner/name) is required for real publication');
   const fs = createNodeFs(resolve(a.state));
+  // Fail-closed F49 gate for real publication writes; emergency withdrawal (`invalidate`) stays unblocked.
+  const policy = checkStateSerializationPolicy(fs, env, {
+    persisting: a.command === 'run',
+    emergencyWithdrawal: a.command === 'invalidate',
+  });
+  if (!policy.allowed) {
+    return {
+      code: EXIT.disabled,
+      message: `${policy.reason} (set BYETEVINN_STATE_SERIALIZED=1 in a serialized runner)`,
+    };
+  }
   const r = await runPublisher({
     fs,
     repoDir: resolve(a.repo!),

@@ -169,6 +169,30 @@ export function assertAtomicCrossKeyFencing(fs: StateFs): void {
   }
 }
 
+export interface SerializationPolicyResult {
+  allowed: boolean;
+  reason?: 'fencing-requires-serialized-runner';
+}
+
+/**
+ * Central F49 fail-closed policy: adapters without `atomicCrossKeyFencing` require explicit
+ * runner serialization (`BYETEVINN_STATE_SERIALIZED=1`) for real persisting writes.
+ * Note: `BYETEVINN_STATE_SERIALIZED=1` is an operational declaration (e.g. workflow concurrency +
+ * timeout), NOT a storage-level multi-key transactional guarantee.
+ * Emergency withdrawal (`emergencyWithdrawal: true`) is never blocked by missing serialization env.
+ */
+export function checkStateSerializationPolicy(
+  fs: StateFs,
+  env: Readonly<Record<string, string | undefined>>,
+  opts: { persisting: boolean; emergencyWithdrawal?: boolean },
+): SerializationPolicyResult {
+  if (!opts.persisting || opts.emergencyWithdrawal) return { allowed: true };
+  if (hasAtomicCrossKeyFencing(fs) || env['BYETEVINN_STATE_SERIALIZED'] === '1') {
+    return { allowed: true };
+  }
+  return { allowed: false, reason: 'fencing-requires-serialized-runner' };
+}
+
 /** Runs a maintenance task (backup, restore, retention) under the single-writer lease. */
 export async function withStateLock<T>(
   fs: StateFs,
