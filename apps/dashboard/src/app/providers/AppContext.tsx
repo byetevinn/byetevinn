@@ -9,7 +9,7 @@ export type ThemePref = 'light' | 'dark' | 'system';
 export type RangePref = '30d' | '365d' | 'history' | 'year' | 'month' | 'custom';
 export type GranularityPref = 'day' | 'month' | 'year';
 export type ChartPref = 'bar' | 'line';
-export type ComparePref = 'none' | 'prev-month' | 'prev-year';
+export type ComparePref = 'none' | 'prev-month' | 'prev-year' | 'years' | 'periods';
 
 export interface UrlFilterState {
   area: AreaId;
@@ -18,6 +18,15 @@ export interface UrlFilterState {
   granularity: GranularityPref;
   chart: ChartPref;
   compare: ComparePref;
+  /** Explicit comparison: two years (`ya`, `yb`) or two date intervals (`af`..`at` vs `bf`..`bt`). */
+  ya: string;
+  yb: string;
+  af: string;
+  at: string;
+  bf: string;
+  bt: string;
+  /** Overview period: `30d`, `365d`, `year:YYYY` or `month:YYYY-MM` (default 30 days). */
+  ovp: string;
   year: string;
   month: string;
   from: string;
@@ -29,7 +38,7 @@ const AreaSchema = z.enum(['overview', 'activity', 'history', 'code', 'languages
 const RangeSchema = z.enum(['30d', '365d', 'history', 'year', 'month', 'custom']);
 const GranularitySchema = z.enum(['day', 'month', 'year']);
 const ChartSchema = z.enum(['bar', 'line']);
-const CompareSchema = z.enum(['none', 'prev-month', 'prev-year']);
+const CompareSchema = z.enum(['none', 'prev-month', 'prev-year', 'years', 'periods']);
 const LangSchema = z.enum(['en', 'pt-BR']);
 
 const DEFAULTS: UrlFilterState = {
@@ -40,12 +49,50 @@ const DEFAULTS: UrlFilterState = {
   granularity: 'month',
   chart: 'bar',
   compare: 'none',
+  ya: '',
+  yb: '',
+  af: '',
+  at: '',
+  bf: '',
+  bt: '',
+  ovp: '30d',
   year: '',
   month: '',
   from: '',
   to: '',
   lang: 'en',
 };
+
+const YEAR = /^\d{4}$/;
+
+/** Comparison parameters: an explicit mode without valid parameters falls back to none (never a wrong period). */
+function parseCompare(p: URLSearchParams) {
+  const yr = (k: string): string => (YEAR.test(p.get(k) ?? '') ? p.get(k)! : '');
+  const dt = (k: string): string => (isRealDate(p.get(k) ?? '') ? p.get(k)! : '');
+  const [ya, yb, af, at, bf, bt] = [yr('ya'), yr('yb'), dt('af'), dt('at'), dt('bf'), dt('bt')];
+  return (mode: ComparePref) => {
+    const okYears = mode === 'years' && ya !== '' && yb !== '' && ya !== yb;
+    const okPeriods =
+      mode === 'periods' &&
+      af !== '' &&
+      at !== '' &&
+      bf !== '' &&
+      bt !== '' &&
+      af <= at &&
+      bf <= bt;
+    const keep =
+      okYears || okPeriods ? mode : mode === 'years' || mode === 'periods' ? 'none' : mode;
+    return {
+      compare: keep,
+      ya: keep === 'years' ? ya : '',
+      yb: keep === 'years' ? yb : '',
+      af: keep === 'periods' ? af : '',
+      at: keep === 'periods' ? at : '',
+      bf: keep === 'periods' ? bf : '',
+      bt: keep === 'periods' ? bt : '',
+    } satisfies Pick<UrlFilterState, 'compare' | 'ya' | 'yb' | 'af' | 'at' | 'bf' | 'bt'>;
+  };
+}
 
 export function parseUrlState(search: string, fallbackLang: Lang = 'en'): UrlFilterState {
   const p = new URLSearchParams(search);
@@ -68,6 +115,9 @@ export function parseUrlState(search: string, fallbackLang: Lang = 'en'): UrlFil
   const from = isRealDate(fr) ? fr : '';
   const toD = isRealDate(to) ? to : '';
   const year = /^\d{4}$/.test(y) ? y : '';
+  const cmpState = parseCompare(p);
+  const ovpRaw = p.get('ovp') ?? '';
+  const ovp = /^(30d|365d|year:\d{4}|month:\d{4}-(0[1-9]|1[0-2]))$/.test(ovpRaw) ? ovpRaw : '30d';
   // Range kinds that lack their parameters fall back to the default instead of showing a wrong period.
   let range = r.success ? r.data : DEFAULTS.range;
   if ((range === 'year' && !year) || (range === 'month' && !month)) range = DEFAULTS.range;
@@ -78,7 +128,8 @@ export function parseUrlState(search: string, fallbackLang: Lang = 'en'): UrlFil
     range,
     granularity: g.success ? g.data : DEFAULTS.granularity,
     chart: c.success ? c.data : DEFAULTS.chart,
-    compare: cmp.success ? cmp.data : DEFAULTS.compare,
+    ...cmpState(cmp.success ? cmp.data : DEFAULTS.compare),
+    ovp,
     year,
     month,
     from: range === 'custom' ? from : '',
@@ -95,6 +146,8 @@ export function serializeUrlState(s: UrlFilterState): string {
   if (s.granularity !== DEFAULTS.granularity) p.set('granularity', s.granularity);
   if (s.chart !== DEFAULTS.chart) p.set('chart', s.chart);
   if (s.compare !== DEFAULTS.compare) p.set('compare', s.compare);
+  for (const k of ['ya', 'yb', 'af', 'at', 'bf', 'bt'] as const) if (s[k]) p.set(k, s[k]);
+  if (s.ovp !== DEFAULTS.ovp) p.set('ovp', s.ovp);
   if (s.year) p.set('year', s.year);
   if (s.month) p.set('month', s.month);
   if (s.from) p.set('from', s.from);

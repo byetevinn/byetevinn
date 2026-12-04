@@ -1,7 +1,7 @@
 import type { MetricId } from '@byetevinn/contracts';
 import type { SeriesPoint } from '../../shared/data/metrics-helpers.js';
 import { formatNumber, tr, type Lang } from '../../shared/i18n/i18n.js';
-import { seriesStats } from './series-stats.js';
+import { seriesStats } from '../../shared/data/series-stats.js';
 
 interface Props {
   lang: Lang;
