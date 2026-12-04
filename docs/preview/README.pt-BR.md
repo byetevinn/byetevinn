@@ -41,7 +41,7 @@ Construindo arquiteturas de software resilientes, produtos full-stack, plataform
 
 ## Engineering Analytics
 
-Visão compacta dos últimos 30 dias, evolução mensal de PRs e estado de sincronização (gerados a partir de agregados públicos aprovados; prévia local via `pnpm render -- --preview`):
+Visão compacta dos últimos 30 dias, evolução mensal de PRs e estado de sincronização (gerados a partir de agregados públicos aprovados; prévia local via `pnpm render --preview`):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../generated/preview/svg/overview.pt-BR.dark.svg" />

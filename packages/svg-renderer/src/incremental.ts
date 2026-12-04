@@ -16,7 +16,7 @@ type Facet = (d: PublicDataset) => unknown;
  */
 const FACETS: Record<string, Facet> = {
   monthly: (d) => [d.periods, d.granularity, d.coverage, d.synthetic],
-  status: (d) => [d.sync, d.coverage],
+  status: (d) => [d.sync, d.coverage, d.synthetic],
   overview: (d) => ({ ...d, generatedAt: null }),
   analytics: (d) => ({ ...d, generatedAt: null }),
   banner: () => null,

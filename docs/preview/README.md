@@ -41,7 +41,7 @@ Building resilient software architectures, full-stack products, geospatial platf
 
 ## Engineering Analytics
 
-Compact 30-day overview, monthly PR evolution, and synchronization status (rendered from approved public aggregates; preview shown locally via `pnpm render -- --preview`):
+Compact 30-day overview, monthly PR evolution, and synchronization status (rendered from approved public aggregates; preview shown locally via `pnpm render --preview`):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../generated/preview/svg/overview.en.dark.svg" />

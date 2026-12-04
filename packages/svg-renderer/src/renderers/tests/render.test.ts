@@ -55,9 +55,10 @@ describe('renderAll', () => {
     expect(get(all, 'monthly', 'en')).not.toBe(get(all, 'monthly', 'pt-BR'));
   });
   it('identifies synthetic data as preview in every data view', () => {
-    for (const v of ['overview', 'monthly', 'analytics'])
+    for (const v of ['overview', 'monthly', 'analytics', 'status'])
       expect(get(all, v, 'en')).toContain('PREVIEW');
     expect(get(all, 'overview', 'pt-BR')).toContain('PRÉVIA');
+    expect(get(all, 'status', 'pt-BR')).toContain('PRÉVIA');
   });
   it('refuses synthetic data when not in preview mode', () => {
     expect(() => renderAll(fx['full'], { preview: false })).toThrow(/NOT_PREVIEW/);
