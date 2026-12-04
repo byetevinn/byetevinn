@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -7,6 +7,8 @@ import {
   configProblems,
   evaluate,
   parseTotals,
+  PRODUCTION_SCOPE,
+  type Policy,
 } from '../checks/check-duplication.js';
 
 const base = mkdtempSync(join(tmpdir(), 'dup-fixture-'));
@@ -44,6 +46,9 @@ function project(files: Record<string, string>, config: object = CONFIG): string
   return dir;
 }
 
+const FIXTURE: Policy = { scope: null, roots: ['src'], minCoverage: 0.9 };
+const run = (dir: string) => checkDuplication(dir, '.jscpd.json', FIXTURE);
+
 const totals = (duplicatedLines: number, lines: number) => ({
   lines,
   duplicatedLines,
@@ -68,7 +73,7 @@ describe('gate verdict (limit 3.00%)', () => {
   });
 
   it('rejects a report without the expected fields', () => {
-    expect(() => parseTotals('{}')).toThrow(/sem "lines"/);
+    expect(() => parseTotals('{}')).toThrow(/relatório inválido/);
     expect(() => parseTotals('{"statistics":{"total":{"lines":"x"}}}')).toThrow();
   });
 
@@ -82,30 +87,84 @@ describe('gate verdict (limit 3.00%)', () => {
 
 describe('real jscpd run on isolated synthetic projects', () => {
   it('approves code without duplication', () => {
-    const v = checkDuplication(
-      project({ 'a.ts': unique(1), 'b.ts': unique(2), 'c.ts': unique(3) }),
-    );
+    const v = run(project({ 'a.ts': unique(1), 'b.ts': unique(2), 'c.ts': unique(3) }));
     expect(v).toMatchObject({ ok: true, percent: 0 });
   });
 
   it('blocks a project dominated by one cloned block', () => {
-    const v = checkDuplication(project({ 'a.ts': cloned, 'b.ts': cloned, 'c.ts': cloned }));
+    const v = run(project({ 'a.ts': cloned, 'b.ts': cloned, 'c.ts': cloned }));
     expect(v.ok).toBe(false);
     expect(v.percent).toBeGreaterThan(3);
     expect(v.message).toMatch(/excede 3%/);
   });
 
   it('fails (does not pass) when nothing matched, and on a weakened config', () => {
-    expect(() => checkDuplication(project({}))).toThrow(/jscpd falhou/);
-    expect(() =>
-      checkDuplication(project({ 'a.ts': cloned }, { ...CONFIG, minLines: 50 })),
-    ).toThrow(/enfraquecida/);
+    expect(() => run(project({}))).toThrow(/jscpd falhou/);
+    expect(() => run(project({ 'a.ts': cloned }, { ...CONFIG, minLines: 50 }))).toThrow(
+      /enfraquecida/,
+    );
   });
 
   it('fails when the config is missing or the tool cannot run it', () => {
-    expect(() => checkDuplication(join(base, 'nope'))).toThrow(/ausente/);
+    expect(() => run(join(base, 'nope'))).toThrow(/ausente/);
     const dir = project({ 'a.ts': unique(1) });
     writeFileSync(join(dir, '.jscpd.json'), '{ not json');
-    expect(() => checkDuplication(dir)).toThrow();
+    expect(() => run(dir)).toThrow();
+  });
+});
+
+describe('the scope of the gate cannot be shrunk to pass', () => {
+  const real = JSON.parse(readFileSync(join(import.meta.dirname, '../../.jscpd.json'), 'utf8'));
+
+  it('the committed config is exactly the agreed production scope', () => {
+    expect(configProblems(real, PRODUCTION_SCOPE)).toEqual([]);
+  });
+
+  it.each([
+    ['narrower pattern', { pattern: '{apps,packages}/**/*.ts' }, /pattern/],
+    ['fewer formats', { format: ['typescript'] }, /format/],
+    [
+      'extra exclusion of a manual module',
+      { ignore: [...PRODUCTION_SCOPE.ignore, '**/collector/**'] },
+      /ignore/,
+    ],
+    ['a dropped exclusion', { ignore: PRODUCTION_SCOPE.ignore.slice(1) }, /ignore/],
+    ['gitignore turned off', { gitignore: false }, /gitignore/],
+    ['weaker mode', { mode: 'weak' }, /mode/],
+  ])('rejects %s', (_n, change, re) => {
+    expect(configProblems({ ...real, ...change }, PRODUCTION_SCOPE).join()).toMatch(re);
+  });
+
+  it('a config that analyzes only part of the eligible files is an error, not a pass', () => {
+    const dir = project(
+      { 'a.ts': unique(1), 'b.ts': unique(2), 'c.ts': unique(3) },
+      { ...CONFIG, pattern: 'src/a.ts' },
+    );
+    expect(() => run(dir)).toThrow(/escopo reduzido/);
+  });
+
+  it.each([
+    [
+      'negative',
+      '{"statistics":{"total":{"lines":-1,"duplicatedLines":0,"sources":1,"clones":0}}}',
+    ],
+    [
+      'fractional',
+      '{"statistics":{"total":{"lines":10.5,"duplicatedLines":0,"sources":1,"clones":0}}}',
+    ],
+    [
+      'more duplicated than total',
+      '{"statistics":{"total":{"lines":10,"duplicatedLines":11,"sources":1,"clones":1}}}',
+    ],
+    [
+      'clones without lines',
+      '{"statistics":{"total":{"lines":10,"duplicatedLines":0,"sources":1,"clones":2}}}',
+    ],
+    [
+      'percentage that disagrees',
+      '{"statistics":{"total":{"lines":100,"duplicatedLines":10,"sources":1,"clones":1,"percentage":1}}}',
+    ],
+  ])('rejects an inconsistent report: %s', (_n, json) => {
+    expect(() => parseTotals(json)).toThrow(/relatório/);
   });
 });
