@@ -197,6 +197,30 @@ describe('PR and review collectors', () => {
     expect(a.gaps).toEqual([]);
     expect(s.calls.filter((c) => c === 'POST /graphql')).toHaveLength(1);
   });
+
+  it('ignores unfiltered timelineItems.totalCount when pageInfo.hasNextPage is false, and flags real truncation', async () => {
+    const prs = [
+      prNode(10, {
+        timelineItems: {
+          totalCount: 9,
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [],
+        },
+      }),
+      prNode(11, {
+        timelineItems: {
+          totalCount: 120,
+          pageInfo: { hasNextPage: true, endCursor: 'c1' },
+          nodes: [],
+        },
+      }),
+    ];
+    const s = state({ repos: [{ id: 1, full: 'o/pub', prs }] });
+    const [prC] = prCollectors(mk(s), ctx(s));
+    const res = await run(prC);
+    expect(res.gaps).toHaveLength(1);
+    expect(res.gaps[0]?.reason).toBe('prs-truncated');
+  });
 });
 
 describe('issues collector', () => {
