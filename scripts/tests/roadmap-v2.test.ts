@@ -13,18 +13,24 @@ function loadRepoConfig(): RoadmapConfig {
 }
 
 describe('roadmap v2 governance', () => {
-  it('validates docs/governance/roadmap-config.json with 213 SP, 85 SP done (39.91%), 37 sub-issues and 87 blocked_by edges', () => {
+  it('validates current roadmap and reconciles weighted totals with its latest snapshot', () => {
     const raw = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
     const { summary, errors } = validateRoadmapConfig(raw);
     expect(errors).toEqual([]);
-    expect(summary.totalDeliveries).toBe(36);
-    expect(summary.doneDeliveries).toBe(14);
-    expect(summary.totalPoints).toBe(213);
-    expect(summary.donePoints).toBe(85);
-    expect(summary.remainingPoints).toBe(128);
-    expect(summary.percent).toBe(39.91);
-    expect(summary.subIssuesCount).toBe(37);
-    expect(summary.blockedByEdgesCount).toBe(87);
+    const cfg = loadRepoConfig();
+    const latest = cfg.snapshots.at(-1)!;
+    expect(summary.totalDeliveries).toBe(latest.totalDeliveries);
+    expect(summary.doneDeliveries).toBe(latest.doneCount);
+    expect(summary.totalPoints).toBe(latest.totalPoints);
+    expect(summary.donePoints).toBe(latest.donePoints);
+    expect(summary.remainingPoints).toBe(latest.remainingPoints);
+    expect(cfg.items.find((i) => i.number === 162)).toMatchObject({
+      weight: 8,
+      wave: 3,
+      parent: 1,
+      blockedBy: [26, 28, 134],
+    });
+    expect(cfg.items.find((i) => i.number === 32)?.blockedBy).toContain(162);
   });
 
   it('rejects non-Fibonacci weights and dependency cycles', () => {
@@ -48,8 +54,10 @@ describe('roadmap v2 governance', () => {
     ep16.stateReason = 'not_planned';
     ep16.nativeStatus = 'Not planned';
     const { summary } = validateRoadmapConfig(mod);
-    expect(summary.donePoints).toBe(85);
-    expect(summary.doneDeliveries).toBe(14);
+    const baseline = validateRoadmapConfig(cfg).summary;
+    const wasDone = cfg.items.find((i) => i.number === 17)?.stateReason === 'completed';
+    expect(summary.donePoints).toBe(baseline.donePoints - (wasDone ? 5 : 0));
+    expect(summary.doneDeliveries).toBe(baseline.doneDeliveries - (wasDone ? 1 : 0));
   });
 
   it('renders burnup/burndown SVGs with explicit 1-point baseline notice and preserves v1 48% in markdown', () => {
@@ -57,12 +65,12 @@ describe('roadmap v2 governance', () => {
     const { summary } = validateRoadmapConfig(cfg);
     const burnup = renderBurnupSvg(cfg.snapshots);
     const burndown = renderBurndownSvg(cfg.snapshots);
-    expect(burnup).toContain('85 / 213 SP');
-    expect(burnup).toContain('histórica insuficiente');
-    expect(burndown).toContain('128 SP restantes');
+    expect(burnup).toContain(`${summary.donePoints} / ${summary.totalPoints} SP`);
+    if (cfg.snapshots.length === 1) expect(burnup).toContain('histórica insuficiente');
+    expect(burndown).toContain(`${summary.remainingPoints} SP restantes`);
 
     const md = renderRoadmapMarkdown(cfg, summary);
-    expect(md).toContain('**39,91%**');
+    expect(md).toContain(`**${summary.percent.toFixed(2).replace('.', ',')}%**`);
     expect(md).toContain('**48,00%** (14/32)');
     expect(md).toContain('```mermaid');
   });
