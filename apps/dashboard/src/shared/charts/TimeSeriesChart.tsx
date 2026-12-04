@@ -214,6 +214,7 @@ export function TimeSeriesChart({
                 <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} />
                 <YAxis stroke="var(--text-muted)" fontSize={11} tickFormatter={compactTick} />
                 <Tooltip
+                  cursor={{ fill: 'var(--chart-hover)' }}
                   content={localizedTooltip(
                     lang,
                     data,
@@ -246,7 +247,10 @@ export function TimeSeriesChart({
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} />
                 <YAxis stroke="var(--text-muted)" fontSize={11} tickFormatter={compactTick} />
-                <Tooltip content={localizedTooltip(lang, data)} />
+                <Tooltip
+                  cursor={{ stroke: 'var(--chart-hover-stroke)', strokeWidth: 1 }}
+                  content={localizedTooltip(lang, data)}
+                />
                 <Line
                   type="monotone"
                   dataKey="value"
