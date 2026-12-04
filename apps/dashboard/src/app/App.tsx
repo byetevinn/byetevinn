@@ -80,7 +80,14 @@ function DashboardContent() {
       }
       return next;
     } catch {
-      return null; // superseded request
+      // A superseded request was aborted on purpose; any other failure must not leave the skeleton forever.
+      if (!ctrl.signal.aborted && current.current === ctrl)
+        setState((prev) =>
+          prev.dataset
+            ? { ...prev, stale: true, errorCode: 'NETWORK_ERROR' }
+            : { status: 'error', dataset: null, stale: false, errorCode: 'NETWORK_ERROR' },
+        );
+      return null;
     } finally {
       if (manual && current.current === ctrl) setRefreshing(false);
     }
