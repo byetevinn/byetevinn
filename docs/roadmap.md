@@ -7,7 +7,7 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 - **Progresso ponderado atual**: **44,34%** (**98 / 221 SP** Fibonacci; **16/37** entregas formalmente aceitas; **123 SP** restantes).
 - **Baseline histórica v1 (preservada para referência)**: **48,00%** (14/32). Metodologia v1 por frentes preservada apenas como referência histórica.
 - **Estrutura verificada**: **40** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **39** sub-issues diretas de #1 e **93** relações `blocked_by` acíclicas.
-- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **5** · Done: **17** · In review: **14** · Todo: **2** · Backlog: **2**.
+- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **4** · Done: **18** · In review: **14** · Todo: **2** · Backlog: **2**.
 
 ## Visão por onda
 
@@ -65,7 +65,7 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 
 - **#1** — EP-00 — Roadmap mestre v1.0.0 | Engineering Profile (`In progress`).
 - **#64** — Refactor — Organizar monorepo por domínios, testes e documentação (`Done`; deps: #5).
-- **#167** — Task — Otimizar CI, caches e sincronização automática do roadmap (`In progress`; deps: #2, #6).
+- **#167** — Task — Otimizar CI, caches e sincronização automática do roadmap (`Done`; deps: #2, #6).
 
 ## Caminho crítico e dependências principais
 

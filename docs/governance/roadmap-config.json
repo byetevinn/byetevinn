@@ -669,9 +669,9 @@
       "weight": null,
       "includedInDenominator": false,
       "parent": 1,
-      "nativeStatus": "In progress",
-      "state": "open",
-      "stateReason": null,
+      "nativeStatus": "Done",
+      "state": "closed",
+      "stateReason": "completed",
       "needsMaintainer": false,
       "blockedBy": [2, 6],
       "prs": []
