@@ -285,4 +285,17 @@ describe('#12: branch policy', () => {
     expect(second.cursor).toBeNull();
     expect(s.calls.filter((x) => x === 'GET /repos/o/pub/commits').length).toBe(2);
   });
+
+  it('treats HTTP 409 (empty Git repository) as 0 commits with no gaps', async () => {
+    const client = createGithubClient({
+      transport: async () => ({
+        status: 409,
+        headers: {},
+        data: { message: 'Git Repository is empty.' },
+      }),
+      retry: { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 1 },
+    });
+    const r = await commitsCollector(client, ctx(world({}))).collect(req());
+    expect(r).toEqual({ events: [], remove: [], cursor: null, gaps: [] });
+  });
 });
