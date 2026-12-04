@@ -61,7 +61,7 @@ export function ExportMenu({ dataset, filters }: ExportMenuProps) {
       <button
         type="button"
         onClick={handleCsv}
-        className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs"
+        className="ui-control inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs"
         style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
       >
         <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -70,7 +70,7 @@ export function ExportMenu({ dataset, filters }: ExportMenuProps) {
       <button
         type="button"
         onClick={handleJson}
-        className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs"
+        className="ui-control inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs"
         style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
       >
         <Download className="h-3.5 w-3.5" aria-hidden="true" />

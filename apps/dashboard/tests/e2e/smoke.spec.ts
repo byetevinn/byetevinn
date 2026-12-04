@@ -31,13 +31,13 @@ test.describe('Dashboard smoke & responsive visual check', () => {
     if (SHOT_DIR)
       await page.screenshot({ path: join(SHOT_DIR, 'overview-dark-en.png'), fullPage: true });
 
-    const nav = page.getByRole('navigation', { name: 'Primary' });
-    await nav.getByRole('button', { name: 'Activity Explorer' }).click();
+    const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+    await nav.getByRole('button', { name: 'Activity' }).click();
     await expect(page).toHaveURL(/area=activity/);
     if (SHOT_DIR)
       await page.screenshot({ path: join(SHOT_DIR, 'activity-dark-en.png'), fullPage: true });
 
-    await nav.getByRole('button', { name: 'History & Records' }).click();
+    await nav.getByRole('button', { name: 'History' }).click();
     await expect(page).toHaveURL(/area=history/);
 
     await nav.getByRole('button', { name: 'Code' }).click();
@@ -49,15 +49,26 @@ test.describe('Dashboard smoke & responsive visual check', () => {
     await nav.getByRole('button', { name: 'Methodology' }).click();
     await expect(page).toHaveURL(/area=methodology/);
 
-    await page.getByRole('button', { name: 'Language', exact: true }).click();
+    await page.getByRole('button', { name: /Language:/ }).click();
+    await page.getByRole('option', { name: /Português/ }).click();
     await expect(page).toHaveURL(/lang=pt-BR/);
-    await expect(nav.getByRole('button', { name: 'Histórico e Recordes' })).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', {
+        name: 'Histórico',
+      }),
+    ).toBeVisible();
 
-    // Switch theme to light and capture mobile screenshot
-    await page.getByRole('button', { name: /Theme:/ }).click();
-    await page.getByRole('button', { name: /Theme:/ }).click();
+    // Switch theme directly to light and test mobile menu (6/6 areas accessible)
+    await page.getByRole('radio', { name: 'Claro' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.setViewportSize({ width: 390, height: 844 });
-    await nav.getByRole('button', { name: 'Visão Geral' }).click();
+    const menuBtn = page.getByRole('button', { name: /Abrir menu/ });
+    await menuBtn.click();
+    const mobileNav = page.getByRole('navigation', { name: 'Navegação principal' });
+    await expect(mobileNav.getByRole('button')).toHaveCount(6);
+    await mobileNav.getByRole('button', { name: 'Visão geral' }).click();
+    await expect(page).not.toHaveURL(/area=/);
+    await expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
     if (SHOT_DIR)
       await page.screenshot({
         path: join(SHOT_DIR, 'overview-light-ptbr-mobile.png'),

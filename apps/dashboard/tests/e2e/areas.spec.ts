@@ -96,9 +96,11 @@ test.describe('activity explorer: URL state, reload and history navigation', () 
     await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
 
     // Navigation via Enter key + system theme & reduced-motion media queries
-    const navBtn = page.getByRole('navigation', { name: 'Primary' }).getByRole('button', {
-      name: 'Code',
-    });
+    const navBtn = page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('button', {
+        name: 'Code',
+      });
     await navBtn.focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/area=code/);

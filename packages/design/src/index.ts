@@ -8,7 +8,10 @@ export type Theme = 'light' | 'dark';
 export interface Palette {
   background: string;
   surface: string;
+  surfaceHover: string;
+  surfaceActive: string;
   border: string;
+  borderHover: string;
   text: string;
   textMuted: string;
   accent: string;
@@ -23,7 +26,10 @@ export const PALETTES: Record<Theme, Palette> = {
   dark: {
     background: '#0d1117',
     surface: '#161b22',
+    surfaceHover: '#21262d',
+    surfaceActive: '#292e36',
     border: '#30363d',
+    borderHover: '#484f58',
     text: '#f0f6fc',
     textMuted: '#8b949e',
     accent: '#3fb950',
@@ -36,7 +42,10 @@ export const PALETTES: Record<Theme, Palette> = {
   light: {
     background: '#ffffff',
     surface: '#f6f8fa',
+    surfaceHover: '#eaeef2',
+    surfaceActive: '#e2e6eb',
     border: '#d0d7de',
+    borderHover: '#afb8c1',
     text: '#1f2328',
     textMuted: '#59636e',
     accent: '#1a7f37',
@@ -50,6 +59,17 @@ export const PALETTES: Record<Theme, Palette> = {
 
 export const SPACING = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
 export const RADIUS = { sm: 4, md: 6, lg: 12 } as const;
+export const MOTION = {
+  feedback: 120,
+  press: 100,
+  tooltip: 150,
+  card: 160,
+  theme: 180,
+  dropdown: 180,
+  tab: 200,
+  range: 240,
+  chart: 420,
+} as const;
 export const FONT = {
   sans: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif",
   mono: "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace",
