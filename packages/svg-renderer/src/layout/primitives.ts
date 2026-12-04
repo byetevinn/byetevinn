@@ -1,5 +1,5 @@
 import { escapeXml } from '@byetevinn/privacy';
-import { FONT, RADIUS } from '@byetevinn/design';
+import { FONT, getMetricVisual, RADIUS } from '@byetevinn/design';
 import type { Ctx } from '../themes/theme.js';
 
 export const e = escapeXml;
@@ -30,6 +30,19 @@ export function svgOpen(
 
 export function card(x: number, y: number, w: number, h: number, c: Ctx): string {
   return `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${RADIUS.md}" fill="${c.p.surface}" stroke="${c.p.border}"/>`;
+}
+
+export function metricSvgIcon(id: string, x: number, y: number, size: number, c: Ctx): string {
+  const { svgPaths, color } = getMetricVisual(id);
+  const scale = size / 24;
+  const stroke = color[c.theme];
+  const paths = svgPaths
+    .map(
+      (d) =>
+        `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>`,
+    )
+    .join('');
+  return `<g transform="translate(${n(x)},${n(y)}) scale(${n(scale)})">${paths}</g>`;
 }
 
 export function text(

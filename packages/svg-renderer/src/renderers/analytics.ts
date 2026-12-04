@@ -1,6 +1,6 @@
 import type { MetricId, PublicDataset } from '@byetevinn/contracts';
 import { formatNumber, metricLabel, t, type Lang } from '@byetevinn/i18n';
-import { card, clip, svgClose, svgOpen, text } from '../layout/primitives.js';
+import { card, clip, metricSvgIcon, svgClose, svgOpen, text } from '../layout/primitives.js';
 import { findPeriod, show } from '../layout/values.js';
 import type { Ctx } from '../themes/theme.js';
 import { renderStatusBlock } from './status-block.js';
@@ -136,7 +136,8 @@ export function renderAnalytics(d: PublicDataset, lang: Lang, c: Ctx): string {
     ids.forEach((id, i) => {
       const v = show(lang, id, history?.metrics[id]);
       const ry = y + 24 + i * 20;
-      out += text(40, ry, clip(metricLabel(lang, id), 46), c, { size: 12, muted: true });
+      out += metricSvgIcon(id, 38, ry - 10, 12, c);
+      out += text(56, ry, clip(metricLabel(lang, id), 44), c, { size: 12, muted: true });
       out += text(W - 40, ry, `${STATE_MARK[v.kind] ? STATE_MARK[v.kind] + ' ' : ''}${v.text}`, c, {
         size: 13,
         weight: 600,

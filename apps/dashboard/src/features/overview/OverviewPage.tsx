@@ -1,6 +1,7 @@
 import type { MetricId, PublicDataset } from '@byetevinn/contracts';
+import { metricSemanticColor } from '@byetevinn/design';
 import { ArrowRight } from 'lucide-react';
-import type { AreaId } from '../../app/providers/AppContext.js';
+import { useOptionalTheme, type AreaId } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { buildSeries } from '../../shared/data/metrics-helpers.js';
 import { formatDate, formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
@@ -49,6 +50,7 @@ export function OverviewPage({
   period = DEFAULT_OVERVIEW_PERIOD,
   onPeriodChange,
 }: OverviewPageProps) {
+  const theme = useOptionalTheme();
   const selected = resolveOverviewPeriod(dataset, period);
   const rolling = selected.row;
   const bounds = getCoverageBounds(dataset);
@@ -175,8 +177,8 @@ export function OverviewPage({
               primaryLabel={metricLabel(lang, 'prsCreated')}
               secondaryLabel={metricLabel(lang, 'prsMergedAuthored')}
               chartType="bar"
-              color="var(--series-1)"
-              secondaryColor="var(--series-2)"
+              color={metricSemanticColor('prsCreated', theme)}
+              secondaryColor={metricSemanticColor('prsMergedAuthored', theme)}
             />
           </div>
           <TimeSeriesChart
@@ -184,14 +186,14 @@ export function OverviewPage({
             title={`${metricLabel(lang, 'commitsObserved')} (${tr(lang, 'filter.month')})`}
             data={commitSeries}
             chartType="line"
-            color="var(--series-1)"
+            color={metricSemanticColor('commitsObserved', theme)}
           />
           <TimeSeriesChart
             lang={lang}
             title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
             data={codeSeries}
             chartType="bar"
-            color="var(--accent)"
+            color={metricSemanticColor('adjustedVolume', theme)}
           />
         </div>
       </section>

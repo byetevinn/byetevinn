@@ -1,6 +1,6 @@
 import type { MetricId, PublicDataset } from '@byetevinn/contracts';
 import { formatTimestamp, metricLabel, t, type Lang } from '@byetevinn/i18n';
-import { card, clip, svgClose, svgOpen, text } from '../layout/primitives.js';
+import { card, clip, metricSvgIcon, svgClose, svgOpen, text } from '../layout/primitives.js';
 import { rolling, show } from '../layout/values.js';
 import type { Ctx } from '../themes/theme.js';
 
@@ -49,7 +49,8 @@ export function renderOverview(d: PublicDataset, lang: Lang, c: Ctx): string {
     const x = 24 + i * (w + 12);
     const v = show(lang, id, period?.metrics[id]);
     out += card(x, 52, w, 88, c);
-    out += text(x + 14, 76, clip(metricLabel(lang, id), 24), c, { size: 12, muted: true });
+    out += metricSvgIcon(id, x + 14, 65, 13, c);
+    out += text(x + 31, 76, clip(metricLabel(lang, id), 19), c, { size: 12, muted: true });
     out += text(x + 14, 112, v.text, c, { size: 28, weight: 700 });
     const mark = STATE_MARK[v.kind] || (v.kind === 'observed' ? '●' : v.kind === 'zero' ? '○' : '');
     const label =
