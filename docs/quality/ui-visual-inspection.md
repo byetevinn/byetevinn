@@ -27,6 +27,54 @@ Após renderizar SVGs, reconstruir `@byetevinn/svg-renderer` antes de `pnpm rend
 
 O Chromium headless no Linux não emula overlay: com `--hide-scrollbars` a faixa de 15px do gutter fica na cor da página, o que é artefato do modo. **Overlay real (Windows/macOS) não está comprovado por teste automatizado.** Inspeção manual: Windows com "Mostrar barras de rolagem sempre" desligado, Chrome/Edge em 1440px, conferir que o header cobre toda a largura útil, sem faixa lateral, antes e depois de rolar, nos dois temas.
 
+## Prova mínima na UI real (header, hover, overlay)
+
+Somente leitura, sem coleta, sem abrir dados privados: o script mede geometria e cores de interface e não lê valores de métricas. Substitua a URL pela do build real do responsável. Evidência a anexar (sanitizada): saída do script, SO/navegador e commit/snapshot do build.
+
+```js
+// node medir-ui.mjs  (usa o Playwright do repositório; Chromium com scrollbar clássica)
+import { chromium } from '@playwright/test';
+const URL = process.argv[2]; // ex.: http://127.0.0.1:<porta>/byetevinn/?area=activity&lang=en
+const b = await chromium.launch({
+  ignoreDefaultArgs: ['--hide-scrollbars'],
+  args: ['--disable-features=OverlayScrollbar'],
+});
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+await p.goto(URL);
+await p.locator('main').waitFor();
+await p.waitForTimeout(1500);
+const m = await p.evaluate(() => {
+  const h = document.querySelector('header').getBoundingClientRect();
+  const c = document.querySelector('.recharts-tooltip-cursor');
+  return {
+    headerLeft: h.left,
+    headerRight: h.right,
+    clientWidth: document.documentElement.clientWidth,
+    overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    scrollPadding: getComputedStyle(document.documentElement).scrollPaddingTop,
+  };
+});
+console.log(JSON.stringify(m)); // esperado: headerLeft 0, headerRight == clientWidth, sem overflow
+const box = await p.locator('.recharts-surface').first().boundingBox();
+await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+await p.waitForTimeout(300);
+console.log(
+  await p.evaluate(() => {
+    const e = document.querySelector('.recharts-tooltip-cursor');
+    return e ? { fill: getComputedStyle(e).fill, stroke: getComputedStyle(e).stroke } : null;
+  }),
+); // esperado: nunca rgb(204, 204, 204)
+await b.close();
+```
+
+### Overlay nativo (manual, Windows)
+
+1. Windows 11: Configurações → Acessibilidade → Efeitos visuais → ligar "Barras de rolagem sempre visíveis" **desligado** (overlay); Chrome/Edge atual.
+2. Abrir o build real em 1440×900, áreas Visão geral e Atividade, tema claro e escuro.
+3. Rolar a página: o fundo e a borda inferior do header devem cobrir toda a largura, sem faixa lateral nem recorte, antes e depois de rolar.
+4. Passar o mouse sobre barras e linhas do gráfico: destaque discreto (nunca uma faixa clara opaca) e tooltip legível.
+5. Registrar capturas sanitizadas (sem valores privados) e a versão do navegador.
+
 ## Smoke de UI real (executar pelo responsável do build real)
 
 Ambiente real somente leitura, sem expor dados em PR/issue (evidência sanitizada: medidas e descrições, sem valores ou nomes privados).
