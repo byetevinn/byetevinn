@@ -37,6 +37,7 @@ export const RoadmapItemSchema = z.object({
 
 export const BurnupSnapshotSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  observedAt: z.iso.datetime().optional(),
   totalPoints: z.number().int().nonnegative(),
   donePoints: z.number().int().nonnegative(),
   remainingPoints: z.number().int().nonnegative(),

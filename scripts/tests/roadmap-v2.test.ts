@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { renderBurndownSvg, renderBurnupSvg } from '../roadmap/charts.js';
 import { renderRoadmapMarkdown } from '../roadmap/markdown.js';
 import { RoadmapConfigSchema, type RoadmapConfig } from '../roadmap/schema.js';
+import { applyIssueSync, parseCompactPages, type CompactIssueRow } from '../roadmap/sync.js';
 import { detectDependencyCycle, validateRoadmapConfig } from '../roadmap/validate.js';
 
 const CONFIG_PATH = resolve(import.meta.dirname, '../../docs/governance/roadmap-config.json');
@@ -73,5 +74,55 @@ describe('roadmap v2 governance', () => {
     expect(md).toContain(`**${summary.percent.toFixed(2).replace('.', ',')}%**`);
     expect(md).toContain('**48,00%** (14/32)');
     expect(md).toContain('```mermaid');
+  });
+
+  it('includes #167 outside denominator and parses compact NDJSON pages cleanly', () => {
+    const cfg = loadRepoConfig();
+    expect(cfg.items.find((i) => i.number === 167)).toMatchObject({
+      weight: null,
+      includedInDenominator: false,
+      parent: 1,
+      type: 'Task',
+      wave: 4,
+      priority: 'P1',
+      blockedBy: [2, 6],
+    });
+    const rows = parseCompactPages(
+      '[{"number":1,"state":"open","state_reason":null,"labels":["a][b"]}]\n[{"number":2,"state":"closed","state_reason":"completed","labels":[]}]\n',
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.labels).toEqual(['a][b']);
+  });
+
+  it('fails closed on missing issue, handles reopen/duplicate, and appends intraday snapshot only on change', () => {
+    const cfg = loadRepoConfig();
+    const toRows = (c: RoadmapConfig): CompactIssueRow[] =>
+      c.items.map((i) => ({
+        number: i.number,
+        state: i.state,
+        state_reason: i.stateReason,
+        labels: i.needsMaintainer ? ['needs:maintainer'] : [],
+      }));
+
+    const rows = toRows(cfg);
+    expect(() => applyIssueSync(cfg, rows.slice(1), '2026-12-04T22:30:00Z')).toThrow(/ausente/);
+
+    const noop = applyIssueSync(cfg, rows, '2026-12-04T22:30:00Z');
+    expect(noop.changed).toBe(false);
+    expect(noop.config.snapshots).toHaveLength(cfg.snapshots.length);
+
+    // Close an open weighted item (#162) -> appends intraday snapshot with observedAt
+    const closedRows = rows.map((r) =>
+      r.number === 162 ? { ...r, state: 'closed' as const, state_reason: 'completed' as const } : r,
+    );
+    const updated = applyIssueSync(cfg, closedRows, '2026-12-04T22:30:00Z');
+    expect(updated.changed).toBe(true);
+    expect(updated.config.snapshots).toHaveLength(cfg.snapshots.length + 1);
+    expect(updated.config.snapshots.at(-1)?.observedAt).toBe('2026-12-04T22:30:00Z');
+    expect(renderBurnupSvg(updated.config.snapshots)).toContain('2026-12-04 22:30Z');
+
+    // Reopen it -> resets nativeStatus from Done to Todo
+    const reopened = applyIssueSync(updated.config, rows, '2026-12-04T23:00:00Z');
+    expect(reopened.config.items.find((i) => i.number === 162)?.nativeStatus).toBe('Todo');
   });
 });
