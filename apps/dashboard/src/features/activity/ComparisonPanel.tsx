@@ -1,6 +1,5 @@
 import type { MetricId } from '@byetevinn/contracts';
 import type { CompareOutcome, CompareSide } from '../../shared/data/compare-selection.js';
-import type { SeriesGranularity } from '../../shared/data/range-selection.js';
 import { formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 
 const style = { backgroundColor: 'var(--surface)', borderColor: 'var(--border)' } as const;
@@ -26,15 +25,13 @@ function Side({ lang, name, side }: { lang: Lang; name: string; side: CompareSid
 export function ComparisonPanel({
   lang,
   metric,
-  granularity,
   outcome,
 }: {
   lang: Lang;
   metric: MetricId;
-  granularity: SeriesGranularity;
   outcome: CompareOutcome;
 }) {
-  const { a, b, result } = outcome;
+  const { a, b, result, granularity } = outcome;
   const granKey =
     granularity === 'day'
       ? 'filter.day'

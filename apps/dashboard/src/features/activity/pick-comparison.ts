@@ -49,6 +49,7 @@ function preset(dataset: PublicDataset, f: UrlFilterState): CompareOutcome | nul
   const value = cur.split(':')[1] ?? '';
   const prev = gran === 'year' ? `year:${Number(value) - 1}` : `month:${prevMonth(value)}`;
   return {
+    granularity: gran,
     a: periodSide(dataset, cur, f.metric),
     b: periodSide(dataset, prev, f.metric),
     result: comparePeriodsSafe(dataset, f.metric, cur, prev),

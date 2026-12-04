@@ -1,7 +1,7 @@
 import { METRIC_IDS, MetricValueSchema, PeriodSchema } from '@byetevinn/contracts';
 import { z } from 'zod';
 
-export const EXPORT_SCHEMA_VERSION = '2.1.0' as const;
+export const EXPORT_SCHEMA_VERSION = '2.2.0' as const;
 
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const OptYear = z.string().regex(/^(\d{4})?$/);
@@ -65,6 +65,19 @@ export const ExportSchema = z
       .object({
         mode: z.enum(['prev-month', 'prev-year', 'years', 'periods']),
         metric: z.enum(METRIC_IDS),
+        unit: z.enum([
+          'contributions',
+          'commits',
+          'pull_requests',
+          'issues',
+          'reviews',
+          'lines',
+          'days',
+          'ratio',
+          'seconds',
+          'commits_per_day',
+          'prs_per_week',
+        ]),
         granularity: z.enum(['day', 'month', 'year']),
         a: CompareSideSchema,
         b: CompareSideSchema,
