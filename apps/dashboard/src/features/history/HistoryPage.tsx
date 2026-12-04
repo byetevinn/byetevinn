@@ -1,3 +1,4 @@
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import { useState } from 'react';
 import type { MetricId, PublicDataset } from '@byetevinn/contracts';
 import {
@@ -151,7 +152,9 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
 
       <section className="space-y-3">
         <div>
-          <h2 className="text-lg font-semibold">{tr(lang, 'records.title')}</h2>
+          <h2 className="text-lg font-semibold">
+            {tr(lang, 'records.title')} <HelpTip lang={lang} topic="streak" />
+          </h2>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {tr(lang, 'records.collectedHistory')}
           </p>

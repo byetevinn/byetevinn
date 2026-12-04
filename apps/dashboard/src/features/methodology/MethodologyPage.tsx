@@ -1,3 +1,4 @@
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import type { PublicDataset } from '@byetevinn/contracts';
 import { formatDate, tr, type Lang } from '../../shared/i18n/i18n.js';
 
@@ -49,7 +50,9 @@ export function MethodologyPage({ dataset, lang }: MethodologyPageProps) {
         className="overflow-x-auto rounded-lg border p-4"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <h3 className="mb-3 text-sm font-semibold">{tr(lang, 'coverage.title')}</h3>
+        <h3 className="mb-3 text-sm font-semibold">
+          {tr(lang, 'coverage.title')} <HelpTip lang={lang} topic="scope" />
+        </h3>
         <table className="w-full text-left text-xs tabular-nums">
           <thead>
             <tr style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-muted)' }}>

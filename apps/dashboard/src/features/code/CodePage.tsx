@@ -1,3 +1,4 @@
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import { useState } from 'react';
 import type { MetricId, PublicDataset } from '@byetevinn/contracts';
 import { metricSemanticColor } from '@byetevinn/design';
@@ -56,7 +57,9 @@ export function CodePage({ dataset, lang }: CodePageProps) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{tr(lang, 'svg.section.code')}</h2>
+        <h2 className="text-lg font-semibold">
+          {tr(lang, 'svg.section.code')} <HelpTip lang={lang} topic="volume" />
+        </h2>
         <div className="flex flex-wrap items-center gap-2">
           {exclPct !== null && (
             <span

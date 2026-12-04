@@ -90,12 +90,17 @@ test.describe('activity explorer: URL state, reload and history navigation', () 
 
   test('keyboard reaches the filters and the export buttons', async ({ page }) => {
     await page.goto('/?area=activity');
-    await page.getByLabel('Metric').focus();
-    await expect(page.getByLabel('Metric')).toBeFocused();
+    const metric = page.locator('#activity-metric-trigger');
+    await metric.focus();
+    await expect(metric).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(page.getByLabel('Granularity')).toBeFocused();
+    // each contextual help icon is one extra, named tab stop right after its control
+    await expect(page.getByRole('button', { name: /^Help: Metrics/ })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('label', { hasText: 'Granularity' }).locator('button')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(page.getByLabel('Metric')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(metric).toBeFocused();
     await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
 
     // Navigation via Enter key + system theme & reduced-motion media queries

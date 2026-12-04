@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { PublicDataset } from '@byetevinn/contracts';
 import { Download } from 'lucide-react';
 import type { UrlFilterState } from '../../app/providers/AppContext.js';
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import { tr } from '../../shared/i18n/i18n.js';
 import { buildCsvExport, buildJsonExport, safeExportFilename } from './export-utils.js';
 
@@ -79,6 +80,7 @@ export function ExportMenu({ dataset, filters }: ExportMenuProps) {
         <Download className="h-3.5 w-3.5" aria-hidden="true" />
         {tr(filters.lang, 'action.exportJson')}
       </button>
+      <HelpTip lang={filters.lang} topic="export" />
       {disabled && (
         <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
           {tr(filters.lang, 'multi.emptyBody')}
