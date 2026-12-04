@@ -91,6 +91,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
+          # Mitigação operacional declarada (concurrency + timeout 20m); ver runbook §11 (F49).
+          BYETEVINN_STATE_SERIALIZED: '1'
         run: |
           # A âncora fica em .private-state/anchor/: protege perda parcial, não a do repositório inteiro (runbook, N4).
           args=(--state-dir .private-state --budget "$BUDGET_INPUT" --anchor-file .private-state/anchor/publication.json)

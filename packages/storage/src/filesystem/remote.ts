@@ -17,6 +17,7 @@ export interface ObjectStore {
 /** Maps the state filesystem port onto an object store (rename = copy then delete). `createExclusive` is the backend's conditional create, so the lease is a real compare-and-swap here too. */
 export function createRemoteFs(store: ObjectStore): StateFs {
   return {
+    atomicCrossKeyFencing: false,
     read: async (path) => (await store.get(path))?.data ?? null,
     async writeAtomic(path, data, precommit) {
       for (let i = 0; i < 5; i++) {

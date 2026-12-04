@@ -229,7 +229,7 @@ describe('gate rejection preserves the last valid version', () => {
     // value is injected into the real pipeline configuration
     const cfg = await buildConfig(
       ['sync', '--state-dir', state, '--bootstrap'],
-      ENV,
+      { ...ENV, BYETEVINN_STATE_SERIALIZED: '1' },
       () => Date.now() + 86_400_000,
       { transport: fakeGithub(world()) },
     );

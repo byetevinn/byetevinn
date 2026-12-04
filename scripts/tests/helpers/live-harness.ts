@@ -74,10 +74,14 @@ export const cliWorld = (
 ) => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  return main(['sync', '--state-dir', state, '--bootstrap', ...extra], env, {
-    transport: fakeGithub(w),
-    now: () => now,
-  });
+  return main(
+    ['sync', '--state-dir', state, '--bootstrap', ...extra],
+    { BYETEVINN_STATE_SERIALIZED: '1', ...env },
+    {
+      transport: fakeGithub(w),
+      now: () => now,
+    },
+  );
 };
 
 /** Pin (`owner/name`) of a working copy's origin, as the real workflow derives it from `github.repository`. */

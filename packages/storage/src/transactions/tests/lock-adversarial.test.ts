@@ -4,7 +4,14 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createBackup, restoreBackup } from '../../maintenance/backup.js';
 import { createNodeFs } from '../../filesystem/fs.js';
-import { acquireLock, fenceFs, LEASE_TTL_MS } from '../lock.js';
+import { createMemoryObjectStore, createRemoteFs } from '../../filesystem/remote.js';
+import {
+  acquireLock,
+  assertAtomicCrossKeyFencing,
+  fenceFs,
+  hasAtomicCrossKeyFencing,
+  LEASE_TTL_MS,
+} from '../lock.js';
 
 const MIN = 60_000;
 let dir = '';
@@ -124,5 +131,57 @@ describe('F49 adversarial interleavings (real filesystem, controlled lease clock
     await fenceFs(fs, a).writeAtomic('x.json', '1');
     expect(a.epoch()).toBeGreaterThan(e0);
     expect(await code(acquireLock(fs, 'b', () => t + LEASE_TTL_MS - MIN))).toBe('LOCKED');
+  });
+
+  it('proves the residual post-precommit syscall window on POSIX rename and fail-closed capability check', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'byetevinn-adv-'));
+    let t = 1_000_000;
+    const gate = deferred();
+    const reached = deferred();
+    let paused = false;
+    const aRaw = createNodeFs(dir, {
+      afterPrecommit: async (op, path) => {
+        if (op === 'writeAtomic' && path === 'state/x.json' && !paused) {
+          paused = true;
+          reached.go();
+          await gate.wait;
+        }
+      },
+    });
+    expect(hasAtomicCrossKeyFencing(aRaw)).toBe(false);
+    expect(() => assertAtomicCrossKeyFencing(aRaw)).toThrow(/FENCING_UNSUPPORTED/);
+
+    const bRaw = createNodeFs(dir);
+    const a = await acquireLock(aRaw, 'a', () => t);
+    const aWrite = fenceFs(aRaw, a).writeAtomic('state/x.json', 'from-A');
+    await reached.wait; // A already passed precommit and is frozen right before rename()
+    t += LEASE_TTL_MS + MIN;
+    const b = await acquireLock(bRaw, 'b', () => t);
+    await fenceFs(bRaw, b).writeAtomic('state/x.json', 'from-B');
+    gate.go();
+    await aWrite;
+    // POSIX rename() is unconditional: this reproduces the exact structural limit documented for F49.
+    expect(await bRaw.read('state/x.json')).toBe('from-A');
+  });
+
+  it('ObjectStore ifVersion CAS blocks a stale writer on the same key even after precommit', async () => {
+    const store = createMemoryObjectStore();
+    const raw = createRemoteFs(store);
+    expect(hasAtomicCrossKeyFencing(raw)).toBe(false);
+    expect(() => assertAtomicCrossKeyFencing(raw)).toThrow(/FENCING_UNSUPPORTED/);
+
+    let t = 1_000_000;
+    const a = await acquireLock(raw, 'a', () => t);
+    const bFs = fenceFs(raw, a);
+    await bFs.writeAtomic('state/x.json', 'v1');
+
+    // Simulate A reading version v1 and pausing before store.put while B takes over and writes v2.
+    const cur = await store.get('state/x.json');
+    t += LEASE_TTL_MS + MIN;
+    const b = await acquireLock(raw, 'b', () => t);
+    await fenceFs(raw, b).writeAtomic('state/x.json', 'v2-from-B');
+    const res = await store.put('state/x.json', 'v2-from-A', { ifVersion: cur?.version ?? null });
+    expect(res).toBe('conflict');
+    expect(await raw.read('state/x.json')).toBe('v2-from-B');
   });
 });
