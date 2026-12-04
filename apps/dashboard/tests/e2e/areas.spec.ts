@@ -91,6 +91,23 @@ test.describe('activity explorer: URL state, reload and history navigation', () 
     await expect(page.getByLabel('Metric')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Granularity')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByLabel('Metric')).toBeFocused();
     await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
+
+    // Navigation via Enter key + system theme & reduced-motion media queries
+    const navBtn = page.getByRole('navigation', { name: 'Primary' }).getByRole('button', {
+      name: 'Code',
+    });
+    await navBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/area=code/);
+
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+    await page.evaluate(() => localStorage.removeItem('byetevinn.theme'));
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('main')).toBeVisible();
+    await expect(page.getByRole('navigation')).toBeVisible();
   });
 });
