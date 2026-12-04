@@ -15,7 +15,8 @@ import {
   type ApprovedDataset,
   type SuppressionPolicy,
 } from '@byetevinn/privacy';
-import { canonical, commitFiles, sha256, type StateFs } from '@byetevinn/storage';
+import { canonical, commitFiles, sha256, type StateFs, type TxnFiles } from '@byetevinn/storage';
+import { ensureSeal } from './seal.js';
 import { randomBytes } from 'node:crypto';
 import type { AnchorStore } from './anchor.js';
 import {
@@ -171,13 +172,16 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
       lastPublishedAt: i.nowIso,
       sequence: (prior?.marker.sequence ?? 0) + 1,
     };
-    const files: Array<[string, string]> = [
+    const files: TxnFiles = [
       [APPROVED, canonical(approved)],
       [HASHES, canonical(hashes)],
       [MARKER, canonical(marker)],
     ];
-    if (i.sealKey)
-      files.push([SEAL, canonical(sealApproved(approved as ApprovedDataset, i.sealKey))]);
+    // A seal of an older snapshot must never survive next to a newer one (fail closed).
+    files.push([
+      SEAL,
+      i.sealKey ? canonical(sealApproved(approved as ApprovedDataset, i.sealKey)) : null,
+    ]);
     await commitFiles(i.fs, files);
     // State first, anchor second: a crash in between leaves the anchor one step behind (accepted).
     await i.anchor?.write({
@@ -190,5 +194,6 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
       publishedAt: i.nowIso,
     });
   }
+  if (!written && !i.dryRun && i.sealKey) await ensureSeal(i.fs, i.sealKey);
   return { approved, change, written, hashes };
 }
