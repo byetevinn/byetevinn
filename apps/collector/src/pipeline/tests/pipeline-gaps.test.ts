@@ -157,6 +157,18 @@ describe('F23: reconciliation evidence', () => {
 describe('F22: sync timestamps keep separate meanings', () => {
   const sync = (fs: ReturnType<typeof createMemoryFs>) => approved(fs).sync;
   const at = (n: number) => ({ now: () => T0 + n * 3_600_000 });
+  it('keeps sync complete after reconcile resolves an earlier gap instead of resurrecting it', async () => {
+    const fs = createMemoryFs();
+    const s1 = await run(fs, gappy({ 1: [GAP(1)] }), at(0));
+    expect(s1.coverage.find((c) => c.source === 'commits')?.status).toBe('partial');
+
+    const rec = await run(fs, gappy({}), { mode: 'reconcile', reconcileDays: 60, ...at(1) });
+    expect(rec.coverage.find((c) => c.source === 'commits')?.status).toBe('complete');
+
+    const s2 = await run(fs, gappy({}), at(2));
+    expect(s2.coverage.find((c) => c.source === 'commits')?.status).toBe('complete');
+    expect(s2.exitCode).toBe(0);
+  });
   it('a partial or failed attempt never advances the last full sync', async () => {
     const fs = createMemoryFs();
     await run(fs, gappy({}), at(0));

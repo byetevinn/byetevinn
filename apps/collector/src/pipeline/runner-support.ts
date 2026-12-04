@@ -1,4 +1,4 @@
-import type { Store } from '@byetevinn/storage';
+import type { Checkpoint, Store } from '@byetevinn/storage';
 import type { CollectRequest, Gap } from '../collectors/types.js';
 
 /**
@@ -52,6 +52,35 @@ export function mergeGaps(a: readonly Gap[], b: readonly Gap[]): Gap[] {
  */
 export function unresolvedAfter(gaps: readonly Gap[], window: { from: string; to: string }): Gap[] {
   return gaps.filter((g) => !(g.from >= window.from && g.to <= window.to));
+}
+
+/**
+ * Removes historical gaps already proven resolved by a complete, gap-free reconciliation that ran
+ * at or after the checkpoint's last run under the same methodology version.
+ */
+export async function pruneResolvedByReconcile(
+  store: Store,
+  collectorName: string,
+  sourceId: string,
+  methodologyVersion: string,
+  prev: Checkpoint | null,
+  gaps: readonly Gap[],
+): Promise<Gap[]> {
+  if (gaps.length === 0 || !prev?.lastRunAt) return [...gaps];
+  const proof = await store.loadCheckpoint(`${collectorName}:reconcile`, sourceId);
+  if (
+    !proof ||
+    proof.state !== 'complete' ||
+    proof.gaps.length > 0 ||
+    proof.window === null ||
+    proof.coveredThrough === null ||
+    proof.lastRunAt === null ||
+    proof.lastRunAt < prev.lastRunAt ||
+    proof.methodologyVersion !== methodologyVersion
+  ) {
+    return [...gaps];
+  }
+  return unresolvedAfter(gaps, proof.window);
 }
 
 export const summarizeDelta = (delta: readonly { before: unknown; after: unknown }[]) => ({
