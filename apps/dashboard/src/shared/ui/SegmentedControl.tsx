@@ -63,7 +63,8 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(opt.value)}
             className="relative z-10 inline-flex items-center justify-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium whitespace-nowrap"
             style={{
-              minHeight: compact ? '28px' : '30px',
+              minHeight: compact ? '30px' : '32px',
+              minWidth: compact ? '86px' : undefined,
               color: active ? 'var(--text)' : 'var(--text-muted)',
               transition: 'color var(--dur-hover) var(--ease-out)',
             }}

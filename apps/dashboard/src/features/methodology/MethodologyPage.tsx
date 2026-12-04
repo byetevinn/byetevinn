@@ -13,7 +13,7 @@ export function MethodologyPage({ dataset, lang }: MethodologyPageProps) {
       <h2 className="text-lg font-semibold">{tr(lang, 'nav.methodology')}</h2>
 
       <section
-        className="rounded-lg border p-4 space-y-2 text-xs"
+        className="space-y-2 rounded-lg border p-4 text-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <h3 className="text-sm font-semibold">{tr(lang, 'svg.alt.status')}</h3>
@@ -31,13 +31,13 @@ export function MethodologyPage({ dataset, lang }: MethodologyPageProps) {
             </span>
           </div>
           <div>
-            <span style={{ color: 'var(--text-muted)' }}>Schema / Methodology: </span>
+            <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'meth.schema')}: </span>
             <span>
               v{dataset.schemaVersion} / {dataset.methodologyVersion}
             </span>
           </div>
           <div>
-            <span style={{ color: 'var(--text-muted)' }}>Scope / Timezone: </span>
+            <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'meth.scopeTz')}: </span>
             <span>
               {dataset.dataScope} · {dataset.displayTimezone}
             </span>
@@ -53,23 +53,31 @@ export function MethodologyPage({ dataset, lang }: MethodologyPageProps) {
         <table className="w-full text-left text-xs tabular-nums">
           <thead>
             <tr style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-muted)' }}>
-              <th className="py-2 pr-4">Source</th>
-              <th className="py-2 pr-4">Status</th>
-              <th className="py-2 pr-4">From</th>
-              <th className="py-2">To</th>
+              <th className="py-2 pr-4">{tr(lang, 'meth.source')}</th>
+              <th className="py-2 pr-4">{tr(lang, 'meth.status')}</th>
+              <th className="py-2 pr-4">{tr(lang, 'meth.from')}</th>
+              <th className="py-2">{tr(lang, 'meth.to')}</th>
             </tr>
           </thead>
           <tbody>
             {dataset.coverage.map((c) => (
               <tr key={c.source} style={{ borderBottom: '1px solid var(--border)' }}>
-                <td className="py-2 pr-4 font-medium">{c.source}</td>
-                <td className="py-2 pr-4">{c.status}</td>
+                <td className="py-2 pr-4 font-medium">{tr(lang, `cov.source.${c.source}`)}</td>
+                <td className="py-2 pr-4">{tr(lang, `cov.status.${c.status}`)}</td>
                 <td className="py-2 pr-4">{c.from ?? '—'}</td>
                 <td className="py-2">{c.to ?? '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
+      </section>
+
+      <section
+        className="space-y-2 rounded-lg border p-4 text-xs"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <h3 className="text-sm font-semibold">{tr(lang, 'meth.definitions')}</h3>
+        <p style={{ color: 'var(--text-muted)' }}>{tr(lang, 'meth.defBody')}</p>
       </section>
     </div>
   );

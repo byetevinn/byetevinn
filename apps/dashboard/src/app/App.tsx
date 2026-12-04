@@ -49,43 +49,42 @@ function DashboardContent() {
   // Only the newest request may update state; older/aborted responses are discarded.
   const current = useRef<AbortController | null>(null);
   const datasetRef = useRef<DatasetState['dataset']>(null);
+  const langRef = useRef(filters.lang);
+  langRef.current = filters.lang;
 
-  const load = useCallback(
-    async (manual = false): Promise<DatasetState | null> => {
-      current.current?.abort();
-      const ctrl = new AbortController();
-      current.current = ctrl;
+  const load = useCallback(async (manual = false): Promise<DatasetState | null> => {
+    current.current?.abort();
+    const ctrl = new AbortController();
+    current.current = ctrl;
+    if (manual) {
+      setRefreshing(true);
+      setRefreshNote(null);
+    }
+    try {
+      const prevGen = datasetRef.current?.generatedAt;
+      const next = await loadPublicDataset(
+        {
+          previewMode: IS_PREVIEW,
+          signal: ctrl.signal,
+          ...(previewLoader && { previewLoader }),
+          ...(!IS_PREVIEW && defaultSnapshotUrls()),
+        },
+        datasetRef.current,
+      );
+      if (current.current !== ctrl) return null;
+      datasetRef.current = next.dataset;
+      setState(next);
       if (manual) {
-        setRefreshing(true);
-        setRefreshNote(null);
+        const changed = next.dataset?.generatedAt && next.dataset.generatedAt !== prevGen;
+        setRefreshNote(tr(langRef.current, changed ? 'refresh.updated' : 'refresh.unchanged'));
       }
-      try {
-        const prevGen = datasetRef.current?.generatedAt;
-        const next = await loadPublicDataset(
-          {
-            previewMode: IS_PREVIEW,
-            signal: ctrl.signal,
-            ...(previewLoader && { previewLoader }),
-            ...(!IS_PREVIEW && defaultSnapshotUrls()),
-          },
-          datasetRef.current,
-        );
-        if (current.current !== ctrl) return null;
-        datasetRef.current = next.dataset;
-        setState(next);
-        if (manual) {
-          const changed = next.dataset?.generatedAt && next.dataset.generatedAt !== prevGen;
-          setRefreshNote(tr(filters.lang, changed ? 'refresh.updated' : 'refresh.unchanged'));
-        }
-        return next;
-      } catch {
-        return null; // superseded request
-      } finally {
-        if (manual && current.current === ctrl) setRefreshing(false);
-      }
-    },
-    [filters.lang],
-  );
+      return next;
+    } catch {
+      return null; // superseded request
+    } finally {
+      if (manual && current.current === ctrl) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     // Controlled refresh (never a tight loop): visible tab only, one request at a time (a newer one

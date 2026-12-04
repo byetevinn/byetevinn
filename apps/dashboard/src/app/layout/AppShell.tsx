@@ -76,10 +76,10 @@ export function AppShell({
 
       <header
         ref={menuRef}
-        className="sticky top-0 z-30 border-b px-4 pt-2.5 pb-2 sm:px-6"
+        className="sticky top-0 z-30 border-b pt-2.5 pb-2"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
+        <div className="ui-container flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-baseline gap-2.5">
             <h1 className="text-base font-bold tracking-tight">byetevinn</h1>
             <span className="hidden text-xs sm:inline" style={{ color: 'var(--text-muted)' }}>
@@ -93,13 +93,13 @@ export function AppShell({
               onClick={onRefresh}
               disabled={refreshing}
               aria-busy={refreshing}
-              className="ui-control inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium"
+              className="ui-control inline-flex h-11 items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-medium sm:h-9 sm:min-w-[116px]"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
               aria-label={refreshing ? tr(lang, 'action.refreshing') : tr(lang, 'action.refresh')}
               title={refreshing ? tr(lang, 'action.refreshing') : tr(lang, 'action.refresh')}
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 shrink-0 ${refreshing ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
               <span className="hidden sm:inline">
@@ -120,7 +120,7 @@ export function AppShell({
               aria-expanded={mobileOpen}
               aria-controls="mobile-nav-panel"
               aria-label={mobileOpen ? tr(lang, 'nav.closeMenu') : tr(lang, 'nav.menu')}
-              className="ui-control inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium md:hidden"
+              className="ui-control inline-flex h-11 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium md:hidden"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
             >
               <span>{tr(lang, `nav.${area}`)}</span>
@@ -135,7 +135,7 @@ export function AppShell({
 
         <nav
           aria-label={tr(lang, 'nav.primary')}
-          className="mx-auto mt-2 hidden max-w-6xl items-center gap-1 border-t pt-1.5 md:flex"
+          className="ui-container mt-2 hidden items-center gap-1 border-t pt-1.5 md:flex"
           style={{ borderColor: 'var(--border)' }}
         >
           {AREAS.map((a) => {
@@ -168,7 +168,7 @@ export function AppShell({
         {mobileOpen && (
           <div
             id="mobile-nav-panel"
-            className="ui-dropdown mx-auto mt-2 space-y-2 border-t pt-2.5 md:hidden"
+            className="ui-dropdown ui-container mt-2 space-y-2 border-t pt-2.5 md:hidden"
             style={{ borderColor: 'var(--border)' }}
           >
             <nav aria-label={tr(lang, 'nav.primary')} className="grid grid-cols-2 gap-1.5">
@@ -206,30 +206,29 @@ export function AppShell({
         </span>
       </header>
 
-      <main
-        key={area}
-        id="main-content"
-        tabIndex={-1}
-        className="ui-enter mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6"
-      >
-        {children}
+      <main id="main-content" tabIndex={-1} className="ui-container flex-1 py-6">
+        <div key={area} className="ui-enter">
+          {children}
+        </div>
       </main>
 
       <footer
-        className="border-t px-4 py-4 text-center text-xs sm:px-6"
+        className="border-t py-4 text-center text-xs"
         style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
       >
-        <p>{tr(lang, 'footer.note')}</p>
-        <p className="mt-1">
-          <a
-            href="https://github.com/byetevinn/byetevinn#readme"
-            rel="noopener noreferrer"
-            className="underline"
-            hrefLang={lang === 'pt-BR' ? 'pt-BR' : 'en'}
-          >
-            {tr(lang, 'footer.profile')}
-          </a>
-        </p>
+        <div className="ui-container">
+          <p>{tr(lang, 'footer.note')}</p>
+          <p className="mt-1">
+            <a
+              href="https://github.com/byetevinn/byetevinn#readme"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-6 items-center underline"
+              hrefLang={lang === 'pt-BR' ? 'pt-BR' : 'en'}
+            >
+              {tr(lang, 'footer.profile')}
+            </a>
+          </p>
+        </div>
       </footer>
     </div>
   );
