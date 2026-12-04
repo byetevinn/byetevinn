@@ -17,6 +17,8 @@
   --danger: #f85149;
   --series-1: #58a6ff;
   --series-2: #3fb950;
+  --chart-hover: rgba(139, 148, 158, 0.14);
+  --chart-hover-stroke: rgba(139, 148, 158, 0.45);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-hover: 120ms;
   --dur-press: 100ms;
@@ -45,22 +47,23 @@
   --danger: #cf222e;
   --series-1: #0969da;
   --series-2: #1a7f37;
+  --chart-hover: rgba(9, 105, 218, 0.08);
+  --chart-hover-stroke: rgba(9, 105, 218, 0.35);
 }
 
 html {
-  scroll-padding-top: 76px;
-  scrollbar-gutter: stable both-edges;
+  scroll-padding-top: 108px;
+  scrollbar-gutter: stable;
+  color-scheme: dark;
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
 }
 
 .ui-header-surface {
   background-color: var(--surface);
   border-bottom: 1px solid var(--border);
-  /* Extend header surface & bottom border across classic scrollbar gutters without affecting scrollWidth or clipping dropdowns. */
-  box-shadow:
-    -32px 0 0 0 var(--surface),
-    32px 0 0 0 var(--surface),
-    -32px 1px 0 0 var(--border),
-    32px 1px 0 0 var(--border);
 }
 
 .ui-container {

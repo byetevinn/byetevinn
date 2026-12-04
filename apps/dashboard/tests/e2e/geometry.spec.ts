@@ -151,14 +151,58 @@ test.describe('Computed layout geometry, scrollbar stability & interaction curso
       await page.goto(`${BASE}?area=overview&lang=pt-BR`);
       await expect(page.getByRole('main')).toBeVisible();
 
-      const headerStyle = await page.evaluate(() => {
+      const headerMetrics = await page.evaluate(() => {
         const h = document.querySelector('header')!;
+        const r = h.getBoundingClientRect();
         const cs = getComputedStyle(h);
-        return { boxShadow: cs.boxShadow, overflow: cs.overflow };
+        const rootCs = getComputedStyle(document.documentElement);
+        return {
+          left: r.left,
+          right: r.right,
+          clientWidth: document.documentElement.clientWidth,
+          overflow: cs.overflow,
+          colorScheme: rootCs.colorScheme,
+          scrollPaddingTop: parseFloat(rootCs.scrollPaddingTop || '0'),
+          height: r.height,
+        };
       });
-      expect(headerStyle.boxShadow).toContain('-32px');
-      expect(headerStyle.boxShadow).toContain('32px');
-      expect(headerStyle.overflow).not.toBe('hidden');
+      expect(headerMetrics.left).toBe(0);
+      expect(Math.abs(headerMetrics.right - headerMetrics.clientWidth)).toBeLessThanOrEqual(1);
+      expect(headerMetrics.overflow).not.toBe('hidden');
+      expect(headerMetrics.scrollPaddingTop).toBeGreaterThanOrEqual(headerMetrics.height - 2);
+
+      // MetricCard hierarchy: title >= 14px, icon >= 20px, value >= 30px, height >= 124px
+      const cardMetrics = await page.evaluate(() => {
+        const card = document.querySelector('article')!;
+        const title = card.querySelector('h3')!;
+        const icon = card.querySelector('svg')!;
+        const val = card.querySelector('p')!;
+        return {
+          height: card.getBoundingClientRect().height,
+          titleSize: parseFloat(getComputedStyle(title).fontSize),
+          iconWidth: icon.getBoundingClientRect().width,
+          valueSize: parseFloat(getComputedStyle(val).fontSize),
+        };
+      });
+      expect(cardMetrics.height).toBeGreaterThanOrEqual(124);
+      expect(cardMetrics.titleSize).toBeGreaterThanOrEqual(14);
+      expect(cardMetrics.iconWidth).toBeGreaterThanOrEqual(20);
+      expect(cardMetrics.valueSize).toBeGreaterThanOrEqual(30);
+
+      // Dark mode chart hover cursor is never #ccc white band
+      await page.getByRole('radio', { name: 'Escuro' }).click();
+      const darkScheme = await page.evaluate(
+        () => getComputedStyle(document.documentElement).colorScheme,
+      );
+      expect(darkScheme).toBe('dark');
+      const bar = page.locator('.recharts-bar-rectangle').first();
+      await bar.scrollIntoViewIfNeeded();
+      await bar.hover();
+      const cursorFill = await page
+        .locator('.recharts-tooltip-cursor')
+        .first()
+        .evaluate((el) => getComputedStyle(el).fill);
+      expect(cursorFill).not.toBe('rgb(204, 204, 204)');
 
       // Dropdown opens cleanly without clipping by header
       await page.getByRole('button', { name: /Idioma:/ }).click();
