@@ -68,7 +68,12 @@ export async function acquireLock(
   return {
     token,
     renew,
-    assertHeld: renew,
+    // Fencing is a cheap read on every write; the lease is only rewritten when a third of it is gone.
+    async assertHeld() {
+      const held = parse(await fs.read(LOCK));
+      if (held?.token !== token) throw new StateError('LOCK_LOST');
+      if (now() - held.renewedAt >= ttlMs / 3) await renew();
+    },
     async release() {
       const seen = await fs.read(LOCK);
       if (parse(seen)?.token === token) await fs.remove(LOCK);
