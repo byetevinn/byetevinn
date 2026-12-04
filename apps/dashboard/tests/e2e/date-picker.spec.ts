@@ -197,3 +197,76 @@ test.describe('DateRangePicker draft, Cancel, Escape and Reset (#132)', () => {
     });
   }
 });
+
+test.describe('DateRangePicker limits, reduced motion and 8 viewports (#132)', () => {
+  test('days outside the dataset coverage are disabled and cannot be applied', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/byetevinn/?area=overview&lang=en');
+    await page.locator('button[aria-haspopup=dialog]').first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('.rdp-month').first()).toBeVisible();
+    const state = await dialog.locator('.rdp-day').evaluateAll((cells) =>
+      cells.map((c) => ({
+        disabled: c.classList.contains('rdp-disabled'),
+        outside: c.classList.contains('rdp-outside'),
+        btnDisabled: (c.querySelector('button') as HTMLButtonElement | null)?.disabled ?? true,
+      })),
+    );
+    expect(state.some((c) => !c.disabled && !c.btnDisabled)).toBe(true);
+    // Every disabled cell has a disabled button: no selectable day outside coverage.
+    expect(state.filter((c) => c.disabled).every((c) => c.btnDisabled)).toBe(true);
+    const nav = dialog.getByRole('button', { name: /next month/i });
+    if (await nav.count()) await expect(nav.first()).toBeDisabled();
+  });
+
+  test('reduced motion removes popover and calendar animations', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/byetevinn/?area=overview&lang=en');
+    await page.locator('button[aria-haspopup=dialog]').first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const ms = await page.evaluate(() => {
+      const els = [
+        document.querySelector('[role=dialog]')!,
+        ...document.querySelectorAll('.rdp-root *'),
+      ];
+      return Math.max(
+        ...els.flatMap((e) => {
+          const cs = getComputedStyle(e);
+          return [cs.animationDuration, cs.transitionDuration]
+            .flatMap((v) => v.split(','))
+            .map((v) => (v.trim().endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000));
+        }),
+      );
+    });
+    expect(ms).toBeLessThanOrEqual(0.02);
+  });
+
+  test('popover fits Apply and stays inside the viewport on all 8 widths', async ({ page }) => {
+    for (const [w, h] of [
+      [360, 640],
+      [390, 844],
+      [768, 1024],
+      [1024, 768],
+      [1280, 720],
+      [1440, 900],
+      [1920, 1080],
+      [2560, 1440],
+    ] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto('/byetevinn/?area=overview&lang=pt-BR');
+      await page.locator('button[aria-haspopup=dialog]').first().click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      const box = (await dialog.boundingBox())!;
+      const apply = (await dialog.getByRole('button', { name: /Aplicar/ }).boundingBox())!;
+      expect(box.x, `x ${w}`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `right ${w}`).toBeLessThanOrEqual(w);
+      expect(box.y + box.height, `bottom ${w}`).toBeLessThanOrEqual(h);
+      expect(apply.y + apply.height, `apply ${w}`).toBeLessThanOrEqual(h);
+      expect(await dialog.locator('.rdp-month').count(), `months ${w}`).toBe(w >= 1024 ? 2 : 1);
+      await page.keyboard.press('Escape');
+    }
+  });
+});
