@@ -79,3 +79,11 @@ export const cliWorld = (
     now: () => now,
   });
 };
+
+/** Pin (`owner/name`) of a working copy's origin, as the real workflow derives it from `github.repository`. */
+export const pinOf = (repo: string): string =>
+  git(repo, 'remote', 'get-url', 'origin')
+    .split('/')
+    .slice(-2)
+    .join('/')
+    .replace(/\.git$/, '');

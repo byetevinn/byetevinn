@@ -6,7 +6,7 @@ import { publishDataset } from '@byetevinn/privacy';
 import { buildPublicBundle } from '../../apps/collector/src/publication/bundle/build.js';
 import { reuseFromRemote } from '../../apps/collector/src/publication/bundle/reuse.js';
 import { parsePublishArgs, runPublish } from '../publish/publish.js';
-import { cliAt, git, KEY, NOW, publicRepo, root, stateDir } from './helpers/live-harness.js';
+import { cliAt, git, KEY, NOW, pinOf, publicRepo, root, stateDir } from './helpers/live-harness.js';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -88,7 +88,11 @@ describe('F47: commits and writes in the real Git flow', () => {
     const state = stateDir();
     const env = { GITHUB_TOKEN: 't', BYETEVINN_SEAL_KEY: KEY };
     const repo = publicRepo();
-    const pub = { BYETEVINN_SEAL_KEY: KEY, BYETEVINN_PUBLISH_ENABLED: '1' };
+    const pub = {
+      BYETEVINN_SEAL_KEY: KEY,
+      BYETEVINN_PUBLISH_ENABLED: '1',
+      BYETEVINN_PUBLIC_REPO: pinOf(repo),
+    };
     const run = async () =>
       (await runPublish(parsePublishArgs(['run', '--state', state, '--repo', repo]), pub)).message;
     const commits = () => Number(git(repo, 'rev-list', '--count', 'HEAD'));

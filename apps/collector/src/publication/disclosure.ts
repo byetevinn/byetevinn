@@ -17,6 +17,8 @@ import { z } from 'zod';
 export const DISCLOSED = 'published/disclosed.json';
 export const PENDING = 'published/pending.json';
 export const INVALIDATION = 'published/invalidation.json';
+/** Intents replaced before being confirmed: their push may still have happened, so they stay "potentially public". */
+export const MAYBE_DIR = 'published/maybe';
 
 const Hex = z.string().regex(/^[0-9a-f]{64}$/);
 const RecordSchema = z
@@ -51,7 +53,7 @@ const InvalidationSchema = z
 export type Invalidation = z.infer<typeof InvalidationSchema>;
 
 export class DisclosureError extends Error {
-  constructor(readonly code: 'disclosure-invalid' | 'no-pending') {
+  constructor(readonly code: 'disclosure-invalid' | 'no-pending' | 'intent-mismatch') {
     super(`disclosure error [${code}]`);
     this.name = 'DisclosureError';
   }
@@ -82,14 +84,35 @@ export async function readInvalidation(fs: StateFs): Promise<Invalidation | null
   }
 }
 
-/** Most recent of what is certainly public and what may already be (pending push). */
+async function readMaybe(fs: StateFs): Promise<DisclosureEntry[]> {
+  const out: DisclosureEntry[] = [];
+  for (const name of (await fs.list(MAYBE_DIR)).sort()) {
+    const e = await readEntry(fs, `${MAYBE_DIR}/${name}`);
+    if (e) out.push(e);
+  }
+  return out;
+}
+
+/**
+ * The reference for the privacy gate: the most recent snapshot that is certainly public OR may be
+ * (pending intent, or an intent replaced before confirmation). Ties are broken deterministically
+ * (higher sequence, then the one closest to the push: pending before archived before disclosed).
+ */
 export async function effectivePrevious(
   fs: StateFs,
 ): Promise<{ dataset: PublicDataset; record: DisclosureRecord } | null> {
-  const [d, p] = await Promise.all([readDisclosure(fs), readPending(fs)]);
-  const best = [d, p]
-    .filter((e): e is DisclosureEntry => e !== null)
-    .sort((a, b) => Date.parse(b.dataset.generatedAt) - Date.parse(a.dataset.generatedAt))[0];
+  const [d, p, maybe] = await Promise.all([readDisclosure(fs), readPending(fs), readMaybe(fs)]);
+  const ranked = [
+    ...(p ? [{ e: p, rank: 3 }] : []),
+    ...maybe.map((e) => ({ e, rank: 2 })),
+    ...(d ? [{ e: d, rank: 1 }] : []),
+  ].sort(
+    (a, b) =>
+      Date.parse(b.e.dataset.generatedAt) - Date.parse(a.e.dataset.generatedAt) ||
+      b.e.record.sequence - a.e.record.sequence ||
+      b.rank - a.rank,
+  );
+  const best = ranked[0]?.e;
   return best ? { dataset: best.dataset, record: best.record } : null;
 }
 
@@ -102,7 +125,13 @@ export async function beginPublication(
     record: { ...entry.record, commit: null, state: 'disclosed' as const },
     dataset: entry.dataset,
   };
-  await commitFiles(fs, [[PENDING, canonical(EntrySchema.parse(full))]]);
+  const parsed = EntrySchema.parse(full);
+  const old = await readPending(fs);
+  const archive: Array<[string, string]> =
+    old && old.record.manifestSha256 !== parsed.record.manifestSha256
+      ? [[`${MAYBE_DIR}/${old.record.manifestSha256}.json`, canonical(old)]]
+      : [];
+  await commitFiles(fs, [...archive, [PENDING, canonical(parsed)]]);
 }
 
 /** Pending -> disclosed, in one private commit, only after the remote content was verified. */
@@ -110,18 +139,27 @@ export async function confirmDisclosure(
   fs: StateFs,
   commit: string,
   at: string,
+  expectManifestSha256: string,
 ): Promise<DisclosureEntry> {
   const pending = await readPending(fs);
   if (!pending) throw new DisclosureError('no-pending');
+  // Never record a different intent than the content that was verified on the remote.
+  if (pending.record.manifestSha256 !== expectManifestSha256)
+    throw new DisclosureError('intent-mismatch');
   const entry = EntrySchema.parse({
     record: { ...pending.record, commit, at, state: 'disclosed' },
     dataset: pending.dataset,
   });
   // A normal publication also ends any invalidation: it is the new, freshly gated truth.
+  // Archived intents not newer than what is now verified public no longer matter for the gate.
+  const stale = (await readMaybe(fs))
+    .filter((m) => Date.parse(m.dataset.generatedAt) <= Date.parse(entry.dataset.generatedAt))
+    .map((m): [string, null] => [`${MAYBE_DIR}/${m.record.manifestSha256}.json`, null]);
   await commitFiles(fs, [
     [DISCLOSED, canonical(entry)],
     [PENDING, null],
     [INVALIDATION, null],
+    ...stale,
   ]);
   return entry;
 }

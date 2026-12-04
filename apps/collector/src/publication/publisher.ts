@@ -1,17 +1,16 @@
 import { loadSealedDataset } from '@byetevinn/privacy';
 import { withStateLock, type StateFs } from '@byetevinn/storage';
-import { APPROVED, readPrevious, SEAL } from './state.js';
+import { APPROVED, SEAL } from './state.js';
 import {
-  beginPublication,
   confirmDisclosure,
   confirmInvalidated,
   readDisclosure,
   readInvalidation,
   readPending,
-  type DisclosureEntry,
 } from './disclosure.js';
 import { buildPublicBundle, validateBundle, type Bundle } from './bundle/build.js';
 import {
+  assertOrigin,
   assertPublishBranch,
   publishBundle,
   readRemoteFiles,
@@ -22,6 +21,7 @@ import {
 import { reuseFromRemote } from './bundle/reuse.js';
 import { buildInvalidationBundle } from './bundle/invalidate.js';
 import { sha256Hex } from './bundle/manifest.js';
+import { assertIntentMatches, beginIntent, IntentError } from './intent.js';
 import { PublicStatusSchema, type PublicStatus } from './bundle/status.js';
 
 export type PublisherResult =
@@ -37,6 +37,8 @@ export interface PublisherOptions {
   repoDir: string;
   branch: string;
   sealKey: string;
+  /** `owner/name` the working copy's origin must be (required for real runs by the CLI). */
+  expectedRepo?: string;
   /** Business timestamp of the run (recorded in the state). NOT used for the lease. */
   nowIso: string;
   /** Lease clock (real time by default; injectable in tests). Must not be the constant `nowIso`. */
@@ -53,12 +55,7 @@ const IDENTITY = {
   email: 'byetevinn-publisher@users.noreply.github.com',
 };
 
-export class PublisherError extends Error {
-  constructor(readonly code: 'no-approved' | 'no-intent' | 'intent-mismatch') {
-    super(`publisher error [${code}]`);
-    this.name = 'PublisherError';
-  }
-}
+export { IntentError as PublisherError } from './intent.js';
 
 const statusOf = (files: ReadonlyMap<string, string>): PublicStatus | null => {
   const raw = files.get('data/status.json');
@@ -93,13 +90,14 @@ export async function runPublisher(o: PublisherOptions): Promise<PublisherResult
 
 async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResult> {
   assertPublishBranch(o.branch);
+  if (o.expectedRepo) assertOrigin(o.repoDir, o.expectedRepo);
   const approved = await loadApproved(fs, o.sealKey);
   const inv = await readInvalidation(fs);
   const disclosed = await readDisclosure(fs);
   // An invalidation holds until a snapshot gated AFTER it exists; only then data may flow again.
   const withdraw =
     inv !== null && (approved === null || Date.parse(approved.generatedAt) <= Date.parse(inv.at));
-  if (!withdraw && approved === null) throw new PublisherError('no-approved');
+  if (!withdraw && approved === null) throw new IntentError('no-approved');
   if (withdraw && disclosed === null && !approved) return { status: 'unchanged' }; // nothing was ever disclosed: nothing to withdraw
 
   const attempts = o.maxAttempts ?? 3;
@@ -122,14 +120,19 @@ async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResul
           ...(reuseFromRemote(remote) && { reuse: reuseFromRemote(remote)! }),
         });
     validateBundle(bundle.files);
-    const done = await alreadyPublic(o, fs, bundle, remote, withdraw);
+    const done = await alreadyPublic(o, fs, bundle, remote, withdraw, approved);
     if (done) return done;
     if (o.dryRun) {
       const r = publishBundle(publishArgs(o, bundle, true));
       return r.status === 'dry-run' ? r : { status: 'unchanged' };
     }
-    if (!withdraw && o.phase !== 'push') await begin(fs, bundle, approved!, o.nowIso);
-    else if (!withdraw && (await readPending(fs)) === null) throw new PublisherError('no-intent');
+    if (!withdraw) {
+      // `push` resumes the persisted intent: the FIRST attempt must match it exactly. Any other
+      // case (begin/all, or a bundle rebuilt after a conflict) persists a new intent before pushing.
+      const resume = o.phase === 'push' && n === 0;
+      if (!resume) await beginIntent(fs, bundle, approved!, o.nowIso);
+      await assertIntentMatches(fs, bundle, approved!);
+    }
     if (o.phase === 'begin') return { status: 'pending' };
 
     const r = publishBundle(publishArgs(o, bundle, false));
@@ -139,7 +142,7 @@ async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResul
         return { status: 'rejected', reason: 'conflict' };
       const commit = remoteHead(o.repoDir, o.branch);
       if (withdraw) await confirmInvalidated(fs, commit, o.nowIso);
-      else await confirmDisclosure(fs, commit, o.nowIso);
+      else await confirmDisclosure(fs, commit, o.nowIso, manifestOf(bundle));
       return { status: withdraw ? 'invalidated' : 'published', commit };
     }
     if (r.status === 'unchanged') return { status: 'unchanged' };
@@ -166,6 +169,7 @@ async function alreadyPublic(
   bundle: Bundle,
   remote: ReadonlyMap<string, string>,
   withdraw: boolean,
+  approved: Awaited<ReturnType<typeof loadApproved>>,
 ): Promise<PublisherResult | null> {
   if (!sameFiles(remote, bundle.files)) return null;
   const rec = (await readDisclosure(fs))?.record;
@@ -179,35 +183,13 @@ async function alreadyPublic(
   const commit = remoteHead(o.repoDir, o.branch);
   if (withdraw) await confirmInvalidated(fs, commit, o.nowIso);
   else {
+    // Evidence = the remote holds exactly this bundle, built from the verified approved snapshot.
     if ((await readPending(fs))?.record.manifestSha256 !== manifest)
-      await begin(fs, bundle, undefined, o.nowIso);
-    await confirmDisclosure(fs, commit, o.nowIso);
+      await beginIntent(fs, bundle, approved!, o.nowIso);
+    await assertIntentMatches(fs, bundle, approved!);
+    await confirmDisclosure(fs, commit, o.nowIso, manifest);
   }
   return { status: 'recovered', commit };
 }
 
-async function begin(
-  fs: StateFs,
-  bundle: Bundle,
-  approved: ReturnType<typeof loadSealedDataset> | undefined,
-  nowIso: string,
-): Promise<void> {
-  const prior = await readPrevious(fs);
-  const dataset = approved ?? prior?.dataset;
-  if (!prior || !dataset) throw new PublisherError('no-approved');
-  const entry: DisclosureEntry['record'] = {
-    version: 1,
-    sequence: prior.marker.sequence,
-    snapshotSha256: bundle.snapshotSha256,
-    manifestSha256: sha256Hex(bundle.files.get('data/manifest.json')!),
-    authorizationHash: prior.hashes.authorization,
-    methodologyVersion: bundle.status.methodologyVersion,
-    at: nowIso,
-    commit: null,
-    state: 'disclosed',
-  };
-  const { commit: _c, state: _s, ...rest } = entry;
-  void _c;
-  void _s;
-  await beginPublication(fs, { record: rest, dataset });
-}
+const manifestOf = (b: Bundle): string => sha256Hex(b.files.get('data/manifest.json')!);
