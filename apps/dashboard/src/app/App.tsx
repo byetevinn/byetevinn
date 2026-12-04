@@ -22,8 +22,15 @@ const IS_PREVIEW = import.meta.env.VITE_PREVIEW_FIXTURE === 'true';
 
 const previewLoader = IS_PREVIEW
   ? async () => {
-      const { syntheticFixtures } = await import('@byetevinn/contracts/fixtures');
-      return syntheticFixtures()['full']!;
+      const scenario =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('scenario')
+          : null;
+      const mod = await import('@byetevinn/contracts/fixtures');
+      if (scenario && scenario !== 'visual') {
+        return mod.syntheticFixtures()[scenario] ?? mod.visualPreviewDataset();
+      }
+      return mod.visualPreviewDataset();
     }
   : undefined;
 

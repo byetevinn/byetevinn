@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { syntheticFixtures } from '@byetevinn/contracts/fixtures';
+import { visualPreviewDataset } from '@byetevinn/contracts/fixtures';
 import { loadSealedDataset } from '@byetevinn/privacy';
 import { renderSelective } from '@byetevinn/svg-renderer';
 
@@ -51,7 +51,7 @@ export async function runRenderCli(opts: RenderCliOptions): Promise<{
 
   let res: ReturnType<typeof renderSelective>;
   if (opts.preview) {
-    const fx = syntheticFixtures()['full'];
+    const fx = visualPreviewDataset();
     res = renderSelective(fx, { preview: true }, prevHashes);
   } else {
     const stateRoot = resolve(opts.stateDir!);

@@ -1,4 +1,5 @@
 import { SCHEMA_VERSION, type PublicDataset } from '../dataset/dataset.js';
+export { visualPreviewDataset } from './visual.js';
 
 /** Deterministic SYNTHETIC dataset for tests. Never represents real metrics. */
 export function syntheticDataset(): PublicDataset {
