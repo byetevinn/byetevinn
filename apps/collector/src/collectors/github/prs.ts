@@ -13,7 +13,7 @@ const QUERY = `query($owner: String!, $name: String!, $after: String) {
         id databaseId createdAt updatedAt mergedAt closedAt
         author { login } mergedBy { login }
         reviews(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { databaseId submittedAt state author { login } } }
-        timelineItems(first: 100, itemTypes: [REOPENED_EVENT]) { totalCount nodes { ... on ReopenedEvent { id createdAt actor { login } } } }
+        timelineItems(first: 100, itemTypes: [REOPENED_EVENT]) { pageInfo { hasNextPage endCursor } nodes { ... on ReopenedEvent { id createdAt actor { login } } } }
       }
     }
   }
@@ -49,12 +49,13 @@ const Schema = z.object({
             }),
             timelineItems: z
               .object({
-                totalCount: z.number(),
+                totalCount: z.number().optional(),
+                pageInfo: PageInfo.default({ hasNextPage: false, endCursor: null }),
                 nodes: z.array(
                   z.object({ id: z.string(), createdAt: z.iso.datetime(), actor: Actor }),
                 ),
               })
-              .default({ totalCount: 0, nodes: [] }),
+              .default({ pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }),
           }),
         ),
       }),
@@ -118,7 +119,7 @@ export function prCollectors(
           createdAt: t.createdAt,
           actor: t.actor,
         }));
-        if (n.timelineItems.totalCount > reopened.length)
+        if (n.timelineItems.pageInfo.hasNextPage)
           gaps.push({ from: n.updatedAt, to: n.updatedAt, reason: 'prs-truncated' });
         prs.push(...normalizePr({ ...n, reopened }, req.sourceId, ctx.who));
         let revs = n.reviews.nodes;
