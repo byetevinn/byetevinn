@@ -37,10 +37,17 @@ describe('retention policy for the previous snapshot', () => {
   it('public invalidation marker blocks even when the dataset itself is served (200)', async () => {
     const fetchImpl: typeof fetch = async (input) =>
       String(input).endsWith('status.json')
-        ? new Response(JSON.stringify({ invalidated: true }), { status: 200 })
+        ? new Response(
+            JSON.stringify({
+              schemaVersion: '1.0.0',
+              snapshotSha256: 'a'.repeat(64),
+              invalidated: true,
+            }),
+            { status: 200 },
+          )
         : new Response(JSON.stringify(real()), { status: 200 });
     const res = await loadPublicDataset(
-      { fetchImpl, url: '/data/approved.json', invalidationUrl: '/data/status.json' },
+      { fetchImpl, url: '/data/approved.json', statusUrl: '/data/status.json' },
       real(),
     );
     expect(res.status).toBe('blocked');
