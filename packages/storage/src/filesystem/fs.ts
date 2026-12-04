@@ -11,6 +11,12 @@ export interface StateFs {
   createExclusive(path: string, data: string): Promise<boolean>;
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
+  /**
+   * Compare-and-swap: replaces `path` with `data` only if it still holds exactly `expected`
+   * (`null` = must be absent). Returns false when the content changed meanwhile. Backends without a
+   * native primitive emulate it (see each adapter); remote stores use their conditional write.
+   */
+  swap(path: string, expected: string | null, data: string): Promise<boolean>;
   /** Entry names (not paths); empty when the directory does not exist. */
   list(dir: string): Promise<string[]>;
 }
@@ -64,6 +70,24 @@ export function createNodeFs(rootDir: string): StateFs {
     async remove(path) {
       await rm(inside(root, path), { recursive: true, force: true });
     },
+    async swap(path, expected, data) {
+      if (expected === null) return this.createExclusive(path, data);
+      // rename is atomic: only one contender can take the file away; it then verifies what it took.
+      const parked = `${path}.swap-${randomBytes(6).toString('hex')}`;
+      try {
+        await rename(inside(root, path), inside(root, parked));
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        throw e;
+      }
+      const taken = await readFile(inside(root, parked), 'utf8');
+      await rm(inside(root, parked), { force: true });
+      if (taken !== expected) {
+        await this.createExclusive(path, taken); // put back what was not ours to replace
+        return false;
+      }
+      return this.createExclusive(path, data);
+    },
     async list(dir) {
       try {
         return await readdir(join(inside(root, dir)));
@@ -91,6 +115,11 @@ export function createMemoryFs(): StateFs & { files: Map<string, string> } {
     },
     remove: async (p) => {
       for (const k of [...files.keys()]) if (k === p || k.startsWith(p + '/')) files.delete(k);
+    },
+    swap: async (p, expected, data) => {
+      if ((files.get(p) ?? null) !== expected) return false;
+      files.set(p, data);
+      return true;
     },
     list: async (dir) => {
       const prefix = dir === '' ? '' : dir + '/';

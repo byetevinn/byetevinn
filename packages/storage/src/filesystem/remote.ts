@@ -35,6 +35,11 @@ export function createRemoteFs(store: ObjectStore): StateFs {
       await store.put(to, src.data, { ifVersion: null });
       await store.delete(from);
     },
+    async swap(path, expected, data) {
+      const cur = await store.get(path);
+      if ((cur?.data ?? null) !== expected) return false;
+      return (await store.put(path, data, { ifVersion: cur?.version ?? null })) !== 'conflict';
+    },
     async remove(path) {
       for (const key of await store.list(path))
         if (key === path || key.startsWith(`${path}/`)) await store.delete(key);

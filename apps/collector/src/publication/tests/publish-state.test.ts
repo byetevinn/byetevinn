@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { loadSealedDataset } from '@byetevinn/privacy';
-import { createBackup, createMemoryFs, restoreBackup, type StateFs } from '@byetevinn/storage';
+import {
+  createBackup,
+  createMemoryFs,
+  restoreBackup,
+  withStateLock,
+  type StateFs,
+} from '@byetevinn/storage';
 import { runPipeline } from '../../pipeline/pipeline.js';
 import { SRC, T0, approved, cfg, ids } from '../../../tests/helpers/pipeline-testkit.js';
+
+const locked = <T>(fs: StateFs, task: (f: StateFs) => Promise<T>): Promise<T> =>
+  withStateLock(fs, 'test', Date.now, task);
 
 const PUB = ['published/approved.json', 'published/hashes.json', 'published/init.json'];
 const later = (h: number) => ({ now: () => T0 + h * 3_600_000 });
@@ -99,6 +108,7 @@ function crashing(inner: ReturnType<typeof createMemoryFs>, n: number): StateFs 
     read: (p) => inner.read(p),
     list: (d) => inner.list(d),
     createExclusive: (p, d) => inner.createExclusive(p, d),
+    swap: (p, e, d) => inner.swap(p, e, d),
     writeAtomic: async (p, d) => (tick(), inner.writeAtomic(p, d)),
     rename: async (a, b) => (tick(), inner.rename(a, b)),
     remove: async (p) => (tick(), inner.remove(p)),
@@ -166,7 +176,7 @@ describe('F29: publication manifest, dry-run and backup/restore continuity', () 
 
   it('backs up published state and prevents old backup restore from erasing newer disclosure', async () => {
     const fs = await seeded();
-    await createBackup(fs, 'old');
+    await locked(fs, (f) => createBackup(f, 'old'));
     expect(fs.files.has('backups/old/published/init.json')).toBe(true);
 
     await runPipeline(
@@ -178,7 +188,7 @@ describe('F29: publication manifest, dry-run and backup/restore continuity', () 
     const newerApproved = fs.files.get(PUB[0]!);
     const newerMarker = fs.files.get(PUB[2]!);
 
-    await restoreBackup(fs, 'old');
+    await locked(fs, (f) => restoreBackup(f, 'old'));
     expect(fs.files.get(PUB[0]!)).toBe(newerApproved);
     expect(fs.files.get(PUB[2]!)).toBe(newerMarker);
   });

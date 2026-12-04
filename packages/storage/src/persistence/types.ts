@@ -78,6 +78,7 @@ export class StateError extends Error {
   constructor(
     readonly code:
       | 'LOCKED'
+      | 'LOCK_LOST'
       | 'STATE_CORRUPT'
       | 'MANIFEST_INVALID'
       | 'SCHEMA_UNSUPPORTED'

@@ -37,7 +37,7 @@ describe('#29: scheduled runs are idempotent and single-writer', () => {
     await openStore(fs, { owner: 'crashed', methodologyVersion: 'm1', now: () => T0 });
     const early = await runPipeline(cfg(fs, later(5)));
     expect(early.blocked).toBe('state-locked');
-    const afterLease = await runPipeline(cfg(fs, later(16)));
+    const afterLease = await runPipeline(cfg(fs, later(31)));
     expect(afterLease.exitCode).not.toBe(3);
   });
 
