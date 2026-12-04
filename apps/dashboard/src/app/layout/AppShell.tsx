@@ -118,7 +118,17 @@ export function AppShell({ children, onRefresh, actions }: AppShellProps) {
         className="border-t px-4 py-4 text-center text-xs sm:px-6"
         style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
       >
-        {tr(lang, 'footer.note')}
+        <p>{tr(lang, 'footer.note')}</p>
+        <p>
+          <a
+            href="https://github.com/byetevinn/byetevinn#readme"
+            rel="noopener noreferrer"
+            className="underline"
+            hrefLang={lang === 'pt-BR' ? 'pt-BR' : 'en'}
+          >
+            {tr(lang, 'footer.profile')}
+          </a>
+        </p>
       </footer>
     </div>
   );
