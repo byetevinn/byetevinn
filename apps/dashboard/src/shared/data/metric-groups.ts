@@ -11,7 +11,12 @@ export const GROUPABLE_EVENTS: readonly MetricId[] = [
 export type GroupMode = 'grouped' | 'separate';
 
 export type GroupBlock =
-  'single' | 'official_mixed' | 'overlapping_states' | 'mixed_units' | 'not_additive';
+  | 'single'
+  | 'official_mixed'
+  | 'overlapping_states'
+  | 'mixed_units'
+  | 'not_additive'
+  | 'unavailable';
 
 export interface GroupEligibility {
   ok: boolean;

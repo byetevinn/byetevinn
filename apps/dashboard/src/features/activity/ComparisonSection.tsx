@@ -3,6 +3,7 @@ import { metricSemanticColor } from '@byetevinn/design';
 import { ComparisonChart, type ChartSeries } from '../../shared/charts/ComparisonChart.js';
 import { metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 import type { ChartPref } from '../../app/providers/AppContext.js';
+import { GroupNote } from './GroupNote.js';
 import { ComparisonPanel } from './ComparisonPanel.js';
 import type { MultiModel, SeriesModel } from './multi-comparison.js';
 
@@ -25,6 +26,12 @@ export function ComparisonSection({ lang, multi, chart, theme }: Props) {
           {tr(lang, 'multi.unitsSplit')}
         </p>
       )}
+      <GroupNote
+        lang={lang}
+        mode={multi.mode}
+        included={multi.groups[0]?.series.find((s) => s.id === 'events')?.metrics ?? []}
+        unavailable={multi.unavailable}
+      />
       {multi.groups
         .flatMap((g) => g.series)
         .map((s) => (

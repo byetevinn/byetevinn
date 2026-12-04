@@ -170,3 +170,47 @@ describe('export parity (#162)', () => {
     expect(csv.every((l) => !/privateRepo|token/i.test(l))).toBe(true);
   });
 });
+
+describe('grouped mode with an entirely unavailable component (B11 root cause)', () => {
+  const noReviews = (() => {
+    const x = structuredClone(visualPreviewDataset()) as PublicDataset;
+    for (const p of x.periods) p.metrics.reviewsSubmitted = { status: 'unavailable', value: null };
+    return x;
+  })();
+  const f = base({
+    range: 'history',
+    granularity: 'month',
+    metric: 'commitsObserved',
+    metrics: [...four],
+    cmode: 'grouped',
+  });
+
+  it('groups the published components, lists the unavailable one and never sums it as zero', () => {
+    const g = buildSelectionSeries(noReviews, f)!;
+    expect(g.mode).toBe('grouped');
+    expect(g.unavailable).toEqual(['reviewsSubmitted']);
+    expect(g.series[0]!.metrics).toEqual(['commitsObserved', 'prsCreated', 'issuesCreated']);
+    const sep = buildSelectionSeries(noReviews, { ...f, cmode: 'separate' })!;
+    const part = (id: string, i: number) => sep.series.find((s) => s.id === id)!.points[i]!.value!;
+    g.series[0]!.points.slice(0, 5).forEach((p, i) => {
+      expect(p.value).toBe(
+        part('commitsObserved', i) + part('prsCreated', i) + part('issuesCreated', i),
+      );
+    });
+  });
+
+  it('falls back to separate with a reason when fewer than two components have values', () => {
+    const only = { ...f, metrics: ['commitsObserved', 'reviewsSubmitted'] as typeof f.metrics };
+    const g = buildSelectionSeries(noReviews, only)!;
+    expect(g.mode).toBe('separate');
+    expect(g.blocked).toBe('unavailable');
+  });
+
+  it('A/B grouped keeps one series with the same exclusion', () => {
+    const ab = { ...f, ...AB, granularity: 'day' as const };
+    const m = buildMultiComparison(noReviews, ab, 'day')!;
+    expect(m.mode).toBe('grouped');
+    expect(m.unavailable).toEqual(['reviewsSubmitted']);
+    expect(m.groups[0]!.series[0]!.metrics).toHaveLength(3);
+  });
+});

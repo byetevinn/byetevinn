@@ -128,7 +128,9 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
 
       <SelectionSummary lang={lang} selection={selection} />
 
-      <SeriesStatsPanel lang={lang} metric={metric} points={selection.points} />
+      {!multi && !selection2 && (
+        <SeriesStatsPanel lang={lang} metric={metric} points={selection.points} />
+      )}
 
       {multi ? (
         <ComparisonSection lang={lang} multi={multi} chart={chart} theme={theme} />
@@ -136,6 +138,8 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
         <SelectionSection
           lang={lang}
           series={selection2.series}
+          mode={selection2.mode}
+          unavailable={selection2.unavailable}
           chart={chart}
           theme={theme}
           onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
