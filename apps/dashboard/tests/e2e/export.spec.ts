@@ -9,7 +9,7 @@ test.describe('Export downloads (CSV & JSON)', () => {
     page.on('pageerror', (e) => errors.push(e.message));
 
     await page.goto('/?area=activity');
-    await page.getByRole('button', { name: /Compare/ }).click();
+    await page.getByRole('button', { name: /^Compare/ }).click();
     await page.getByRole('option', { name: /period/i }).click();
     await page.getByRole('button', { name: /Period A: from/i }).click();
     const periodADialog = page.getByRole('dialog');

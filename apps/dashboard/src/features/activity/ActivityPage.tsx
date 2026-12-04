@@ -7,6 +7,7 @@ import {
   type GranularityPref,
   type UrlFilterState,
 } from '../../app/providers/AppContext.js';
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import { SeriesModeControl } from './SeriesModeControl.js';
 import { buildMultiComparison, buildSelectionSeries } from './multi-comparison.js';
 import { EmptyMetrics } from './EmptyMetrics.js';
@@ -95,7 +96,7 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
         className="grid grid-cols-1 gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <Field label={tr(lang, 'filter.metric')}>
+        <Field label={tr(lang, 'filter.metric')} help={<HelpTip lang={lang} topic="metrics" />}>
           <MetricMultiSelect
             lang={lang}
             options={EXPLORER_METRICS}
@@ -105,7 +106,10 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
           />
         </Field>
 
-        <Field label={tr(lang, 'filter.granularity')}>
+        <Field
+          label={tr(lang, 'filter.granularity')}
+          help={<HelpTip lang={lang} topic="granularity" />}
+        >
           <ListboxSelect<GranularityPref>
             value={effectiveGranularity}
             onChange={(next) => onChange({ granularity: next })}

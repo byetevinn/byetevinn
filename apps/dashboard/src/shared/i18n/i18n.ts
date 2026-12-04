@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { formatNumber, metricLabel, t as sharedT, type Lang } from '@byetevinn/i18n';
 import type { MetricId } from '@byetevinn/contracts';
+import { HELP_KEYS } from './help-keys.js';
 import { SERIES_KEYS } from './series-keys.js';
 
 export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
@@ -251,7 +252,12 @@ void i18n.use(initReactI18next).init({
 });
 
 export function tr(lang: Lang, key: string): string {
-  return DASHBOARD_KEYS[lang]?.[key] ?? SERIES_KEYS[lang][key] ?? sharedT(lang, key);
+  return (
+    DASHBOARD_KEYS[lang]?.[key] ??
+    SERIES_KEYS[lang][key] ??
+    HELP_KEYS[lang][key] ??
+    sharedT(lang, key)
+  );
 }
 
 const KNOWN_ERRORS = new Set([

@@ -1,6 +1,7 @@
 import type { MetricId } from '@byetevinn/contracts';
 import type { SeriesPoint } from '../../shared/data/metrics-helpers.js';
 import { formatNumber, tr, type Lang } from '../../shared/i18n/i18n.js';
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import { seriesStats } from '../../shared/data/series-stats.js';
 
 interface Props {
@@ -40,7 +41,9 @@ export function SeriesStatsPanel({ lang, metric, points, title }: Props) {
         </dd>
       </div>
       <div>
-        <dt style={{ color: 'var(--text-muted)' }}>{tr(lang, 'stats.counted')}</dt>
+        <dt style={{ color: 'var(--text-muted)' }}>
+          {tr(lang, 'stats.counted')} <HelpTip lang={lang} topic="status" />
+        </dt>
         <dd className="tabular-nums">
           {s.counted}
           {s.excluded > 0 ? ` · ${tr(lang, 'stats.excluded')}: ${s.excluded}` : ''}
