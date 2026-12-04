@@ -43,7 +43,7 @@ Variáveis: `BYETEVINN_STATE_REPO` (`owner/nome`), `BYETEVINN_AUTOMATION_ENABLED
 Sequência operacional (o template do workflow faz exatamente isto):
 
 1. `pnpm metrics:sync …` com `BYETEVINN_SEAL_KEY` (≥ 32 caracteres): sem ela uma execução real que persiste **bloqueia** (`seal-key-missing`, saída 3); chave curta → `seal-key-invalid`. O valor nunca é impresso.
-2. Persistir o estado privado (**sempre**, inclusive após saída 2: os checkpoints parciais não podem se perder).
+2. Persistir o estado privado (**sempre**, inclusive após saída 2: os checkpoints parciais não podem se perder). O lease local (`lock/`) **não** é persistido (`git add -A -- . ':(exclude)lock'`): a exclusão entre execuções vem do `concurrency` do workflow, e um lease vivo commitado bloquearia a execução seguinte.
 3. `pnpm publish:run --state .private-state --repo <cópia da generated> --phase begin` grava a **intenção** (`published/pending.json`) antes de qualquer push; persistir o estado de novo.
 4. `… --phase push` envia, **verifica o que o remoto contém** (cada arquivo, byte a byte) e só então registra a divulgação (`published/disclosed.json`); persistir o estado de novo. `--phase all` (padrão) executa 3 e 4 em sequência.
 

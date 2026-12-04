@@ -20,6 +20,8 @@ export function checkCollectPublish(name: string, text: string): string[] {
     bad('intent must precede the push');
   if (!/Persistir divulga[cç][aã]o confirmada/.test(text))
     bad('disclosure must be persisted after the push');
+  if (/git add -A(?! -- \. ':\(exclude\)lock')/.test(text))
+    bad("state persistence must exclude the local lease (git add -A -- . ':(exclude)lock')");
   if (/pnpm install(?!.*--ignore-scripts)/.test(text)) bad('install must use --ignore-scripts');
   if (!/environment:\s*production/.test(text)) bad('must run in the production environment');
   if (!/cancel-in-progress:\s*false/.test(text)) bad('must never cancel an in-progress run');
