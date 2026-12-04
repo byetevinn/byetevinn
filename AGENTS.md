@@ -11,7 +11,7 @@ Condição: homologação técnica aprovada (checks obrigatórios verdes, sem co
 
 Proibido: contornar proteções de branch, desabilitar checks, reescrever histórico compartilhado da `main`, manipular autoria de commits.
 
-Escalar ao mantenedor apenas bloqueios reais: credenciais/permissões ausentes, autorização de divulgação, confirmação de dados profissionais, escolha de licença, decisões irreversíveis ou fora de escopo, serviços pagos, homologação/publicação final (#32, #33). Bloqueio isolado: registrar na issue (label `blocked`) e seguir com issues independentes.
+Escalar ao mantenedor apenas bloqueios reais: credenciais/permissões ausentes, autorização de divulgação, confirmação de dados profissionais, escolha de licença, decisões irreversíveis ou fora de escopo, serviços pagos, homologação/publicação final (#32, #33). Bloqueio externo isolado: registrar na issue (label `needs:maintainer`, motivo e ação necessária) e seguir com issues independentes. Nunca usar a label antiga `blocked` nem ampliar escopos/permissões globais do `gh`.
 
 ## 2. Idiomas
 
@@ -76,15 +76,15 @@ Nunca inventar dados. Distinguir zero observado, indisponível, incompleto, parc
 
 - Cada agente trabalha em branch/worktree isolada; evitar alterações concorrentes nos mesmos arquivos e contratos.
 - Decisões arquiteturais centralizadas (ADRs). Integrar em ordem de dependências e validar regressões após cada integração.
-- Handoff registrado na issue/PR: estado, o que falta, arquivos tocados, bloqueios.
+- Handoff sanitizado registrado na issue/PR antes de qualquer interrupção: estado, o que falta, arquivos tocados e bloqueios. Novo agente consulta `docs/roadmap.md`, issues, PRs e `HEAD` antes de editar.
 
 ## 10. Revisão e integração
 
-1. Rodar validações locais (focadas durante o desenvolvimento; `pnpm check` uma vez por estado final). 2. Abrir PR com template preenchido. 3. Revisar o diff (correção, segurança, limites de linhas). 4. Corrigir findings. 5. Checks obrigatórios verdes. 6. Squash merge. 7. Atualizar issue (checklist/evidências), `docs/roadmap.md` e roadmap #1.
+1. Rodar validações locais (focadas durante o desenvolvimento; `pnpm check` uma vez por estado final). 2. Usar `gh issue develop <N> --name <branch> --base main` apenas quando o PR concluir integralmente o aceite da issue (para entregas parciais usar `Refs #N`; não vincular retrospectivamente PR histórico). 3. Abrir PR com template preenchido. 4. Revisar o diff (correção, segurança, limites de linhas). 5. Corrigir findings. 6. Checks obrigatórios verdes. 7. Squash merge. 8. Atualizar issue (checklist/evidências, checagem read-after-write por ID numérico vs. database ID), `docs/roadmap.md` e roadmap #1.
 
 ## 11. Status e fechamento de issues
 
-Não fechar porque o código foi escrito. Fechar somente após: critérios de aceite atendidos, validações executadas, evidências registradas, PR integrado, documentação atualizada. Novo finding: corrigir na issue existente se for escopo; senão criar issue complementar vinculada ao roadmap (evitando duplicação).
+Toda nova tarefa aprovada vira issue (ou critério em issue existente) **antes** da implementação, com `byetevinn`, tipo nativo (`Task`/`Feature`/`Bug`), milestone `v1.0.0`, onda/domínio, prioridade, peso Fibonacci e `parent`/`blocked_by` via Relationships (API `sub_issues` e `dependencies/blocked_by`, DAG acíclico). Ciclo nativo: `Backlog` → `Todo` → `In progress` → `In review` → `Done` (somente com aceite, merge e evidência comprovada) ou `Not planned` / `Duplicate` (com motivo e vínculo original). Não usar labels para status; não fechar `#131–#134` apenas pelo merge de PR parcial. Novo finding: corrigir na issue existente se for escopo; senão criar issue complementar vinculada ao roadmap (evitando duplicação).
 
 ## 12. Definition of Done
 
@@ -95,29 +95,20 @@ Não fechar porque o código foi escrito. Fechar somente após: critérios de ac
 - [ ] Issue, roadmap e `docs/roadmap.md` atualizados.
 - [ ] Nenhum dado privado em saídas públicas.
 
-## 13. Progresso ponderado
+## 13. Progresso ponderado (Roadmap v2)
 
-Pesos por **frente** (fonte: roadmap mestre #1), cada frente dividido igualmente entre as suas issues de execução (#N = EP-(N−1); #2 = EP-05):
+Controle ponderado por **issue** (escala Fibonacci `1/2/3/5/8/13` de complexidade relativa, nunca horas, linhas ou tokens), com configuração versionada e validada em `docs/governance/roadmap-config.json` e `pnpm roadmap:validate`:
 
-| Frente                          | Peso | Issues         |
-| ------------------------------- | ---: | -------------- |
-| A — Viabilidade e fundação      |  10% | #3, #4, #5, #6 |
-| B — Governança e segurança      |  10% | #2, #7, #8, #9 |
-| C — Coleta e persistência       |  25% | #10–#15        |
-| D — Motor de métricas           |  15% | #16–#19        |
-| E — Identidade visual e READMEs |  12% | #20–#23        |
-| F — Dashboard interativo        |  15% | #24–#28        |
-| G — Automação e publicação      |   8% | #29–#31        |
-| H — Homologação e release       |   5% | #32–#33        |
-
-A epic #1 não conta. Só contam issues integradas, validadas e fechadas. Não arredondar valores intermediários; arredondar apenas o percentual final exibido. Ver `docs/roadmap.md`.
+- **Denominador v2**: 36 entregas ponderadas (32 EPs `#2–#33` + 4 incrementais `#131–#134`), total **213 SP**. A epic `#1` e a histórica transversal `#64` ficam fora do denominador.
+- **Baseline formal v2 (04/12/2026)**: **85 SP** formalmente aceitos (`14/36` entregas = **39,91%**), com **128 SP** restantes. Preservar **48,00%** (`14/32` pelos pesos antigos por frente) apenas como baseline histórica da metodologia v1, sem comparação direta nem retroatividade.
+- **Regras de contagem**: contam somente issues com conclusão formal (`Done` / fechada por `completed`, nunca `not_planned`/`duplicate`). Alterações de escopo/peso somam apenas o delta aprovado e são registradas com data e motivo. Sem GitHub Projects; campos personalizados nativos ficam em fallback no corpo/config/labels até autorização específica do mantenedor. Ver `docs/roadmap.md` e `docs/governance/roadmap-v2.md`.
 
 ## 14. Execução contínua (sem interrupções desnecessárias)
 
 - Não parar após cada finding, commit, PR ou merge; encadear as atividades pela ordem das dependências.
 - Não perguntar qual tarefa executar primeiro quando as dependências já determinam a ordem.
 - Não pedir aprovação rotineira de merge ou fechamento (seção 1).
-- Bloqueio isolado: registrar na issue (label `blocked`, o que já foi feito, o que depende do mantenedor, como resolver) e seguir com atividades independentes.
+- Bloqueio isolado: dependência técnica de aceite fica em Relationships (`blocked_by`, permitindo avanço independente com fixtures); decisão externa do mantenedor recebe `needs:maintainer`, motivo e ação necessária, seguindo com atividades independentes.
 - Resolver findings dentro do escopo da issue; criar issue complementar só quando fora do escopo.
 - Interromper apenas ao final do escopo da rodada solicitada (relatório consolidado) ou diante de bloqueio real que impeça **todas** as demais atividades.
 
