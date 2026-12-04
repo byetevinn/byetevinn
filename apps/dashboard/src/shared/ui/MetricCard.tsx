@@ -47,9 +47,8 @@ export function MetricCard({ lang, id, value, subtitle }: MetricCardProps) {
           {metricLabel(lang, id)}
         </h3>
         <span
-          className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]"
+          className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium"
           style={{
-            borderColor: 'var(--border)',
             color:
               formatted.kind === 'partial'
                 ? 'var(--warning)'
@@ -63,7 +62,10 @@ export function MetricCard({ lang, id, value, subtitle }: MetricCardProps) {
           <span>{tr(lang, statusKey)}</span>
         </span>
       </div>
-      <p className="mt-2 text-2xl font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
+      <p
+        className="mt-2 text-2xl font-semibold tracking-tight tabular-nums"
+        style={{ color: 'var(--text)' }}
+      >
         {formatted.text}
       </p>
       {subtitle && (

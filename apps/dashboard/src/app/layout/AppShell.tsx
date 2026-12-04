@@ -33,6 +33,17 @@ export function AppShell({ children, onRefresh, actions }: AppShellProps) {
       className="min-h-screen flex flex-col"
       style={{ backgroundColor: 'var(--bg)', color: 'var(--text)' }}
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded focus:border focus:px-3 focus:py-1.5 focus:text-xs"
+        style={{
+          backgroundColor: 'var(--surface)',
+          borderColor: 'var(--accent)',
+          color: 'var(--text)',
+        }}
+      >
+        {lang === 'pt-BR' ? 'Ir para o conteúdo principal' : 'Skip to main content'}
+      </a>
       <header
         className="border-b px-4 py-3 sm:px-6"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -50,7 +61,7 @@ export function AppShell({ children, onRefresh, actions }: AppShellProps) {
             <button
               type="button"
               onClick={onRefresh}
-              className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+              className="ui-control ui-press inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
               aria-label={tr(lang, 'action.refresh')}
             >
@@ -60,7 +71,7 @@ export function AppShell({ children, onRefresh, actions }: AppShellProps) {
             <button
               type="button"
               onClick={() => updateFilters({ lang: lang === 'en' ? 'pt-BR' : 'en' })}
-              className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+              className="ui-control ui-press inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
               aria-label="Language"
             >
@@ -70,7 +81,7 @@ export function AppShell({ children, onRefresh, actions }: AppShellProps) {
             <button
               type="button"
               onClick={cycleTheme}
-              className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
+              className="ui-control ui-press inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"
               style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
               aria-label={`Theme: ${theme}`}
             >
@@ -98,7 +109,7 @@ export function AppShell({ children, onRefresh, actions }: AppShellProps) {
                 type="button"
                 onClick={() => updateFilters({ area: a })}
                 aria-current={active ? 'page' : undefined}
-                className="shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+                className="ui-control ui-press shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium sm:px-3"
                 style={{
                   backgroundColor: active ? 'var(--bg)' : 'transparent',
                   color: active ? 'var(--text)' : 'var(--text-muted)',
@@ -112,7 +123,13 @@ export function AppShell({ children, onRefresh, actions }: AppShellProps) {
         </nav>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="ui-enter mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6"
+      >
+        {children}
+      </main>
 
       <footer
         className="border-t px-4 py-4 text-center text-xs sm:px-6"

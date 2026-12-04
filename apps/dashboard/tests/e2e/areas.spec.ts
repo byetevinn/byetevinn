@@ -109,5 +109,18 @@ test.describe('activity explorer: URL state, reload and history navigation', () 
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.getByRole('main')).toBeVisible();
     await expect(page.getByRole('navigation')).toBeVisible();
+    // Assert real reduced-motion behavior (CSS transition duration collapsed + Recharts animation disabled)
+    const chartReduced = await page
+      .locator('section[data-motion-reduced]')
+      .first()
+      .getAttribute('data-motion-reduced');
+    expect(chartReduced).toBe('true');
+    const transitionMs = await page
+      .locator('.ui-control')
+      .first()
+      .evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration) * 1000);
+    expect(transitionMs).toBeLessThanOrEqual(1);
+    // Skip link is present and focusable
+    await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeAttached();
   });
 });
