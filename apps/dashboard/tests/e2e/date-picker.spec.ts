@@ -119,3 +119,81 @@ test.describe('DateRangePicker theme & placement (#132)', () => {
     }
   });
 });
+
+test.describe('DateRangePicker draft, Cancel, Escape and Reset (#132)', () => {
+  for (const [lang, t] of [
+    [
+      'en',
+      {
+        p7: 'Last 7 days',
+        p365: 'Last 365 days',
+        cancel: 'Cancel',
+        apply: 'Apply',
+        reset: 'Reset',
+      },
+    ],
+    [
+      'pt-BR',
+      {
+        p7: 'Últimos 7 dias',
+        p365: 'Últimos 365 dias',
+        cancel: 'Cancelar',
+        apply: 'Aplicar',
+        reset: 'Restaurar',
+      },
+    ],
+  ] as const) {
+    test(`draft stays separate until Apply; Cancel/Escape keep URL and selection; Reset restores default draft (${lang})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`/byetevinn/?area=overview&lang=${lang}`);
+      const trigger = page.locator('button[aria-haspopup=dialog]').first();
+      const initialLabel = await trigger.getAttribute('aria-label');
+      const initialUrl = page.url();
+
+      // Draft changes are visible only inside the dialog.
+      await trigger.click();
+      const dialog = page.getByRole('dialog');
+      const before = await dialog.locator('span.tabular-nums').first().textContent();
+      await dialog.getByRole('button', { name: t.p7 }).click();
+      expect(await dialog.locator('span.tabular-nums').first().textContent()).not.toBe(before);
+      expect(await trigger.getAttribute('aria-label')).toBe(initialLabel);
+      expect(page.url()).toBe(initialUrl);
+
+      // Cancel keeps everything.
+      await dialog.getByRole('button', { name: t.cancel }).click();
+      await expect(dialog).toBeHidden();
+      expect(await trigger.getAttribute('aria-label')).toBe(initialLabel);
+      expect(page.url()).toBe(initialUrl);
+
+      // Escape keeps everything and restores focus.
+      await trigger.click();
+      await page.getByRole('dialog').getByRole('button', { name: t.p7 }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toBeHidden();
+      await expect(trigger).toBeFocused();
+      expect(await trigger.getAttribute('aria-label')).toBe(initialLabel);
+      expect(page.url()).toBe(initialUrl);
+
+      // Apply updates the URL; a reopened draft starts from the applied selection.
+      await trigger.click();
+      await page.getByRole('dialog').getByRole('button', { name: t.p365 }).click();
+      await page.getByRole('dialog').getByRole('button', { name: t.apply }).click();
+      await expect(page).toHaveURL(/ovp=365d/);
+      const appliedLabel = await trigger.getAttribute('aria-label');
+      expect(appliedLabel).not.toBe(initialLabel);
+
+      // Reset only resets the draft to the default (30d); nothing is applied until Apply.
+      await trigger.click();
+      const d2 = page.getByRole('dialog');
+      const appliedSummary = await d2.locator('span.tabular-nums').first().textContent();
+      await d2.getByRole('button', { name: t.reset }).click();
+      expect(await d2.locator('span.tabular-nums').first().textContent()).not.toBe(appliedSummary);
+      expect(page.url()).toMatch(/ovp=365d/);
+      expect(await trigger.getAttribute('aria-label')).toBe(appliedLabel);
+      await d2.getByRole('button', { name: t.apply }).click();
+      await expect(trigger).toHaveAttribute('aria-label', initialLabel!);
+    });
+  }
+});
