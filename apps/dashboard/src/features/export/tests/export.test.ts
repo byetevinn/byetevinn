@@ -30,6 +30,44 @@ const baseFilters: UrlFilterState = {
   lang: 'en',
 };
 
+/** Minimal RFC-4180 CSV parser for rectangularity and round-trip assertions in tests. */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else if (ch !== '\r') {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
 describe('export-utils (CSV & JSON)', () => {
   it('neutralizes CSV formula injection prefixes', () => {
     expect(sanitizeCsvCell('=CMD()')).toBe("'=CMD()");
@@ -43,7 +81,16 @@ describe('export-utils (CSV & JSON)', () => {
     const sup = structuredClone(syntheticFixtures()['suppressed']!);
     sup.periods[0]!.metrics.commitsObserved = { status: 'suppressed', value: null };
     const csv = buildCsvExport(sup, baseFilters);
-    expect(csv).toContain('period,granularity,metric,value,status,period_state');
+    const parsed = parseCsv(csv);
+    expect(parsed[0]!.slice(0, 6)).toEqual([
+      'record_type',
+      'export_schema_version',
+      'methodology',
+      'data_scope',
+      'metric',
+      'unit',
+    ]);
+    expect(parsed.every((r) => r.length === parsed[0]!.length)).toBe(true);
     expect(csv).toContain('suppressed');
     expect(csv).not.toContain('ghp_');
   });
@@ -51,7 +98,7 @@ describe('export-utils (CSV & JSON)', () => {
   it('produces versioned filtered JSON matching the selection (not the whole dataset)', () => {
     const full = structuredClone(syntheticFixtures()['full']!);
     const json = buildJsonExport(full, { ...baseFilters, granularity: 'day' });
-    expect(json.exportSchemaVersion).toBe('2.2.0');
+    expect(json.exportSchemaVersion).toBe('2.3.0');
     expect(json.filters.granularity).toBe('month'); // daily unavailable -> monthly
     expect(json.selection.issues).toContain('granularity_unavailable');
     expect(json.periods.every((p) => p.period.granularity === 'month')).toBe(true);
@@ -87,6 +134,8 @@ describe('export-utils (CSV & JSON)', () => {
     expect(buildCsvExport(d, mk('netGrowth'))).toContain(',-100,observed,');
     expect(buildCsvExport(d, mk('issuesCreated'))).toContain(',0,zero,');
     expect(sanitizeCsvCell('=HYPERLINK("x")')).toMatch(/^"'=/);
+    const quoted = sanitizeCsvCell('a,b\n"c"');
+    expect(parseCsv(`h1,h2\n${quoted},ok\n`)[1]).toEqual(['a,b\n"c"', 'ok']);
   });
 
   it('invalid ranges export an empty selection and sanitized file names', () => {
@@ -141,32 +190,60 @@ describe('export-utils (CSV & JSON)', () => {
     expect(json.comparison?.unit).toBe('commits');
 
     const csv = buildCsvExport(full, f);
-    expect(csv).toContain('compare_mode,compare_granularity,metric,unit,side_a_label');
-    expect(csv).toContain(`${f.compare},year,commitsObserved,commits`);
+    const parsed = parseCsv(csv);
+    expect(parsed).toHaveLength(2); // header + 1 comparison row (no invented series rows)
+    expect(parsed.every((r) => r.length === 29)).toBe(true);
+    expect(parsed[1]![0]).toBe('comparison');
+    expect(parsed[1]![4]).toBe('commitsObserved');
+    expect(parsed[1]![5]).toBe('commits');
+    expect(parsed[1]![6]).toBe('year');
+    expect(parsed[1]![14]).toBe('years');
 
-    // Incomplete comparison form fails safely with invalid_dates
-    const incomplete = buildJsonExport(full, {
+    // Incomplete comparison forms (1, 2, 3 dates, all empty, impossible, inverted) fail safely
+    const incompleteCases: Array<Partial<UrlFilterState>> = [
+      { af: '2026-01-01' },
+      { af: '2026-01-01', at: '2026-01-31' },
+      { af: '2026-01-01', at: '2026-01-31', bf: '2025-01-01' },
+      {},
+      { af: '2026-02-30', at: '2026-03-01', bf: '2025-01-01', bt: '2025-01-31' },
+      { af: '2026-02-01', at: '2026-01-01', bf: '2025-01-01', bt: '2025-02-01' },
+    ];
+    for (const patch of incompleteCases) {
+      const incFilters: UrlFilterState = { ...baseFilters, compare: 'periods', ...patch };
+      const incomplete = buildJsonExport(full, incFilters);
+      expect(incomplete.comparison?.comparable).toBe(false);
+      expect(incomplete.comparison?.reason).toBe('invalid_dates');
+      const incCsv = parseCsv(buildCsvExport(full, incFilters));
+      expect(incCsv.every((r) => r.length === 29)).toBe(true);
+    }
+
+    // Non-additive metric comparison rejects safely in both JSON and CSV
+    const nonAdd = buildJsonExport(full, {
       ...baseFilters,
+      metric: 'mergeRate',
       compare: 'periods',
       af: '2026-01-01',
       at: '2026-01-31',
+      bf: '2025-01-01',
+      bt: '2025-01-31',
     });
-    expect(incomplete.comparison?.comparable).toBe(false);
-    expect(incomplete.comparison?.reason).toBe('invalid_dates');
+    expect(nonAdd.comparison?.comparable).toBe(false);
+    expect(nonAdd.comparison?.reason).toBe('not_additive');
+    expect(nonAdd.comparison?.unit).toBe('percent');
 
     const canary = 'CANARY=cmd|calc!A1';
-    expect(() =>
-      buildJsonExport(full, { ...baseFilters, compare: 'years', ya: canary, yb: '2026' }),
-    ).toThrow();
-    expect(() =>
-      buildJsonExport(full, {
-        ...baseFilters,
-        compare: 'periods',
-        af: canary,
-        at: '2026-01-31',
-        bf: '2025-01-01',
-        bt: '2025-01-31',
-      }),
-    ).toThrow();
+    const canaryFields: Array<Partial<UrlFilterState>> = [
+      { compare: 'years', ya: canary, yb: '2026' },
+      { compare: 'years', ya: '2026', yb: canary },
+      { compare: 'periods', af: canary, at: '2026-01-31', bf: '2025-01-01', bt: '2025-01-31' },
+      { compare: 'periods', af: '2026-01-01', at: canary, bf: '2025-01-01', bt: '2025-01-31' },
+      { compare: 'periods', af: '2026-01-01', at: '2026-01-31', bf: canary, bt: '2025-01-31' },
+      { compare: 'periods', af: '2026-01-01', at: '2026-01-31', bf: '2025-01-01', bt: canary },
+    ];
+    for (const patch of canaryFields) {
+      const cf = { ...baseFilters, ...patch };
+      expect(() => buildJsonExport(full, cf)).toThrow();
+      expect(buildCsvExport(full, cf)).not.toContain('CANARY');
+    }
   });
 });
