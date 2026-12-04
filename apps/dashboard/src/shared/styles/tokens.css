@@ -221,3 +221,23 @@ textarea {
 .recharts-wrapper {
   overflow: clip;
 }
+
+/* DayPicker v10 theme integration using project palette tokens. */
+.rdp-root {
+  --rdp-accent-color: var(--accent);
+  --rdp-accent-background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  --rdp-day-height: 36px;
+  --rdp-day-width: 36px;
+  --rdp-day_button-height: 34px;
+  --rdp-day_button-width: 34px;
+  --rdp-range_start-color: #ffffff;
+  --rdp-range_end-color: #ffffff;
+  --rdp-today-color: var(--accent);
+  --rdp-months-gap: 1.25rem;
+  font-size: 0.75rem;
+  color: var(--text);
+}
+
+.rdp-day_button:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+}

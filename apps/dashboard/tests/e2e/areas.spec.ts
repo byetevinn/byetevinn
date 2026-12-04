@@ -63,7 +63,10 @@ test.describe('activity explorer: URL state, reload and history navigation', () 
     await expect(page).toHaveURL(/month=2026-01/);
     await expect(page.getByText(/Requested period/)).toBeVisible();
 
-    await page.getByLabel('Range').selectOption('365d');
+    await page.getByRole('button', { name: /^Range:/i }).click();
+    const rangeDialog = page.getByRole('dialog');
+    await rangeDialog.getByRole('button', { name: 'Last 365 days' }).click();
+    await rangeDialog.getByRole('button', { name: 'Apply' }).click();
     await expect(page).toHaveURL(/range=365d/);
     await page.goBack();
     await expect(page).toHaveURL(/range=month/);

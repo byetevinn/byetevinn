@@ -1,7 +1,16 @@
+import { useState } from 'react';
 import type { MetricId, PublicDataset } from '@byetevinn/contracts';
-import { findPeriod, formatMetricValue } from '../../shared/data/metrics-helpers.js';
+import {
+  getCoverageBounds,
+  ovpToSelection,
+  resolvePreset,
+  selectionToOvp,
+} from '../../shared/data/date-range-presets.js';
+import { formatMetricValue } from '../../shared/data/metrics-helpers.js';
 import { metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
+import { DateRangePicker } from '../../shared/ui/date-picker/DateRangePicker.js';
 import { MetricCard } from '../../shared/ui/MetricCard.js';
+import { resolveOverviewPeriod } from '../overview/overview-period.js';
 import { ActivityCalendar } from './ActivityCalendar.js';
 import { RecordsTable } from './RecordsTable.js';
 
@@ -24,9 +33,20 @@ const DELIVERY_LATENCY: readonly MetricId[] = [
 ];
 
 export function HistoryPage({ dataset, lang }: HistoryPageProps) {
-  const history = findPeriod(dataset, (p) => p.granularity === 'history');
+  const [ovp, setOvp] = useState<string>('history');
+  const bounds = getCoverageBounds(dataset);
+  const defaultSel = resolvePreset('history', bounds);
+  const pickerVal = ovpToSelection(ovp, bounds);
+  const activePeriod = resolveOverviewPeriod(dataset, ovp);
+  const history = activePeriod.row;
   const years = dataset.periods
-    .filter((p) => p.period.granularity === 'year')
+    .filter((p) => {
+      if (p.period.granularity !== 'year') return false;
+      if (ovp === 'history' || !activePeriod.interval) return true;
+      const yStart = `${p.period.year}-01-01`;
+      const yEnd = `${p.period.year}-12-31`;
+      return yEnd >= activePeriod.interval.start && yStart <= activePeriod.interval.end;
+    })
     .sort((a, b) =>
       a.period.granularity === 'year' && b.period.granularity === 'year'
         ? b.period.year - a.period.year
@@ -35,8 +55,18 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
 
   return (
     <div className="space-y-6">
-      <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">{tr(lang, 'svg.section.activity')}</h2>
+        <DateRangePicker
+          lang={lang}
+          dataset={dataset}
+          value={pickerVal}
+          defaultSelection={defaultSel}
+          label={tr(lang, 'filter.range')}
+          onChange={(next) => setOvp(selectionToOvp(next))}
+        />
+      </div>
+      <section className="space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {CONSISTENCY_PRIMARY.map((id) => (
             <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />

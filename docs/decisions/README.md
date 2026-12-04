@@ -27,3 +27,4 @@ Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar
 | tailwindcss, lucide-react, recharts | UI, ícones e gráficos (`apps/dashboard`) | Stack obrigatória da Wave 03 (#24–#27) |
 | i18next, react-i18next | internacionalização EN/PT-BR no frontend | Stack obrigatória da Wave 03 (#24) |
 | @playwright/test, @testing-library/react, jsdom | smoke E2E e testes de componentes | Validação visual e de componentes (#24, #64) |
+| @daypicker/react 10.0.2 (MIT) | seletor temporal unificado (`DateRangePicker`, `TZDate`) | Compatível com React 19 e TS 6; suporte nativo a `America/Sao_Paulo` e locales EN/PT-BR; carregado sob demanda (lazy popover) sem impactar o bundle inicial |

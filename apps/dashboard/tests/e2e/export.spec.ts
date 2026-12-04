@@ -10,7 +10,10 @@ test.describe('Export downloads (CSV & JSON)', () => {
 
     await page.goto('/?area=activity');
     await page.getByLabel('Compare').selectOption('periods');
-    await page.getByLabel('Period A: from').fill('2026-01-01');
+    await page.getByRole('button', { name: /Period A: from/i }).click();
+    const periodADialog = page.getByRole('dialog');
+    await periodADialog.getByRole('button', { name: 'Last 30 days' }).click();
+    await periodADialog.getByRole('button', { name: 'Apply' }).click();
     await expect(
       page.getByText('Incomplete comparison will be exported as unavailable.'),
     ).toBeVisible();
@@ -37,12 +40,18 @@ test.describe('Export downloads (CSV & JSON)', () => {
     const jsonPath = await jsonDownload.path();
     const json = JSON.parse(await readFile(jsonPath!, 'utf8')) as {
       exportSchemaVersion: string;
-      comparison: { a: { label: string }; comparable: boolean; reason: string };
+      comparison: {
+        a: { label: string };
+        b: { label: string };
+        comparable: boolean;
+        reason: string;
+      };
     };
     expect(json.exportSchemaVersion).toBe('2.3.0');
     expect(json.comparison.comparable).toBe(false);
     expect(json.comparison.reason).toBe('invalid_dates');
-    expect(json.comparison.a.label).toBe('');
+    expect(json.comparison.a.label).toBeTruthy();
+    expect(json.comparison.b.label).toBe('');
     await expect(page.getByText('JSON downloaded.')).toBeVisible();
 
     expect(errors).toEqual([]);

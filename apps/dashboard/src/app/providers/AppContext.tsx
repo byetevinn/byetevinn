@@ -94,6 +94,21 @@ function parseCompare(p: URLSearchParams) {
   };
 }
 
+function parseOvp(raw: string): string {
+  if (
+    /^(7d|30d|90d|365d|this-month|this-year|prev-year|history|year:\d{4}|month:\d{4}-(0[1-9]|1[0-2]))$/.test(
+      raw,
+    )
+  ) {
+    return raw;
+  }
+  if (raw.startsWith('custom:')) {
+    const [from = '', to = ''] = raw.slice(7).split('..');
+    if (isRealDate(from) && isRealDate(to) && from <= to) return raw;
+  }
+  return '30d';
+}
+
 export function parseUrlState(search: string, fallbackLang: Lang = 'en'): UrlFilterState {
   const p = new URLSearchParams(search);
   const a = AreaSchema.safeParse(p.get('area'));
@@ -116,8 +131,7 @@ export function parseUrlState(search: string, fallbackLang: Lang = 'en'): UrlFil
   const toD = isRealDate(to) ? to : '';
   const year = /^\d{4}$/.test(y) ? y : '';
   const cmpState = parseCompare(p);
-  const ovpRaw = p.get('ovp') ?? '';
-  const ovp = /^(30d|365d|year:\d{4}|month:\d{4}-(0[1-9]|1[0-2]))$/.test(ovpRaw) ? ovpRaw : '30d';
+  const ovp = parseOvp(p.get('ovp') ?? '');
   // Range kinds that lack their parameters fall back to the default instead of showing a wrong period.
   let range = r.success ? r.data : DEFAULTS.range;
   if ((range === 'year' && !year) || (range === 'month' && !month)) range = DEFAULTS.range;

@@ -14,6 +14,7 @@
     "@byetevinn/contracts": "workspace:*",
     "@byetevinn/design": "workspace:*",
     "@byetevinn/i18n": "workspace:*",
+    "@daypicker/react": "10.0.2",
     "i18next": "^24.2.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
