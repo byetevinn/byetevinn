@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryFs, openStore, verifyIntegrity, type StateFs } from '../../index.js';
 
 const T0 = Date.parse('2026-03-01T00:00:00Z');
-const LATER = T0 + 20 * 60_000; // past the lease: the "crashed" process no longer holds the lock
+const LATER = T0 + 31 * 60_000; // past the lease: the "crashed" process no longer holds the lock
 
 /** Throws on the n-th mutating operation, simulating a process dying between steps. */
 function crashAt(inner: StateFs & { files: Map<string, string> }, n: number) {
@@ -14,6 +14,7 @@ function crashAt(inner: StateFs & { files: Map<string, string> }, n: number) {
     read: (p) => inner.read(p),
     list: (d) => inner.list(d),
     createExclusive: (p, d) => inner.createExclusive(p, d),
+    swap: (p, e, d) => inner.swap(p, e, d),
     writeAtomic: async (p, d) => (tick(), inner.writeAtomic(p, d)),
     rename: async (a, b) => (tick(), inner.rename(a, b)),
     remove: async (p) => (tick(), inner.remove(p)),

@@ -123,7 +123,7 @@ export async function runPipeline(cfg: PipelineConfig): Promise<RunReport> {
     return blocked(cfg, `state-${errorCode(e)}`);
   }
   try {
-    return await execute(cfg, fs, store);
+    return await execute(cfg, store.fs, store);
   } finally {
     await store.close();
   }

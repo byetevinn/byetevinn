@@ -145,9 +145,9 @@ describe('store: single writer', () => {
     const fs = createMemoryFs();
     const first = await open(fs, T0, 'one');
     expect(await code(open(fs, T0 + 1000, 'two'))).toBe('LOCKED');
-    expect(await code(open(fs, T0 + 16 * 60_000, 'three'))).toBe('NONE');
+    expect(await code(open(fs, T0 + 31 * 60_000, 'three'))).toBe('NONE');
     await first.close(); // stale owner must not release the new owner's lock
-    expect(await code(open(fs, T0 + 16 * 60_000 + 10, 'four'))).toBe('LOCKED');
+    expect(await code(open(fs, T0 + 31 * 60_000 + 10, 'four'))).toBe('LOCKED');
   });
   it('releases on close', async () => {
     const fs = createMemoryFs();
@@ -204,24 +204,24 @@ describe('store: backup, restore, retention', () => {
     const fs = createMemoryFs();
     const s = await open(fs);
     await s.commit({ events: [ev('a', '2026-01-10T10:00:00Z')] });
-    await createBackup(fs, 'b1');
+    await createBackup(s.fs, 'b1');
     await s.commit({ events: [ev('b', '2026-02-10T10:00:00Z')] });
-    await restoreBackup(fs, 'b1');
+    await restoreBackup(s.fs, 'b1');
     await s.reload();
     expect((await s.loadEvents()).map((e) => e.id)).toEqual(['a']);
     expect((await verifyIntegrity(fs, s)).ok).toBe(true);
     fs.files.set('backups/b1/events/2026/01.json', 'tampered');
-    expect(await code(restoreBackup(fs, 'b1'))).toBe('INTEGRITY');
+    expect(await code(restoreBackup(s.fs, 'b1'))).toBe('INTEGRITY');
   });
   it('applies retention by whole partitions', async () => {
     const fs = createMemoryFs();
     const s = await open(fs);
     await s.commit({ events: [ev('a', '2025-01-10T10:00:00Z'), ev('b', '2026-02-10T10:00:00Z')] });
-    expect(await applyRetention(fs, s, '2026-01')).toEqual(['2025-01']);
+    expect(await applyRetention(s.fs, s, '2026-01')).toEqual(['2025-01']);
     await s.reload();
     expect((await s.loadEvents()).map((e) => e.id)).toEqual(['b']);
     expect(s.manifest().retainedFrom).toBe('2026-01');
-    expect(await code(applyRetention(fs, s, 'bad'))).toBe('INVALID_INPUT');
+    expect(await code(applyRetention(s.fs, s, 'bad'))).toBe('INVALID_INPUT');
   });
 });
 
