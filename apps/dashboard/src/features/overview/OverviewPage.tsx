@@ -5,11 +5,17 @@ import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { buildSeries } from '../../shared/data/metrics-helpers.js';
 import { formatDate, formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 import { describeSync } from '../../shared/data/sync-info.js';
+import {
+  getCoverageBounds,
+  ovpToSelection,
+  resolvePreset,
+  selectionToOvp,
+} from '../../shared/data/date-range-presets.js';
+import { DateRangePicker } from '../../shared/ui/date-picker/DateRangePicker.js';
 import { MetricCard } from '../../shared/ui/MetricCard.js';
 import {
   DEFAULT_OVERVIEW_PERIOD,
   kpiComparison,
-  overviewChoices,
   resolveOverviewPeriod,
 } from './overview-period.js';
 
@@ -45,7 +51,9 @@ export function OverviewPage({
 }: OverviewPageProps) {
   const selected = resolveOverviewPeriod(dataset, period);
   const rolling = selected.row;
-  const choices = overviewChoices(dataset);
+  const bounds = getCoverageBounds(dataset);
+  const defaultSel = resolvePreset('30d', bounds);
+  const pickerVal = ovpToSelection(period, bounds);
   const prSeries = buildSeries(dataset, 'prsMergedAuthored', 'month');
   const prCreatedSeries = buildSeries(dataset, 'prsCreated', 'month');
   const window = selected.interval;
@@ -91,31 +99,17 @@ export function OverviewPage({
           {window ? `${window.start} → ${window.end}` : tr(lang, 'ov.noPeriod')}
         </p>
         {onPeriodChange && (
-          <label className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'ov.choose')}</span>
-            <select
-              value={period}
-              onChange={(e) => onPeriodChange(e.target.value)}
-              className="ui-control rounded border px-2 py-1 text-xs"
-              style={{
-                backgroundColor: 'var(--bg)',
-                borderColor: 'var(--border)',
-                color: 'var(--text)',
-              }}
-            >
-              <option value="30d">{tr(lang, 'filter.30d')}</option>
-              <option value="365d">{tr(lang, 'filter.365d')}</option>
-              {choices.years.map((y) => (
-                <option key={y} value={`year:${y}`}>{`${tr(lang, 'filter.year')} ${y}`}</option>
-              ))}
-              {choices.months.map((m) => (
-                <option
-                  key={m}
-                  value={`month:${m}`}
-                >{`${tr(lang, 'filter.monthSel')} ${m}`}</option>
-              ))}
-            </select>
-          </label>
+            <DateRangePicker
+              lang={lang}
+              dataset={dataset}
+              value={pickerVal}
+              defaultSelection={defaultSel}
+              label={tr(lang, 'ov.choose')}
+              onChange={(next) => onPeriodChange(selectionToOvp(next))}
+            />
+          </div>
         )}
         <p>
           <strong>{tr(lang, 'ov.coverage')}:</strong>{' '}

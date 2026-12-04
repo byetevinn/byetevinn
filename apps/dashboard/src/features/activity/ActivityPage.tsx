@@ -95,19 +95,13 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
           </select>
         </Field>
 
-        <RangeFields
-          lang={lang}
-          filters={filters}
-          years={years}
-          maxDate={selection.referenceDate}
-          onChange={onChange}
-        />
+        <RangeFields lang={lang} dataset={dataset} filters={filters} onChange={onChange} />
 
         <CompareFields
           lang={lang}
+          dataset={dataset}
           filters={filters}
           years={years}
-          maxDate={selection.referenceDate}
           onChange={onChange}
         />
       </div>

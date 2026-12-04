@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react';
-import type { RangePref, UrlFilterState } from '../../app/providers/AppContext.js';
+import type { PublicDataset } from '@byetevinn/contracts';
+import type { UrlFilterState } from '../../app/providers/AppContext.js';
+import {
+  getCoverageBounds,
+  rangeToSelection,
+  resolvePreset,
+  selectionToRangePatch,
+} from '../../shared/data/date-range-presets.js';
 import { tr, type Lang } from '../../shared/i18n/i18n.js';
+import { DateRangePicker } from '../../shared/ui/date-picker/DateRangePicker.js';
 
 export const controlStyle = {
   backgroundColor: 'var(--bg)',
@@ -19,86 +27,28 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 interface RangeFieldsProps {
   lang: Lang;
+  dataset: PublicDataset;
   filters: UrlFilterState;
-  years: readonly string[];
-  maxDate: string;
   onChange: (patch: Partial<UrlFilterState>) => void;
 }
 
-/** Range selector plus the parameters the chosen range needs (year, month, custom dates). */
-export function RangeFields({ lang, filters, years, maxDate, onChange }: RangeFieldsProps) {
-  const { range, year, month, from, to } = filters;
+/** Unified date range selector for Activity Explorer. */
+export function RangeFields({ lang, dataset, filters, onChange }: RangeFieldsProps) {
+  const bounds = getCoverageBounds(dataset);
+  const value = rangeToSelection(filters, bounds);
+  const defaultSel = resolvePreset('history', bounds);
+
   return (
-    <>
-      <Field label={tr(lang, 'filter.range')}>
-        <select
-          value={range}
-          onChange={(e) => onChange({ range: e.target.value as RangePref })}
-          className="ui-control rounded border px-2 py-1.5 text-sm"
-          style={controlStyle}
-        >
-          <option value="30d">{tr(lang, 'filter.30d')}</option>
-          <option value="365d">{tr(lang, 'filter.365d')}</option>
-          <option value="history">{tr(lang, 'filter.history')}</option>
-          <option value="year">{tr(lang, 'filter.year')}</option>
-          <option value="month">{tr(lang, 'filter.monthSel')}</option>
-          <option value="custom">{tr(lang, 'filter.custom')}</option>
-        </select>
-      </Field>
-      {range === 'year' && (
-        <Field label={tr(lang, 'filter.year')}>
-          <select
-            value={year}
-            onChange={(e) => onChange({ year: e.target.value })}
-            className="ui-control rounded border px-2 py-1.5 text-sm"
-            style={controlStyle}
-          >
-            <option value="">—</option>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {range === 'month' && (
-        <Field label={tr(lang, 'filter.monthSel')}>
-          <input
-            type="month"
-            value={month}
-            max={maxDate.slice(0, 7)}
-            onChange={(e) => onChange({ month: e.target.value })}
-            className="ui-control rounded border px-2 py-1.5 text-sm"
-            style={controlStyle}
-          />
-        </Field>
-      )}
-      {range === 'custom' && (
-        <>
-          <Field label={tr(lang, 'filter.from')}>
-            <input
-              type="date"
-              value={from}
-              max={to || maxDate}
-              onChange={(e) => onChange({ from: e.target.value })}
-              className="ui-control rounded border px-2 py-1.5 text-sm"
-              style={controlStyle}
-            />
-          </Field>
-          <Field label={tr(lang, 'filter.to')}>
-            <input
-              type="date"
-              value={to}
-              min={from || undefined}
-              max={maxDate}
-              onChange={(e) => onChange({ to: e.target.value })}
-              className="ui-control rounded border px-2 py-1.5 text-sm"
-              style={controlStyle}
-            />
-          </Field>
-        </>
-      )}
-    </>
+    <div className="flex flex-col gap-1 text-xs">
+      <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'filter.range')}</span>
+      <DateRangePicker
+        lang={lang}
+        dataset={dataset}
+        value={value}
+        defaultSelection={defaultSel}
+        label={tr(lang, 'filter.range')}
+        onChange={(next) => onChange(selectionToRangePatch(next))}
+      />
+    </div>
   );
 }
