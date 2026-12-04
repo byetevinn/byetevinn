@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import * as api from '../../index.js';
-import { PrivacyError, publishDataset, type ApprovedDataset } from '../../index.js';
+import {
+  loadSealedDataset,
+  PrivacyError,
+  publishDataset,
+  sealApproved,
+  type ApprovedDataset,
+} from '../../index.js';
 
 const AUTH = { authorized: true, allowSynthetic: true };
 const base = (): any => structuredClone(syntheticDataset());
@@ -223,5 +229,56 @@ describe('F07: mandatory suppression', () => {
     const copy = structuredClone(d);
     publish(d);
     expect(d).toEqual(copy);
+  });
+});
+
+describe('account-activity local-only isolation', () => {
+  it('rejects account-activity without localOnly/allowLocalOnly or with publicOrigin', () => {
+    const d = base();
+    d.activityScope = 'account-activity';
+    expect(blocked(d).code).toBe('SCHEMA_INVALID');
+
+    d.synthetic = false;
+    d.localOnly = true;
+    d.dataScope = 'private-aggregates';
+    expect(
+      (() => {
+        try {
+          publishDataset(
+            d,
+            { authorized: true, allowLocalOnly: true },
+            {
+              previous: 'first-publication',
+              policy: { minCount: 5, localOnly: true, publicOrigin: true },
+            },
+          );
+          return null;
+        } catch (e) {
+          return (e as PrivacyError).code;
+        }
+      })(),
+    ).toBe('NOT_AUTHORIZED');
+    expect(() =>
+      publishDataset(
+        d,
+        { authorized: true },
+        { previous: 'first-publication', policy: { minCount: 5, localOnly: true } },
+      ),
+    ).toThrow(PrivacyError);
+
+    const ok = publishDataset(
+      d,
+      { authorized: true, allowLocalOnly: true },
+      {
+        previous: 'first-publication',
+        policy: { minCount: 5, localOnly: true, accountActivity: true },
+      },
+    );
+    expect(ok.activityScope).toBe('account-activity');
+    const seal = sealApproved(ok, 'k'.repeat(40));
+    expect(() => loadSealedDataset(ok, seal, 'k'.repeat(40))).toThrow(PrivacyError);
+    expect(
+      loadSealedDataset(ok, seal, 'k'.repeat(40), { allowLocalOnly: true }).activityScope,
+    ).toBe('account-activity');
   });
 });

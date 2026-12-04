@@ -191,6 +191,28 @@ export function serializeStoreCommits(store: Store): Store {
   };
 }
 
+/** Aggregates per-collector status counts and sanitized failure/limit codes. */
+export function summarizeOutcomes(
+  outcomes: ReadonlyArray<{
+    collector: string;
+    out: { status: 'complete' | 'partial' | 'failed'; code?: string };
+  }>,
+  extraCodes: readonly string[],
+): {
+  byCollector: Record<string, { complete: number; partial: number; failed: number }>;
+  codes: string[];
+} {
+  const byCollector: Record<string, { complete: number; partial: number; failed: number }> = {};
+  for (const { collector, out } of outcomes) {
+    const b = (byCollector[collector] ??= { complete: 0, partial: 0, failed: 0 });
+    b[out.status]++;
+  }
+  const codes = [
+    ...new Set([...outcomes.flatMap((o) => (o.out.code ? [o.out.code] : [])), ...extraCodes]),
+  ];
+  return { byCollector, codes };
+}
+
 /** Runs `fn` over `items` with at most `concurrency` in-flight workers, preserving input order. */
 export async function mapPool<T, R>(
   items: readonly T[],

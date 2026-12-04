@@ -14,7 +14,7 @@ import type { AnchorStore } from '../publication/anchor.js';
 import { approveAndStore, PublishStateError } from '../publication/publish.js';
 import { collectSources, loadCheckpoints } from './collect-sources.js';
 import { errorCode, type RunCtx } from './runner.js';
-import { serializeStoreCommits, summarizeDelta } from './runner-support.js';
+import { serializeStoreCommits, summarizeDelta, summarizeOutcomes } from './runner-support.js';
 import type { ReconcileTotals } from './reconcile.js';
 import { authFingerprint, cloneToMemory, loadDayState } from '../state/state-cache.js';
 import {
@@ -70,6 +70,8 @@ export interface PipelineConfig {
   publicOrigin?: boolean;
   /** Local-only aggregation (e.g. own private repos): never publishable remotely. */
   localOnly?: boolean;
+  /** Account-first local-only provenance scope (never publishable remotely). */
+  activityScope?: PublicDataset['activityScope'];
   /** Emits every covered month since `firstDay` (used by local-only view). */
   allMonths?: boolean;
   /** Scope restrictions that remain even when coverage is complete (e.g. default branch only). */
@@ -200,9 +202,7 @@ async function execute(
     if (l.value) {
       languages = l.value.items;
       coverage = coverage.map((c) => (c.source === 'languages' ? l.value!.coverage : c));
-    } else {
-      languages = [];
-    }
+    } else languages = [];
   }
   const languagesMs = Math.round(performance.now() - tLang);
   const languagesFailed =
@@ -235,8 +235,10 @@ async function execute(
         ...cfg.policy,
         publicOrigin: cfg.publicOrigin === true,
         localOnly: cfg.localOnly === true,
+        ...(cfg.activityScope === 'account-activity' && { accountActivity: true }),
       },
       dataScope,
+      ...(cfg.activityScope && { activityScope: cfg.activityScope }),
       ...(cfg.localOnly && { localOnly: true }),
       ...(cfg.allMonths && { allMonths: true }),
       ...(cfg.localOnly && cfg.dailyGranularity && { allDays: true }),
@@ -267,17 +269,10 @@ async function execute(
     block = `publication-blocked:${e instanceof PublishStateError ? 'state' : 'privacy'}:${code}`;
   }
   const publishMs = Math.round(performance.now() - tPub);
-  const byCollector: RunReport['byCollector'] = {};
-  for (const { collector, out } of outcomes) {
-    const b = (byCollector[collector] ??= { complete: 0, partial: 0, failed: 0 });
-    b[out.status]++;
-  }
-  const codes = [
-    ...new Set([
-      ...outcomes.flatMap((o) => (o.out.code ? [o.out.code] : [])),
-      ...(languagesFailed ? [languagesStatus] : []),
-    ]),
-  ];
+  const { byCollector, codes } = summarizeOutcomes(
+    outcomes,
+    languagesFailed ? [languagesStatus] : [],
+  );
   const incomplete = !allClean || hasPartialCoverage || languagesFailed;
   return {
     mode: cfg.mode,

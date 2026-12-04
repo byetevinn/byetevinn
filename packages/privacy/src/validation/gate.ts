@@ -60,7 +60,10 @@ export function loadSealedDataset(
   const data = parseStrict(raw);
   if (data.synthetic !== (opts.allowSynthetic === true))
     throw new PrivacyError('SYNTHETIC_MISMATCH');
-  if (data.localOnly === true && opts.allowLocalOnly !== true)
+  if (
+    (data.localOnly === true || data.activityScope === 'account-activity') &&
+    opts.allowLocalOnly !== true
+  )
     throw new PrivacyError('NOT_AUTHORIZED');
   if (canonicalDigest(data) !== s.digest || !verifySeal(s.digest, s.mac, key))
     throw new PrivacyError('SEAL_INVALID');
@@ -140,6 +143,11 @@ export function publishDataset(
   if (data.synthetic !== (ctx.allowSynthetic === true))
     throw new PrivacyError('SYNTHETIC_MISMATCH');
   if ((data.localOnly === true || policy.localOnly) && ctx.allowLocalOnly !== true)
+    throw new PrivacyError('NOT_AUTHORIZED');
+  if (
+    (data.activityScope === 'account-activity' || policy.accountActivity) &&
+    (!data.localOnly || !policy.localOnly || policy.publicOrigin || ctx.allowLocalOnly !== true)
+  )
     throw new PrivacyError('NOT_AUTHORIZED');
   const previous = resolvePrevious(options?.previous, data);
   let suppressed: PublicDataset;
