@@ -33,17 +33,29 @@ describe('node filesystem adapter', () => {
   });
 });
 
-describe('node filesystem adapter: compare-and-swap', () => {
-  it('replaces only the exact observed content and puts back what was not its to replace', async () => {
-    dir = await mkdtemp(join(tmpdir(), 'byetevinn-swap-'));
+describe('node filesystem adapter: exclusive create is the compare-and-swap primitive', () => {
+  it('exactly one contender creates a path, with the full content visible at once', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'byetevinn-excl-'));
     const fs = createNodeFs(dir);
-    expect(await fs.swap('l.json', null, 'one')).toBe(true);
-    expect(await fs.swap('l.json', null, 'two')).toBe(false);
-    expect(await fs.swap('l.json', 'stale', 'two')).toBe(false);
-    expect(await fs.read('l.json')).toBe('one'); // restored after the failed attempt
-    expect(await fs.swap('l.json', 'one', 'two')).toBe(true);
-    expect(await fs.read('l.json')).toBe('two');
-    expect(await fs.swap('absent.json', 'x', 'y')).toBe(false);
-    expect(await readdir(dir)).toEqual(['l.json']);
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => fs.createExclusive('l/001.json', `c${i}`)),
+    );
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await fs.read('l/001.json')).toMatch(/^c\d+$/);
+    expect(await readdir(join(dir, 'l'))).toEqual(['001.json']); // no temp leftovers
+  });
+
+  it('the precommit check runs after preparation and aborts without leaving anything visible', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'byetevinn-pre-'));
+    const order: string[] = [];
+    const fs = createNodeFs(dir, { afterPrepare: async () => void order.push('prepared') });
+    const deny = async () => {
+      order.push('precommit');
+      throw new Error('LOST');
+    };
+    await expect(fs.writeAtomic('a.json', 'x', deny)).rejects.toThrow('LOST');
+    await expect(fs.createExclusive('b.json', 'x', deny)).rejects.toThrow('LOST');
+    expect(order).toEqual(['prepared', 'precommit', 'prepared', 'precommit']);
+    expect(await readdir(dir)).toEqual([]);
   });
 });

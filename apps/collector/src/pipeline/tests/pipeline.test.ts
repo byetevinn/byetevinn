@@ -168,7 +168,8 @@ describe('authorization and privacy', () => {
       'disclosure-not-authorized',
     );
     expect((await runPipeline(cfg(fs, { collectors: [] }))).blocked).toBe('no-collectors');
-    expect(fs.files.size).toBe(0);
+    // lease records are not state: nothing else may have been written
+    expect([...fs.files.keys()].filter((k) => !k.startsWith('lock/'))).toEqual([]);
   });
 
   it('leaks no canary into the dataset, report or state outside private storage', async () => {

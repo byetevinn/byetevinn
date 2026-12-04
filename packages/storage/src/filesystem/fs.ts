@@ -1,24 +1,36 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, open, readdir, readFile, rename, rm, unlink } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 
-/** Minimal filesystem port (rooted, relative POSIX paths). Swappable for fault injection or a remote adapter. */
+/**
+ * Check run by an adapter IMMEDIATELY before the one step that makes a mutation visible (after any
+ * slow, invisible preparation such as the temp file + fsync). A fencing wrapper uses it to reject a
+ * writer that lost its lease: the window between the last check and the visible step is a single
+ * syscall (or conditional put), not the whole preparation. It throws to abort.
+ */
+export type Precommit = () => Promise<void>;
+
+/**
+ * Minimal filesystem port (rooted, relative POSIX paths). Swappable for fault injection or a remote
+ * adapter. The ONLY compare-and-swap primitive is `createExclusive` (atomic and linearizable on every
+ * adapter): a path is created by exactly one contender. Replace-if-equal is deliberately absent: it
+ * cannot be made atomic on plain files, so nothing here pretends to offer it.
+ */
 export interface StateFs {
   read(path: string): Promise<string | null>;
   /** Durable atomic replace: temp file + fsync + rename. */
-  writeAtomic(path: string, data: string): Promise<void>;
-  /** Creates only when absent; false when it already exists. */
-  createExclusive(path: string, data: string): Promise<boolean>;
-  rename(from: string, to: string): Promise<void>;
-  remove(path: string): Promise<void>;
-  /**
-   * Compare-and-swap: replaces `path` with `data` only if it still holds exactly `expected`
-   * (`null` = must be absent). Returns false when the content changed meanwhile. Backends without a
-   * native primitive emulate it (see each adapter); remote stores use their conditional write.
-   */
-  swap(path: string, expected: string | null, data: string): Promise<boolean>;
+  writeAtomic(path: string, data: string, precommit?: Precommit): Promise<void>;
+  /** Creates only when absent, with the complete content visible at once; false when it exists. */
+  createExclusive(path: string, data: string, precommit?: Precommit): Promise<boolean>;
+  rename(from: string, to: string, precommit?: Precommit): Promise<void>;
+  remove(path: string, precommit?: Precommit): Promise<void>;
   /** Entry names (not paths); empty when the directory does not exist. */
   list(dir: string): Promise<string[]>;
+}
+
+/** Test seam: runs after the invisible preparation and before the precommit check. Never used in production. */
+export interface NodeFsHooks {
+  afterPrepare?: (op: 'writeAtomic' | 'createExclusive', path: string) => Promise<void>;
 }
 
 function inside(root: string, rel: string): string {
@@ -27,8 +39,21 @@ function inside(root: string, rel: string): string {
   return full;
 }
 
-export function createNodeFs(rootDir: string): StateFs {
+export function createNodeFs(rootDir: string, hooks: NodeFsHooks = {}): StateFs {
   const root = resolve(rootDir);
+  /** Temp file with the full content, fsynced: invisible until a rename/link publishes it. */
+  async function stage(target: string, data: string): Promise<string> {
+    await mkdir(dirname(target), { recursive: true });
+    const tmp = `${target}.${randomBytes(6).toString('hex')}.tmp`;
+    const handle = await open(tmp, 'w');
+    try {
+      await handle.writeFile(data, 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    return tmp;
+  }
   return {
     async read(path) {
       try {
@@ -38,55 +63,46 @@ export function createNodeFs(rootDir: string): StateFs {
         throw e;
       }
     },
-    async writeAtomic(path, data) {
+    async writeAtomic(path, data, precommit) {
       const target = inside(root, path);
-      await mkdir(dirname(target), { recursive: true });
-      const tmp = `${target}.${randomBytes(6).toString('hex')}.tmp`;
-      const handle = await open(tmp, 'w');
+      const tmp = await stage(target, data);
       try {
-        await handle.writeFile(data, 'utf8');
-        await handle.sync();
-      } finally {
-        await handle.close();
+        await hooks.afterPrepare?.('writeAtomic', path);
+        await precommit?.();
+        await rename(tmp, target);
+      } catch (e) {
+        await rm(tmp, { force: true });
+        throw e;
       }
-      await rename(tmp, target);
     },
-    async createExclusive(path, data) {
+    async createExclusive(path, data, precommit) {
       const target = inside(root, path);
-      await mkdir(dirname(target), { recursive: true });
+      const tmp = await stage(target, data);
       try {
-        await writeFile(target, data, { flag: 'wx' });
+        await hooks.afterPrepare?.('createExclusive', path);
+        await precommit?.();
+        // link() is atomic and fails when the target exists: one winner, content never partial.
+        await link(tmp, target);
         return true;
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false;
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === 'EEXIST') return false;
+        if (code === 'EPERM' || code === 'ENOSYS' || code === 'EOPNOTSUPP')
+          throw new Error('state filesystem lacks hard links: atomic exclusive create unavailable');
         throw e;
+      } finally {
+        await unlink(tmp).catch(() => undefined);
       }
     },
-    async rename(from, to) {
+    async rename(from, to, precommit) {
       const target = inside(root, to);
       await mkdir(dirname(target), { recursive: true });
+      await precommit?.();
       await rename(inside(root, from), target);
     },
-    async remove(path) {
+    async remove(path, precommit) {
+      await precommit?.();
       await rm(inside(root, path), { recursive: true, force: true });
-    },
-    async swap(path, expected, data) {
-      if (expected === null) return this.createExclusive(path, data);
-      // rename is atomic: only one contender can take the file away; it then verifies what it took.
-      const parked = `${path}.swap-${randomBytes(6).toString('hex')}`;
-      try {
-        await rename(inside(root, path), inside(root, parked));
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
-        throw e;
-      }
-      const taken = await readFile(inside(root, parked), 'utf8');
-      await rm(inside(root, parked), { force: true });
-      if (taken !== expected) {
-        await this.createExclusive(path, taken); // put back what was not ours to replace
-        return false;
-      }
-      return this.createExclusive(path, data);
     },
     async list(dir) {
       try {
@@ -105,21 +121,24 @@ export function createMemoryFs(): StateFs & { files: Map<string, string> } {
   return {
     files,
     read: async (p) => files.get(p) ?? null,
-    writeAtomic: async (p, d) => void files.set(p, d),
-    createExclusive: async (p, d) => (files.has(p) ? false : (files.set(p, d), true)),
-    rename: async (a, b) => {
+    writeAtomic: async (p, d, pre) => {
+      await pre?.();
+      files.set(p, d);
+    },
+    createExclusive: async (p, d, pre) => {
+      await pre?.();
+      return files.has(p) ? false : (files.set(p, d), true);
+    },
+    rename: async (a, b, pre) => {
+      await pre?.();
       const v = files.get(a);
       if (v === undefined) throw new Error('ENOENT');
       files.delete(a);
       files.set(b, v);
     },
-    remove: async (p) => {
+    remove: async (p, pre) => {
+      await pre?.();
       for (const k of [...files.keys()]) if (k === p || k.startsWith(p + '/')) files.delete(k);
-    },
-    swap: async (p, expected, data) => {
-      if ((files.get(p) ?? null) !== expected) return false;
-      files.set(p, data);
-      return true;
     },
     list: async (dir) => {
       const prefix = dir === '' ? '' : dir + '/';

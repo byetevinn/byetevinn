@@ -37,7 +37,10 @@ export interface PublisherOptions {
   repoDir: string;
   branch: string;
   sealKey: string;
+  /** Business timestamp of the run (recorded in the state). NOT used for the lease. */
   nowIso: string;
+  /** Lease clock (real time by default; injectable in tests). Must not be the constant `nowIso`. */
+  leaseNow?: () => number;
   dryRun: boolean;
   /** `begin`: only the durable intent; `push`: resume from an intent; `all`: both (default). */
   phase?: 'begin' | 'push' | 'all';
@@ -85,12 +88,7 @@ async function loadApproved(fs: StateFs, key: string) {
  */
 export async function runPublisher(o: PublisherOptions): Promise<PublisherResult> {
   if (o.dryRun) return execute(o, o.fs);
-  return withStateLock(
-    o.fs,
-    'publisher',
-    () => Date.parse(o.nowIso),
-    (fs) => execute(o, fs),
-  );
+  return withStateLock(o.fs, 'publisher', o.leaseNow ?? Date.now, (fs) => execute(o, fs));
 }
 
 async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResult> {
