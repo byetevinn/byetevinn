@@ -74,10 +74,13 @@ function renderBaseChart(
         `<circle cx="${x.toFixed(1)}" cy="${yOf(s.totalPoints).toFixed(1)}" r="4.5" fill="#8b949e"/>`,
       );
     }
+    const sameDayCount = snapshots.filter((x) => x.date === s.date).length;
+    const axisLabel =
+      sameDayCount > 1 && s.observedAt ? `${s.date} ${s.observedAt.slice(11, 16)}Z` : s.date;
     lines.push(
       `<circle cx="${x.toFixed(1)}" cy="${yOf(primaryVal).toFixed(1)}" r="5" fill="${primaryColor}"/>`,
       `<text x="${x.toFixed(1)}" y="${(yOf(primaryVal) - 10).toFixed(1)}" fill="#e6edf3" font-family="system-ui,sans-serif" font-size="11" font-weight="600" text-anchor="middle">${esc(label)}</text>`,
-      `<text x="${x.toFixed(1)}" y="${y0 + ph + 18}" fill="#8b949e" font-family="system-ui,sans-serif" font-size="10" text-anchor="middle">${esc(s.date)}</text>`,
+      `<text x="${x.toFixed(1)}" y="${y0 + ph + 18}" fill="#8b949e" font-family="system-ui,sans-serif" font-size="10" text-anchor="middle">${esc(axisLabel)}</text>`,
     );
   });
 

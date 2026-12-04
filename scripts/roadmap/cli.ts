@@ -1,9 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { format, resolveConfig } from 'prettier';
 import { renderBurndownSvg, renderBurnupSvg } from './charts.js';
 import { renderRoadmapMarkdown } from './markdown.js';
 import type { RoadmapConfig } from './schema.js';
+import { applyIssueSync, fetchCompactIssues } from './sync.js';
 import { validateRoadmapConfig } from './validate.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -16,8 +17,49 @@ function loadConfig(): unknown {
   return JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
 }
 
-function runValidate(): void {
-  const { summary, errors } = validateRoadmapConfig(loadConfig());
+function writeIfChanged(path: string, content: string): boolean {
+  if (existsSync(path) && readFileSync(path, 'utf8') === content) return false;
+  const tmp = join(dirname(path), `.tmp-${process.pid}-${Date.now()}`);
+  writeFileSync(tmp, content, 'utf8');
+  renameSync(tmp, path);
+  return true;
+}
+
+async function expectedArtifacts(
+  config: RoadmapConfig,
+  summary: ReturnType<typeof validateRoadmapConfig>['summary'],
+) {
+  const prettierCfg = (await resolveConfig(ROADMAP_MD_PATH)) ?? {};
+  const md = await format(renderRoadmapMarkdown(config, summary), {
+    ...prettierCfg,
+    filepath: ROADMAP_MD_PATH,
+  });
+  return [
+    {
+      name: 'docs/governance/roadmap-burnup.svg',
+      path: BURNUP_PATH,
+      content: renderBurnupSvg(config.snapshots),
+    },
+    {
+      name: 'docs/governance/roadmap-burndown.svg',
+      path: BURNDOWN_PATH,
+      content: renderBurndownSvg(config.snapshots),
+    },
+    {
+      name: 'docs/roadmap.md',
+      path: ROADMAP_MD_PATH,
+      content: md,
+    },
+  ];
+}
+
+async function runValidate(): Promise<void> {
+  const { config, summary, errors } = validateRoadmapConfig(loadConfig());
+  for (const art of await expectedArtifacts(config, summary)) {
+    if (!existsSync(art.path) || readFileSync(art.path, 'utf8') !== art.content) {
+      errors.push(`Drift detectado em ${art.name} (execute pnpm roadmap:sync)`);
+    }
+  }
   if (errors.length > 0) {
     console.error('Erros de validação do roadmap:');
     for (const e of errors) console.error(`- ${e}`);
@@ -49,64 +91,30 @@ function runStatus(): void {
   }
 }
 
-interface GhIssueRow {
-  number: number;
-  state: 'open' | 'closed';
-  stateReason?: 'completed' | 'not_planned' | 'duplicate' | 'reopened' | null;
-  state_reason?: 'completed' | 'not_planned' | 'duplicate' | 'reopened' | null;
-  labels?: Array<{ name: string }>;
-  pull_request?: unknown;
-}
-
-function runSync(): void {
+async function runSync(): Promise<void> {
   const raw = JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) as RoadmapConfig;
-  const out = execFileSync(
-    'gh',
-    [
-      'api',
-      '--paginate',
-      '-H',
-      'X-GitHub-Api-Version: 2026-03-10',
-      `/repos/${raw.repository}/issues?state=all&per_page=100`,
-    ],
-    { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
-  );
-  // gh --paginate may emit concatenated JSON arrays; parse via jq-free bracket split or JSON lines
-  const pages = JSON.parse(`[${out.replace(/\]\s*\[/g, ',')}]`).flat() as GhIssueRow[];
-  const byNum = new Map(pages.filter((p) => !p.pull_request).map((p) => [p.number, p]));
+  const rows = fetchCompactIssues(raw.repository);
+  const { config: synced } = applyIssueSync(raw, rows, new Date().toISOString());
 
-  for (const item of raw.items) {
-    const live = byNum.get(item.number);
-    if (!live) continue;
-    item.state = live.state;
-    item.stateReason = live.state_reason ?? null;
-    item.needsMaintainer = (live.labels ?? []).some((l) => l.name === 'needs:maintainer');
-    if (live.state === 'closed') {
-      item.nativeStatus =
-        live.state_reason === 'not_planned'
-          ? 'Not planned'
-          : live.state_reason === 'duplicate'
-            ? 'Duplicate'
-            : 'Done';
-    }
-  }
-
-  const { config, summary, errors } = validateRoadmapConfig(raw);
+  const { config, summary, errors } = validateRoadmapConfig(synced);
   if (errors.length > 0) {
     console.error('Erros após sync:', errors.join('; '));
     process.exit(1);
   }
-  writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2) + '\n');
-  writeFileSync(BURNUP_PATH, renderBurnupSvg(config.snapshots));
-  writeFileSync(BURNDOWN_PATH, renderBurndownSvg(config.snapshots));
-  writeFileSync(ROADMAP_MD_PATH, renderRoadmapMarkdown(config, summary));
-  console.log('roadmap:sync concluído (arquivos locais atualizados sem mutação remota).');
+  let writes = 0;
+  if (writeIfChanged(CONFIG_PATH, JSON.stringify(config, null, 2) + '\n')) writes++;
+  for (const art of await expectedArtifacts(config, summary)) {
+    if (writeIfChanged(art.path, art.content)) writes++;
+  }
+  console.log(
+    `roadmap:sync OK (${summary.donePoints}/${summary.totalPoints} SP = ${summary.percent.toFixed(2)}%, ${summary.doneDeliveries}/${summary.totalDeliveries} entregas, ${writes} arquivos atualizados)`,
+  );
 }
 
 const cmd = process.argv[2] ?? 'status';
-if (cmd === 'validate') runValidate();
+if (cmd === 'validate') await runValidate();
 else if (cmd === 'status') runStatus();
-else if (cmd === 'sync') runSync();
+else if (cmd === 'sync') await runSync();
 else {
   console.error(`Comando desconhecido: ${cmd}. Use: status | validate | sync`);
   process.exit(1);

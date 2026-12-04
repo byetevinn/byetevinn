@@ -659,6 +659,22 @@
       "needsMaintainer": false,
       "blockedBy": [26, 28, 134],
       "prs": []
+    },
+    {
+      "number": 167,
+      "title": "Task — Otimizar CI, caches e sincronização automática do roadmap",
+      "type": "Task",
+      "wave": 4,
+      "priority": "P1",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": 1,
+      "nativeStatus": "In progress",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [2, 6],
+      "prs": []
     }
   ]
 }

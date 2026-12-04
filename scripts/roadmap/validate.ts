@@ -154,10 +154,11 @@ export function validateRoadmapConfig(raw: unknown): {
   if (cycle)
     errors.push(`Ciclo de dependências detectado: ${cycle.map((n) => `#${n}`).join(' -> ')}`);
 
-  const seenSnapDates = new Set<string>();
+  const seenSnapKeys = new Set<string>();
   for (const snap of config.snapshots) {
-    if (seenSnapDates.has(snap.date)) errors.push(`Snapshot duplicado na data ${snap.date}`);
-    seenSnapDates.add(snap.date);
+    const key = snap.observedAt ?? snap.date;
+    if (seenSnapKeys.has(key)) errors.push(`Snapshot duplicado em ${key}`);
+    seenSnapKeys.add(key);
     if (snap.donePoints + snap.remainingPoints !== snap.totalPoints) {
       errors.push(`Snapshot ${snap.date}: donePoints + remainingPoints != totalPoints`);
     }

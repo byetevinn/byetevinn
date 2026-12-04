@@ -50,8 +50,13 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '',
     '### Itens fora do denominador',
     '',
-    '- **#1** — Epic mestre do roadmap (`In progress`).',
-    '- **#64** — Melhoria transversal histórica de estrutura/testes (`Done`, fechada como `completed`, sem alterar denominador).',
+    ...config.items
+      .filter((i) => !i.includedInDenominator)
+      .map((i) => {
+        const deps =
+          i.blockedBy.length > 0 ? `; deps: ${i.blockedBy.map((d) => `#${d}`).join(', ')}` : '';
+        return `- **#${i.number}** — ${i.title} (\`${i.nativeStatus}\`${deps}).`;
+      }),
     '',
     '## Caminho crítico e dependências principais',
     '',
