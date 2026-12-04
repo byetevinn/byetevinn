@@ -1,0 +1,22 @@
+{
+  "minLines": 5,
+  "minTokens": 50,
+  "mode": "mild",
+  "format": ["typescript", "tsx", "javascript", "jsx", "css"],
+  "pattern": "{apps,packages,scripts}/**/*.{ts,tsx,js,jsx,mjs,cjs,css}",
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/.vite/**",
+    "**/test-results/**",
+    "**/playwright-report/**",
+    "**/*.d.ts",
+    "**/tests/**",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/fixtures/**"
+  ],
+  "reporters": ["json"]
+}

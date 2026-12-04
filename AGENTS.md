@@ -53,6 +53,7 @@ Pequenos, objetivos, rastreáveis; mais de uma issue só se o escopo for diretam
 - EditorConfig, Prettier e ESLint obrigatórios; testes automatizados para regras críticas.
 - **CI local obrigatória** (`pnpm check`) antes de abrir ou integrar PR. `pnpm check` cobre formatação, lint, build real, verificação de artefatos, typecheck, testes, limites de linhas, contratos, privacidade e links.
 - Dependências somente quando justificadas; versões fixadas; decisões relevantes em ADRs (`docs/decisions/`). Sem novas linguagens, servidores dedicados, bancos externos ou infraestrutura paga.
+- **Duplicação** (`pnpm check:duplication`, dentro de `pnpm check`; detalhes em `docs/quality/duplication.md`): máximo global de **3%** de linhas duplicadas no código de produção (jscpd, `mode mild`, 5 linhas, 50 tokens). Reutilizar antes de implementar; acima de 3% refatorar. Proibido manipular a métrica (afrouxar sensibilidade, excluir módulos manuais, ignores inline, inflar o denominador); exclusões só as justificadas na documentação.
 - Versionamento SemVer; alvo `v1.0.0`.
 - **Testes por impacto** (detalhes e medição em `docs/quality/testing-and-timing.md`): durante o desenvolvimento, só testes diretamente ligados ao código alterado, agrupando mudanças coerentes; testes do domínio/integrações afetadas ao concluir a funcionalidade; `pnpm check` completo **uma vez por estado final de código do PR**, repetido só se mudança relevante, atualização da base ou falha invalidar a evidência. Componentes críticos (segurança, privacidade, HMAC, revogação, concorrência, atomicidade, restore, publicação) exigem validação mais ampla. Nunca reduzir cobertura nem enfraquecer assertions; a CI remota (Node 22/24) segue obrigatória e sem bypass. Playwright: smoke focado no dia a dia, matriz visual completa em marcos e homologação. Registrar duração das validações no PR quando relevante, sem rodar suítes só para medir.
 
@@ -88,7 +89,7 @@ Não fechar porque o código foi escrito. Fechar somente após: critérios de ac
 ## 12. Definition of Done
 
 - [ ] Código/docs conformes a este arquivo, limites e modularização.
-- [ ] `pnpm check` aprovado (ou validações de bootstrap registradas).
+- [ ] `pnpm check` aprovado (inclui duplicação ≤ 3%) (ou validações de bootstrap registradas).
 - [ ] Testes e evidências sanitizadas no PR.
 - [ ] Commits convencionais, PR vinculado, checklists reais.
 - [ ] Issue, roadmap e `docs/roadmap.md` atualizados.

@@ -9,6 +9,7 @@ const STEPS: Array<[string, string[]]> = [
   ['typecheck', ['typecheck']],
   ['test', ['test']],
   ['lines', ['check:lines']],
+  ['duplication', ['check:duplication']],
   ['contracts', ['check:contracts']],
   ['privacy', ['check:privacy']],
   ['links', ['check:links']],
