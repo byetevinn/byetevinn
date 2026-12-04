@@ -16,6 +16,20 @@ describe('OverviewPage', () => {
     expect(screen.getByText('Authored PRs merged')).toBeTruthy();
   });
 
+  it('states the effective period and the coverage, and charts PRs created and integrated', () => {
+    const d = structuredClone(syntheticFixtures()['full']!);
+    render(<OverviewPage dataset={d} lang="en" onNavigate={vi.fn()} />);
+    expect(screen.getByText('Effective period:')).toBeTruthy();
+    const rolling = d.periods.some(
+      (p) => p.period.granularity === 'rolling' && p.period.days === 30,
+    );
+    expect(screen.queryByText(/→/) !== null).toBe(rolling);
+    expect(screen.queryByText('No published rolling period') !== null).toBe(!rolling);
+    expect(screen.getByText('Source coverage:')).toBeTruthy();
+    expect(screen.getByText(/PRs created \(/)).toBeTruthy();
+    expect(screen.getByText(/Authored PRs merged \(/)).toBeTruthy();
+  });
+
   it('renders in Portuguese (pt-BR)', () => {
     const d = structuredClone(syntheticFixtures()['full']!);
     render(<OverviewPage dataset={d} lang="pt-BR" onNavigate={vi.fn()} />);

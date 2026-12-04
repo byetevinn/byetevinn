@@ -13,6 +13,11 @@ test.describe('Dashboard smoke & responsive visual check', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'byetevinn' })).toBeVisible();
     await expect(page.getByText('Synthetic preview mode')).toBeVisible();
+    // bidirectional links: the dashboard points back to the profile README
+    await expect(page.getByRole('link', { name: 'GitHub profile README' })).toHaveAttribute(
+      'href',
+      /github\.com\/byetevinn\/byetevinn/,
+    );
 
     for (const width of [1440, 1024, 768, 390, 360]) {
       await page.setViewportSize({ width, height: 844 });
