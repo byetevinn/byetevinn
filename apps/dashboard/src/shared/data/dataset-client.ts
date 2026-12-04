@@ -1,5 +1,12 @@
 import { PublicDatasetSchema, type PublicDataset } from '@byetevinn/contracts';
-import { verifySnapshot } from './snapshot-verify.js';
+import {
+  isTransientHttp,
+  PERMANENT_HTTP,
+  probeJson,
+  readStatus,
+  type StatusRead,
+} from './remote-probe.js';
+import { sha256Text, verifySnapshot } from './snapshot-verify.js';
 
 export type DatasetStatus = 'loading' | 'ready' | 'empty' | 'error' | 'blocked';
 
@@ -19,12 +26,6 @@ export interface LoadOptions {
   /** Caller-owned cancellation (e.g. a newer refresh supersedes this one). */
   signal?: AbortSignal;
   /**
-   * Public invalidation marker (static-hosting friendly: a small JSON file next to the dataset).
-   * Interim contract until the publisher's status file (Wave 04) defines the final one:
-   * `{ "invalidated": true }` blocks the dataset regardless of HTTP status.
-   */
-  invalidationUrl?: string;
-  /**
    * Public manifest/status of the snapshot. When set, the dataset bytes must match the manifest and
    * the status (one consistent snapshot); a mixture is never rendered. A first mismatch is retried
    * once under a content-addressed URL (`?v=<sha256>`) to defeat stale CDN/browser caches.
@@ -33,11 +34,6 @@ export interface LoadOptions {
   statusUrl?: string;
 }
 
-/** HTTP statuses that mean "access revoked / gone": the previous snapshot must NOT be reused. */
-const PERMANENT_HTTP = new Set([401, 403, 410]);
-/** Transient failures keep the previous snapshot only because it was validated when loaded. */
-const isTransientHttp = (status: number): boolean => status === 429 || status >= 500;
-
 const blocked = (errorCode: string): DatasetState => ({
   status: 'blocked',
   dataset: null,
@@ -45,27 +41,36 @@ const blocked = (errorCode: string): DatasetState => ({
   errorCode,
 });
 
-async function isInvalidated(
-  url: string,
-  fetchFn: typeof fetch,
-  signal: AbortSignal,
-): Promise<boolean> {
-  try {
-    const res = await fetchFn(url, {
-      signal,
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-    });
-    if (!res.ok) return false;
-    const body: unknown = await res.json();
-    return (
-      typeof body === 'object' &&
-      body !== null &&
-      (body as { invalidated?: unknown }).invalidated === true
-    );
-  } catch (e) {
-    if (e instanceof Error && e.name === 'AbortError') throw e; // timeout/supersede: not "not invalidated"
-    return false;
+const failed = (errorCode: string): DatasetState => ({
+  status: 'error',
+  dataset: null,
+  stale: false,
+  errorCode,
+});
+
+/** Keeps the previously VALIDATED snapshot (stale) only for transient failures, never for revocation/corruption. */
+const keepPrevious = (previous: PublicDataset | null, errorCode: string): DatasetState => ({
+  status: previous ? 'ready' : 'error',
+  dataset: previous,
+  stale: previous !== null,
+  errorCode,
+});
+
+/** Maps a non-valid status read to the fail-closed outcome; `null` means "valid, carry on". */
+function statusOutcome(r: StatusRead, previous: PublicDataset | null): DatasetState | null {
+  switch (r.kind) {
+    case 'valid':
+      return null;
+    case 'invalidated':
+      return blocked('INVALIDATED');
+    case 'permanent':
+      return blocked(`HTTP_${r.http}`);
+    case 'absent':
+      return blocked('STATUS_MISSING');
+    case 'corrupt':
+      return blocked('STATUS_INVALID');
+    case 'transient':
+      return keepPrevious(previous, r.code);
   }
 }
 
@@ -81,24 +86,6 @@ export const defaultSnapshotUrls = (): {
   manifestUrl: string;
   statusUrl: string;
 } => ({ manifestUrl: `${DATA_BASE}data/manifest.json`, statusUrl: `${DATA_BASE}data/status.json` });
-
-async function fetchJsonNoStore(
-  url: string,
-  fetchFn: typeof fetch,
-  signal: AbortSignal,
-): Promise<unknown | undefined> {
-  try {
-    const res = await fetchFn(url, {
-      signal,
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-    });
-    return res.ok ? ((await res.json()) as unknown) : undefined;
-  } catch (e) {
-    if (e instanceof Error && e.name === 'AbortError') throw e;
-    return undefined;
-  }
-}
 
 /**
  * Loads and validates the public approved dataset. Never falls back to synthetic fixtures in
@@ -123,72 +110,91 @@ export async function loadPublicDataset(
   const onExternalAbort = () => ctrl.abort();
   opts.signal?.addEventListener('abort', onExternalAbort);
   try {
-    const invalidationUrl = opts.statusUrl ?? opts.invalidationUrl;
-    if (invalidationUrl && (await isInvalidated(invalidationUrl, fetchFn, ctrl.signal))) {
-      return blocked('INVALIDATED');
+    const url = opts.url ?? DEFAULT_URL;
+    const get = (u: string, bust = false) =>
+      fetchFn(u, {
+        signal: ctrl.signal,
+        headers: { Accept: 'application/json' },
+        ...(bust && { cache: 'no-store' as const }),
+      });
+    // Evidence of validity first: no readable, non-invalidated status = nothing is shown.
+    let statusSha: string | null = null;
+    if (opts.statusUrl) {
+      const first = await readStatus(opts.statusUrl, fetchFn, ctrl.signal);
+      if (first.kind === 'absent') {
+        // Before the very first publication neither file exists (empty); a dataset without status is not valid.
+        const probe = await get(url);
+        return probe.status === 404
+          ? { status: 'empty', dataset: null, stale: false, errorCode: 'DATASET_NOT_FOUND' }
+          : blocked('STATUS_MISSING');
+      }
+      const out = statusOutcome(first, previousValid);
+      if (out) return out;
+      statusSha = (first as { sha: string }).sha;
     }
-    const res = await fetchFn(opts.url ?? DEFAULT_URL, {
-      signal: ctrl.signal,
-      headers: { Accept: 'application/json' },
-    });
+    const res = await get(url);
     if (res.status === 404) {
       return { status: 'empty', dataset: null, stale: false, errorCode: 'DATASET_NOT_FOUND' };
     }
     if (PERMANENT_HTTP.has(res.status)) return blocked(`HTTP_${res.status}`);
     if (!res.ok) {
-      if (!isTransientHttp(res.status)) {
-        return { status: 'error', dataset: null, stale: false, errorCode: `HTTP_${res.status}` };
-      }
-      return {
-        status: previousValid ? 'ready' : 'error',
-        dataset: previousValid,
-        stale: previousValid !== null,
-        errorCode: `HTTP_${res.status}`,
-      };
+      if (!isTransientHttp(res.status)) return failed(`HTTP_${res.status}`);
+      return keepPrevious(previousValid, `HTTP_${res.status}`);
     }
     let text = await res.text();
     if (opts.manifestUrl) {
-      const manifest = await fetchJsonNoStore(opts.manifestUrl, fetchFn, ctrl.signal);
-      const status = opts.statusUrl
-        ? await fetchJsonNoStore(opts.statusUrl, fetchFn, ctrl.signal)
-        : undefined;
-      let verdict = await verifySnapshot(text, manifest, status);
+      const m = await probeJson(opts.manifestUrl, fetchFn, ctrl.signal);
+      if (m.kind === 'permanent') return blocked(`HTTP_${m.http}`);
+      if (m.kind === 'transient') return keepPrevious(previousValid, m.code);
+      if (m.kind !== 'ok') return failed('MANIFEST_INVALID'); // absent or corrupt: no evidence
+      let verdict = await verifySnapshot(
+        text,
+        m.body,
+        statusSha === null
+          ? undefined
+          : { schemaVersion: '1.0.0', snapshotSha256: statusSha, invalidated: false },
+      );
       if (!verdict.ok && verdict.code === 'SNAPSHOT_MISMATCH') {
-        const sha = (manifest as { snapshotSha256?: string } | undefined)?.snapshotSha256;
+        const sha = (m.body as { snapshotSha256?: string } | undefined)?.snapshotSha256;
         if (sha && /^[0-9a-f]{64}$/.test(sha)) {
-          const retry = await fetchFn(`${opts.url ?? DEFAULT_URL}?v=${sha}`, {
-            signal: ctrl.signal,
-            headers: { Accept: 'application/json' },
-            cache: 'no-store',
-          });
+          const retry = await get(`${url}?v=${sha}`, true);
           if (retry.ok) {
             text = await retry.text();
-            verdict = await verifySnapshot(text, manifest, status);
+            verdict = await verifySnapshot(
+              text,
+              m.body,
+              statusSha === null
+                ? undefined
+                : { schemaVersion: '1.0.0', snapshotSha256: statusSha, invalidated: false },
+            );
           }
         }
       }
-      if (!verdict.ok) {
-        return {
-          status: previousValid ? 'ready' : 'error',
-          dataset: previousValid,
-          stale: previousValid !== null,
-          errorCode: verdict.code,
-        };
-      }
+      // A mixture (stale CDN, publication in progress) may keep the validated previous snapshot; corruption never does.
+      if (!verdict.ok)
+        return verdict.code === 'MANIFEST_INVALID'
+          ? failed(verdict.code)
+          : keepPrevious(previousValid, verdict.code);
+    } else if (statusSha !== null && (await sha256Text(text)) !== statusSha) {
+      return keepPrevious(previousValid, 'STATUS_MISMATCH');
+    }
+    // Second read: an invalidation or a new publication may have landed while the data was read.
+    if (opts.statusUrl) {
+      const second = await readStatus(opts.statusUrl, fetchFn, ctrl.signal);
+      const out = statusOutcome(second, previousValid);
+      if (out) return out;
+      if ((second as { sha: string }).sha !== statusSha)
+        return keepPrevious(previousValid, 'SNAPSHOT_RACE');
     }
     let raw: unknown;
     try {
       raw = JSON.parse(text);
     } catch {
-      return { status: 'error', dataset: null, stale: false, errorCode: 'SCHEMA_INVALID' };
+      return failed('SCHEMA_INVALID');
     }
     const parsed = PublicDatasetSchema.safeParse(raw);
-    if (!parsed.success) {
-      return { status: 'error', dataset: null, stale: false, errorCode: 'SCHEMA_INVALID' };
-    }
-    if (parsed.data.synthetic && !opts.previewMode) {
-      return { status: 'error', dataset: null, stale: false, errorCode: 'SYNTHETIC_REJECTED' };
-    }
+    if (!parsed.success) return failed('SCHEMA_INVALID');
+    if (parsed.data.synthetic && !opts.previewMode) return failed('SYNTHETIC_REJECTED');
     return { status: 'ready', dataset: parsed.data, stale: false, errorCode: null };
   } catch (e) {
     const isAbort = e instanceof Error && e.name === 'AbortError';

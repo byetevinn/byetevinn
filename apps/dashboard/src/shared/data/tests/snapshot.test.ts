@@ -127,7 +127,7 @@ describe('loadPublicDataset with manifest (static hosting, separate origin)', ()
     const p = await published();
     const res = await loadPublicDataset({
       ...urls,
-      fetchImpl: server({ [urls.url]: raw(p.text) }),
+      fetchImpl: server({ [urls.statusUrl]: json(p.status), [urls.url]: raw(p.text) }),
     });
     expect(res.status).toBe('error');
     expect(res.errorCode).toBe('MANIFEST_INVALID');
