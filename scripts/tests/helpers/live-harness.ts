@@ -62,11 +62,20 @@ export function publicRepo(): string {
 export const cli = (state: string, env: NodeJS.ProcessEnv, ...extra: string[]) =>
   cliAt(NOW, state, env, ...extra);
 
-export const cliAt = (now: number, state: string, env: NodeJS.ProcessEnv, ...extra: string[]) => {
+export const cliAt = (now: number, state: string, env: NodeJS.ProcessEnv, ...extra: string[]) =>
+  cliWorld(world(), now, state, env, ...extra);
+
+export const cliWorld = (
+  w: ReturnType<typeof world>,
+  now: number,
+  state: string,
+  env: NodeJS.ProcessEnv,
+  ...extra: string[]
+) => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   return main(['sync', '--state-dir', state, '--bootstrap', ...extra], env, {
-    transport: fakeGithub(world()),
+    transport: fakeGithub(w),
     now: () => now,
   });
 };
