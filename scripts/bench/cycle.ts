@@ -52,7 +52,7 @@ for (let i = 0; i < samples; i++) {
       baselines: { 'repo:1': { private: false, ownerLogin: 'me' } },
     }),
   );
-  const bare = join(root, 'bare');
+  const bare = join(root, 'me', 'pub.git');
   execFileSync('git', ['init', '--quiet', '--bare', '-b', 'generated', bare]);
   const work = join(root, 'work');
   execFileSync('git', ['init', '--quiet', '-b', 'generated', work]);
@@ -63,7 +63,7 @@ for (let i = 0; i < samples; i++) {
   git(work, 'commit', '--quiet', '-m', 'i');
   git(work, 'remote', 'add', 'origin', bare);
   git(work, 'push', '--quiet', 'origin', 'generated');
-  const env = { GITHUB_TOKEN: 't', BYETEVINN_SEAL_KEY: KEY };
+  const env = { GITHUB_TOKEN: 't', BYETEVINN_SEAL_KEY: KEY, BYETEVINN_STATE_SERIALIZED: '1' };
   const w = world(200);
   const now = Date.parse('2026-03-10T15:00:00Z');
   let s = performance.now();
@@ -73,7 +73,12 @@ for (let i = 0; i < samples; i++) {
   });
   t['sync completo (200 commits, API simulada)']!.push(performance.now() - s);
   requests = w.calls.length;
-  const pub = { BYETEVINN_SEAL_KEY: KEY, BYETEVINN_PUBLISH_ENABLED: '1' };
+  const pub = {
+    BYETEVINN_SEAL_KEY: KEY,
+    BYETEVINN_PUBLISH_ENABLED: '1',
+    BYETEVINN_STATE_SERIALIZED: '1',
+    BYETEVINN_PUBLIC_REPO: 'me/pub',
+  };
   const run = () => runPublish(parsePublishArgs(['run', '--state', state, '--repo', work]), pub);
   s = performance.now();
   await run();
