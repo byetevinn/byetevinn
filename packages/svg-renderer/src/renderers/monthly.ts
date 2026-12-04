@@ -65,6 +65,10 @@ export function renderMonthly(d: PublicDataset, lang: Lang, c: Ctx): string {
   const plotH = 150;
   const slot = data.length > 0 ? (W - 48 - 56) / data.length : 1;
   out += text(40, 92, formatNumber(lang, max), c, { size: 10, muted: true, anchor: 'start' });
+  for (const frac of [0.25, 0.5, 0.75, 1]) {
+    const gy = base - frac * plotH;
+    out += `<line x1="${x0}" y1="${n(gy)}" x2="${W - 40}" y2="${n(gy)}" stroke="${c.p.border}" stroke-dasharray="3 3" opacity="0.55"/>`;
+  }
   out += `<line x1="${x0}" y1="${base}" x2="${W - 40}" y2="${base}" stroke="${c.p.border}"/>`;
   data.forEach((m, i) => {
     const cx = x0 + i * slot;
@@ -85,7 +89,7 @@ export function renderMonthly(d: PublicDataset, lang: Lang, c: Ctx): string {
         return;
       }
       const h = (val / max) * plotH;
-      out += `<rect x="${n(x)}" y="${n(base - h)}" width="${n(bw)}" height="${n(h)}" fill="${m.partial ? 'url(#mo-hatch)' : color}" stroke="${color}"><title>${e(`${m.month}: ${formatNumber(lang, val)}`)}</title></rect>`;
+      out += `<rect x="${n(x)}" y="${n(base - h)}" width="${n(bw)}" height="${n(h)}" rx="2" fill="${m.partial ? 'url(#mo-hatch)' : color}" stroke="${color}"><title>${e(`${m.month}: ${formatNumber(lang, val)}`)}</title></rect>`;
     });
     out += text(cx + slot / 2 - 2, base + 14, m.month.slice(2), c, {
       size: 9,

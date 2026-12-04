@@ -19,4 +19,14 @@ Para gerar os assets SVG de preview localmente antes da inspeção:
 pnpm render --preview
 ```
 
-(A saída padrão é `generated/preview/svg/`, exatamente o caminho referenciado pelos READMEs de preview; o diretório `generated/` é ignorado pelo Git. Os SVGs de preview não são versionados no repositório público para evitar confusão com métricas reais.)
+(A saída padrão é `generated/preview/svg/`, exatamente o caminho referenciado pelos READMEs de preview; o diretório `generated/` é ignorado pelo Git. Os SVGs de preview não são versionados na `main` para evitar confusão com métricas reais.)
+
+## Prévia visual isolada no GitHub (`preview/design-review`)
+
+Para revisar os quatro READMEs com os 24 SVGs sintéticos renderizados diretamente no GitHub (sem alterar o `README.md` raiz nem criar a branch `generated` definitiva):
+
+- Branch: `preview/design-review`
+- [Profile (EN)](https://github.com/byetevinn/byetevinn/blob/preview/design-review/README.md)
+- [Perfil (PT-BR)](https://github.com/byetevinn/byetevinn/blob/preview/design-review/README.pt-BR.md)
+- [Engineering Analytics (EN)](https://github.com/byetevinn/byetevinn/blob/preview/design-review/analytics/README.md)
+- [Engineering Analytics (PT-BR)](https://github.com/byetevinn/byetevinn/blob/preview/design-review/analytics/README.pt-BR.md)
