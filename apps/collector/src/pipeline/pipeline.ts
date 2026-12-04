@@ -1,4 +1,5 @@
 import type { PublicDataset, SourceId } from '@byetevinn/contracts';
+import { blocked, revoked } from './blocked.js';
 import { openStore, type Checkpoint, type Delta, type StateFs } from '@byetevinn/storage';
 import type { SuppressionPolicy } from '@byetevinn/privacy';
 import type { Coverage } from '@byetevinn/metrics';
@@ -93,22 +94,9 @@ export interface RunReport {
   blocked?: string;
 }
 
-const blocked = (cfg: PipelineConfig, why: string): RunReport => ({
-  mode: cfg.mode,
-  dryRun: cfg.dryRun,
-  exitCode: 3,
-  requests: 0,
-  changes: { added: 0, updated: 0, removed: 0 },
-  byCollector: {},
-  codes: [],
-  gaps: 0,
-  coverage: [],
-  blocked: why,
-});
-
 /** The whole local flow: eligible sources -> collect -> persist + checkpoint -> affected days -> dataset -> gate. */
 export async function runPipeline(cfg: PipelineConfig): Promise<RunReport> {
-  if (!cfg.authorized) return blocked(cfg, 'disclosure-not-authorized');
+  if (!cfg.authorized) return revoked(cfg);
   if (cfg.collectors.length === 0) return blocked(cfg, 'no-collectors');
   if (cfg.mode === 'backfill' && !cfg.range) return blocked(cfg, 'range-required');
   const fs = cfg.dryRun ? await cloneToMemory(cfg.fs) : cfg.fs;

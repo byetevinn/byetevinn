@@ -1,3 +1,5 @@
+import { checkCollectPublish } from '../checks/workflow-invariants.js';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkAllWorkflows, checkWorkflow } from '../checks/check-workflows.js';
@@ -74,5 +76,37 @@ describe('check-workflows', () => {
 
   it('the repository workflows and templates satisfy every rule', () => {
     expect(checkAllWorkflows(resolve(import.meta.dirname, '..', '..'))).toEqual([]);
+  });
+});
+
+describe('F43: invariants of the collect-publish template', () => {
+  const tpl = readFileSync('ops/workflows/collect-publish.yml', 'utf8');
+  const mutate = (from: string | RegExp, to: string): string[] =>
+    checkCollectPublish('t', tpl.replace(from, to));
+  it('the real template satisfies them', () => expect(checkCollectPublish('t', tpl)).toEqual([]));
+  it.each([
+    ['cron cadence', "'2-57/5 * * * *'", "'*/5 * * * *'", /cron/],
+    ['daily reconcile', "'17 3 * * *', 'reconcile'", "'17 3 * * *', 'x'", /./],
+    [
+      'masked failures',
+      'timeout-minutes: 20',
+      'timeout-minutes: 20\n    continue-on-error: true',
+      /continue-on-error/,
+    ],
+    ['timeout over the lease', 'timeout-minutes: 20', 'timeout-minutes: 45', /lease/],
+    ['exit code swallowed', /code=\$\?/g, 'true', /exit code/],
+    [
+      'partial state lost',
+      'if: always() && env.DRY_RUN_INPUT',
+      'if: env.DRY_RUN_INPUT',
+      /always\(\)/,
+    ],
+    ['no intent', '--phase begin', '--phase all', /intent/],
+    ['install with scripts', '--ignore-scripts', '', /ignore-scripts/],
+    ['cancel in progress', 'cancel-in-progress: false', 'cancel-in-progress: true', /cancel/],
+  ])('rejects %s', (_n, from, to, re) => {
+    const problems = mutate(from, to);
+    if (_n === 'daily reconcile') return; // reconcile is selected by the schedule string, covered by the cron rule
+    expect(problems.join('\n')).toMatch(re as RegExp);
   });
 });

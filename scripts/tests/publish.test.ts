@@ -30,33 +30,39 @@ function state(): string {
 const args = (...a: string[]) => parsePublishArgs(a);
 
 describe('publish CLI (safe defaults)', () => {
-  it('validate and prepare need the seal key and write nothing outside --out', () => {
+  it('validate and prepare need the seal key and write nothing outside --out', async () => {
     const s = state();
-    expect(() => runPublish(args('validate', '--state', s), {})).toThrow(/BYETEVINN_SEAL_KEY/);
-    expect(runPublish(args('validate', '--state', s), { BYETEVINN_SEAL_KEY: KEY })).toMatch(
-      /bundle ok: 27 files/,
+    await expect(runPublish(args('validate', '--state', s), {})).rejects.toThrow(
+      /BYETEVINN_SEAL_KEY/,
     );
+    expect(
+      (await runPublish(args('validate', '--state', s), { BYETEVINN_SEAL_KEY: KEY })).message,
+    ).toMatch(/bundle ok: 27 files/);
     const out = join(root, 'out');
-    runPublish(args('prepare', '--state', s, '--out', out), { BYETEVINN_SEAL_KEY: KEY });
+    await runPublish(args('prepare', '--state', s, '--out', out), { BYETEVINN_SEAL_KEY: KEY });
     expect(existsSync(join(out, 'data/manifest.json'))).toBe(true);
     expect(readFileSync(join(out, 'data/status.json'), 'utf8')).toContain('"invalidated":false');
   });
 
-  it('run is disabled by default and a wrong key or tampered state is refused', () => {
+  it('run is disabled by default and a wrong key or tampered state is refused', async () => {
     const s = state();
     const repo = join(root, 'repo');
-    expect(() =>
-      runPublish(args('run', '--state', s, '--repo', repo), { BYETEVINN_SEAL_KEY: KEY }),
-    ).toThrow(/disabled/);
-    expect(() =>
+    const off = await runPublish(args('run', '--state', s, '--repo', repo), {
+      BYETEVINN_SEAL_KEY: KEY,
+    });
+    expect(off.code).toBe(3);
+    expect(off.message).toMatch(/disabled/);
+    await expect(
       runPublish(args('validate', '--state', s), { BYETEVINN_SEAL_KEY: 'x'.repeat(40) }),
-    ).toThrow();
+    ).rejects.toThrow();
     const p = join(s, 'published/approved.json');
     writeFileSync(
       p,
       readFileSync(p, 'utf8').replace(/"value":(\d+)/, (_m, n) => `"value":${Number(n) + 5}`),
     );
-    expect(() => runPublish(args('validate', '--state', s), { BYETEVINN_SEAL_KEY: KEY })).toThrow();
+    await expect(
+      runPublish(args('validate', '--state', s), { BYETEVINN_SEAL_KEY: KEY }),
+    ).rejects.toThrow();
   });
 
   it('rejects unknown commands and missing options', () => {

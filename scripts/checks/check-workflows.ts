@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { checkCollectPublish } from './workflow-invariants.js';
 
 const ACTIVE_DIR = '.github/workflows';
 const TEMPLATE_DIR = 'ops/workflows';
@@ -65,8 +66,11 @@ export function checkAllWorkflows(root: string): string[] {
   ] as const) {
     const abs = join(root, dir);
     if (!existsSync(abs)) continue;
-    for (const f of readdirSync(abs).filter((n) => /\.ya?ml$/.test(n)))
-      out.push(...checkWorkflow(`${dir}/${f}`, readFileSync(join(abs, f), 'utf8'), active));
+    for (const f of readdirSync(abs).filter((n) => /\.ya?ml$/.test(n))) {
+      const text = readFileSync(join(abs, f), 'utf8');
+      out.push(...checkWorkflow(`${dir}/${f}`, text, active));
+      if (f === 'collect-publish.yml') out.push(...checkCollectPublish(`${dir}/${f}`, text));
+    }
   }
   return out;
 }
