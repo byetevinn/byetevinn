@@ -55,4 +55,38 @@ test.describe('Global shell: container, language/theme, navigation (#131)', () =
     }
     await expect(page.getByRole('radiogroup').first().getByRole('radio')).toHaveCount(3);
   });
+
+  test('manual refresh is honest: an unchanged snapshot reports no new changes', async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}?area=overview&lang=en`);
+    await expect(page.locator('article').first()).toBeVisible();
+    await page.getByRole('button', { name: /^Refresh/ }).click();
+    await expect(page.getByText('No new changes')).toBeVisible();
+    await expect(page.getByText('Data updated')).toHaveCount(0);
+  });
+
+  test('switching language keeps the same chart and main nodes (no remount or re-animation)', async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}?area=activity&lang=en`);
+    await expect(page.locator('.recharts-surface').first()).toBeVisible();
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => {
+      (document.querySelector('.recharts-surface') as unknown as Record<string, boolean>)[
+        '__mark'
+      ] = true;
+      (document.querySelector('main') as unknown as Record<string, boolean>)['__mark'] = true;
+    });
+    await page.getByRole('button', { name: /^Language:/ }).click();
+    await page.getByRole('option', { name: /Português/ }).click();
+    await expect(page.getByRole('heading', { name: 'Atividade' })).toBeVisible();
+    const kept = await page.evaluate(() => ({
+      chart: (document.querySelector('.recharts-surface') as unknown as Record<string, boolean>)[
+        '__mark'
+      ],
+      main: (document.querySelector('main') as unknown as Record<string, boolean>)['__mark'],
+    }));
+    expect(kept).toEqual({ chart: true, main: true });
+  });
 });
