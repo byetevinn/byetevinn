@@ -78,7 +78,7 @@ describe('privacy canaries across every published format and every log', () => {
     vi.spyOn(console, 'error').mockImplementation(sink);
     const code = await main(
       ['sync', '--state-dir', state, '--bootstrap', '--json'],
-      { GITHUB_TOKEN: TOKEN, BYETEVINN_SEAL_KEY: KEY },
+      { GITHUB_TOKEN: TOKEN, BYETEVINN_SEAL_KEY: KEY, BYETEVINN_STATE_SERIALIZED: '1' },
       { transport: fakeGithub(w), now: () => NOW },
     );
     expect([0, 2]).toContain(code);

@@ -17,6 +17,8 @@ export type Precommit = () => Promise<void>;
  * cannot be made atomic on plain files, so nothing here pretends to offer it.
  */
 export interface StateFs {
+  /** True only when the backend atomically conditions every data mutation on the lock generation. */
+  readonly atomicCrossKeyFencing?: boolean;
   read(path: string): Promise<string | null>;
   /** Durable atomic replace: temp file + fsync + rename. */
   writeAtomic(path: string, data: string, precommit?: Precommit): Promise<void>;
@@ -31,6 +33,11 @@ export interface StateFs {
 /** Test seam: runs after the invisible preparation and before the precommit check. Never used in production. */
 export interface NodeFsHooks {
   afterPrepare?: (op: 'writeAtomic' | 'createExclusive', path: string) => Promise<void>;
+  /** Test seam: runs AFTER precommit passes and BEFORE the visible syscall. Never used in production. */
+  afterPrecommit?: (
+    op: 'writeAtomic' | 'createExclusive' | 'rename' | 'remove',
+    path: string,
+  ) => Promise<void>;
 }
 
 function inside(root: string, rel: string): string {
@@ -55,6 +62,7 @@ export function createNodeFs(rootDir: string, hooks: NodeFsHooks = {}): StateFs 
     return tmp;
   }
   return {
+    atomicCrossKeyFencing: false,
     async read(path) {
       try {
         return await readFile(inside(root, path), 'utf8');
@@ -69,6 +77,7 @@ export function createNodeFs(rootDir: string, hooks: NodeFsHooks = {}): StateFs 
       try {
         await hooks.afterPrepare?.('writeAtomic', path);
         await precommit?.();
+        await hooks.afterPrecommit?.('writeAtomic', path);
         await rename(tmp, target);
       } catch (e) {
         await rm(tmp, { force: true });
@@ -81,6 +90,7 @@ export function createNodeFs(rootDir: string, hooks: NodeFsHooks = {}): StateFs 
       try {
         await hooks.afterPrepare?.('createExclusive', path);
         await precommit?.();
+        await hooks.afterPrecommit?.('createExclusive', path);
         // link() is atomic and fails when the target exists: one winner, content never partial.
         await link(tmp, target);
         return true;
@@ -98,10 +108,12 @@ export function createNodeFs(rootDir: string, hooks: NodeFsHooks = {}): StateFs 
       const target = inside(root, to);
       await mkdir(dirname(target), { recursive: true });
       await precommit?.();
+      await hooks.afterPrecommit?.('rename', to);
       await rename(inside(root, from), target);
     },
     async remove(path, precommit) {
       await precommit?.();
+      await hooks.afterPrecommit?.('remove', path);
       await rm(inside(root, path), { recursive: true, force: true });
     },
     async list(dir) {
@@ -119,6 +131,7 @@ export function createNodeFs(rootDir: string, hooks: NodeFsHooks = {}): StateFs 
 export function createMemoryFs(): StateFs & { files: Map<string, string> } {
   const files = new Map<string, string>();
   return {
+    atomicCrossKeyFencing: false,
     files,
     read: async (p) => files.get(p) ?? null,
     writeAtomic: async (p, d, pre) => {

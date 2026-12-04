@@ -83,7 +83,8 @@ export class StateError extends Error {
       | 'MANIFEST_INVALID'
       | 'SCHEMA_UNSUPPORTED'
       | 'INTEGRITY'
-      | 'INVALID_INPUT',
+      | 'INVALID_INPUT'
+      | 'FENCING_UNSUPPORTED',
     detail = '',
   ) {
     super(`state error [${code}]${detail ? `: ${detail}` : ''}`);

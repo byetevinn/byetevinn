@@ -9,4 +9,12 @@ export { ymOf } from './persistence/partitions.js';
 export type { Delta } from './persistence/partitions.js';
 export { commitFiles, recover, sha256, type TxnFiles } from './transactions/txn.js';
 export { createRemoteFs, createMemoryObjectStore, type ObjectStore } from './filesystem/remote.js';
-export { LEASE_TTL_MS, fenceFs, isFenced, withStateLock, type Lock } from './transactions/lock.js';
+export {
+  LEASE_TTL_MS,
+  assertAtomicCrossKeyFencing,
+  fenceFs,
+  hasAtomicCrossKeyFencing,
+  isFenced,
+  withStateLock,
+  type Lock,
+} from './transactions/lock.js';

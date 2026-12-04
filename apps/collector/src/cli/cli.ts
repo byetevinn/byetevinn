@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Transport } from '@byetevinn/github-client';
-import { createNodeFs } from '@byetevinn/storage';
+import { createNodeFs, hasAtomicCrossKeyFencing } from '@byetevinn/storage';
 import { parseCli, USAGE, UsageError, type CliArgs } from './args.js';
 import { createFileAnchor } from '../publication/anchor.js';
 import { buildOpsRecord } from '../pipeline/ops-record.js';
@@ -56,10 +56,20 @@ export async function buildConfig(
   if ('blocked' in seal) return { blocked: seal.blocked };
   // A real, persisting run without the key would leave a snapshot no publisher can verify.
   if (!a.fixtures && !a.dryRun && seal.key === undefined) return { blocked: 'seal-key-missing' };
+  const fs = createNodeFs(a.stateDir);
+  // Fail-closed F49 gate: POSIX rename lacks cross-key atomic fencing; require explicit runner serialization.
+  if (
+    !a.fixtures &&
+    !a.dryRun &&
+    !hasAtomicCrossKeyFencing(fs) &&
+    env['BYETEVINN_STATE_SERIALIZED'] !== '1'
+  ) {
+    return { blocked: 'fencing-requires-serialized-runner' };
+  }
   const sealKey = seal.key === undefined ? {} : { sealKey: seal.key };
   if (!a.fixtures) {
     const live = await buildLiveConfig({
-      fs: createNodeFs(a.stateDir),
+      fs,
       env,
       now,
       ...(deps.transport && { transport: deps.transport }),

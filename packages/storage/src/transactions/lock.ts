@@ -156,6 +156,19 @@ export function fenceFs(fs: StateFs, lock: Lock): StateFs {
   return fenced;
 }
 
+/** True only when the adapter enforces cross-key atomic fencing on the visible mutation itself. */
+export const hasAtomicCrossKeyFencing = (fs: StateFs): boolean => fs.atomicCrossKeyFencing === true;
+
+/** Fails closed when a caller requires full storage-level cross-key atomic fencing. */
+export function assertAtomicCrossKeyFencing(fs: StateFs): void {
+  if (!hasAtomicCrossKeyFencing(fs)) {
+    throw new StateError(
+      'FENCING_UNSUPPORTED',
+      'adapter lacks cross-key atomic fencing between precommit and visible mutation',
+    );
+  }
+}
+
 /** Runs a maintenance task (backup, restore, retention) under the single-writer lease. */
 export async function withStateLock<T>(
   fs: StateFs,

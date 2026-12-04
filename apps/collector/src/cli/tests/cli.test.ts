@@ -76,4 +76,12 @@ describe('cli', () => {
     dir = await mkdtemp(join(tmpdir(), 'byetevinn-cli-'));
     expect(await main(['sync', '--fixtures', '--budget', '1', '--state-dir', dir], {})).toBe(2);
   });
+  it('blocks real persisting runs on adapters without atomicCrossKeyFencing unless BYETEVINN_STATE_SERIALIZED=1', async () => {
+    const out = quiet();
+    dir = await mkdtemp(join(tmpdir(), 'byetevinn-cli-'));
+    expect(await main(['sync', '--state-dir', dir], { BYETEVINN_SEAL_KEY: 'k'.repeat(32) })).toBe(
+      3,
+    );
+    expect(out.join('\n')).toContain('fencing-requires-serialized-runner');
+  });
 });
