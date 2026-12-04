@@ -5,6 +5,8 @@
 <!-- Staging de prévia: URLs finais apontarão para a branch generated após a Wave 04. -->
 
 <picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../../generated/preview/svg/banner-static.pt-BR.dark.svg" />
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: light)" srcset="../../generated/preview/svg/banner-static.pt-BR.light.svg" />
   <source media="(prefers-color-scheme: dark)" srcset="../../generated/preview/svg/banner.pt-BR.dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="../../generated/preview/svg/banner.pt-BR.light.svg" />
   <img alt="Banner Build. Ship. Repeat. com sistemas conectados" src="../../generated/preview/svg/banner-static.pt-BR.dark.svg" width="100%" />
