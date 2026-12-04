@@ -1,4 +1,5 @@
 import { groupEligibility, type GroupMode } from '../../shared/data/metric-groups.js';
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import { tr, type Lang } from '../../shared/i18n/i18n.js';
 import type { MetricId } from '@byetevinn/contracts';
 
@@ -26,6 +27,7 @@ export function SeriesModeControl({ lang, selected, mode, blockedByData, onMode 
         aria-describedby="multi-mode-help"
         className="inline-flex gap-1"
       >
+        <HelpTip lang={lang} topic="mode" />
         {(['grouped', 'separate'] as const).map((m) => {
           const disabled = m === 'grouped' && !canGroup;
           return (

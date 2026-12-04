@@ -42,14 +42,14 @@ test.describe('Shared listbox pickers (#131/#26/#27)', () => {
 
   test('compare mode and granularity selections persist in the URL', async ({ page }) => {
     await page.goto(`${BASE}?area=activity&lang=en`);
-    await page.getByRole('button', { name: /Granularity/ }).click();
+    await page.getByRole('button', { name: /^Granularity/ }).click();
     await page.getByRole('option', { name: /^Annual/ }).click();
     await expect(page).toHaveURL(/granularity=year/);
-    await page.getByRole('button', { name: /Compare/ }).click();
+    await page.getByRole('button', { name: /^Compare/ }).click();
     await page.getByRole('option', { name: /^Two years/ }).click();
     await expect(page).toHaveURL(/compare=years/);
     await page.reload();
-    await expect(page.getByRole('button', { name: /Granularity/ })).toContainText('Annual');
+    await expect(page.getByRole('button', { name: /^Granularity/ })).toContainText('Annual');
   });
 
   test('calendar presets and modes show icons and keep text', async ({ page }) => {

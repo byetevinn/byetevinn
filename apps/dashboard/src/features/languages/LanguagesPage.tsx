@@ -1,3 +1,4 @@
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import type { PublicDataset } from '@byetevinn/contracts';
 import { formatNumber, tr, type Lang } from '../../shared/i18n/i18n.js';
 
@@ -22,7 +23,9 @@ export function LanguagesPage({ dataset, lang }: LanguagesPageProps) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold">{tr(lang, 'svg.section.languages')}</h2>
+        <h2 className="text-lg font-semibold">
+          {tr(lang, 'svg.section.languages')} <HelpTip lang={lang} topic="languages" />
+        </h2>
         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
           {tr(lang, 'languages.note')}
         </p>

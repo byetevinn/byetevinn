@@ -9,6 +9,7 @@ import { tr, type Lang } from '../../shared/i18n/i18n.js';
 import { DateRangePicker } from '../../shared/ui/date-picker/DateRangePicker.js';
 import { compareOptions, yearOptions } from '../../shared/ui/control-options.js';
 import { ListboxSelect } from '../../shared/ui/ListboxSelect.js';
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import { Field } from './RangeFields.js';
 
 interface Props {
@@ -37,7 +38,7 @@ export function CompareFields({ lang, dataset, filters, years, onChange }: Props
   };
   return (
     <>
-      <Field label={tr(lang, 'filter.compare')}>
+      <Field label={tr(lang, 'filter.compare')} help={<HelpTip lang={lang} topic="compare" />}>
         <ListboxSelect<ComparePref>
           value={compare}
           onChange={select}

@@ -3,6 +3,7 @@ import { metricSemanticColor } from '@byetevinn/design';
 import { ArrowRight } from 'lucide-react';
 import { useOptionalTheme, type AreaId } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
+import { HelpTip } from '../../shared/ui/HelpTip.js';
 import { buildSeries } from '../../shared/data/metrics-helpers.js';
 import { formatDate, formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 import { describeSync } from '../../shared/data/sync-info.js';
@@ -128,7 +129,7 @@ export function OverviewPage({
           className="text-xs font-semibold uppercase tracking-wide"
           style={{ color: 'var(--text-muted)' }}
         >
-          {tr(lang, 'ov.primaryKpis')}
+          {tr(lang, 'ov.primaryKpis')} <HelpTip lang={lang} topic="metrics" />
         </h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {PRIMARY_KPIS.map((id) => (
