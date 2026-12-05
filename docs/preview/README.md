@@ -18,10 +18,10 @@
 
 Building resilient software architectures, full-stack products, geospatial platforms, and applied AI engineering workflows.
 
-## Current Work *(subject to final confirmation)*
+## Current Work
 
-- **HIGGN** — Co-founder · Software Engineering, Climate Tech, Geotechnologies, and Carbon Markets
-- **Added Today** — Software Development
+- **Co-Founder** at **HIGGN**
+- **Software Development** at **Added Today**
 
 ## Focus Areas
 
@@ -74,4 +74,3 @@ Compact 30-day overview, monthly PR evolution, and synchronization status (rende
 ## Links
 
 - GitHub: [github.com/byetevinn](https://github.com/byetevinn)
-- LinkedIn: [linkedin.com/in/stevansantos](https://www.linkedin.com/in/stevansantos)

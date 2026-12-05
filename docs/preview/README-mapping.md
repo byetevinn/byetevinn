@@ -2,7 +2,7 @@
 
 Os quatro documentos bilíngues da Wave 03 foram preparados em `docs/preview/` para preservar o perfil público atual (`README.md`) enquanto a publicação definitiva aguarda:
 
-1. Confirmação profissional de cargos, competências e links institucionais (#20).
+1. ~~Confirmação profissional de cargos, competências e links institucionais (#20)~~ — aprovada em 05/12/2026; LinkedIn omitido até o mantenedor confirmar a URL.
 2. Coleta e publicação de métricas reais na branch `generated` (Wave 04).
 3. Configuração do GitHub Pages para o dashboard (Wave 04).
 
