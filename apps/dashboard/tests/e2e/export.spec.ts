@@ -48,7 +48,7 @@ test.describe('Export downloads (CSV & JSON)', () => {
         reason: string;
       };
     };
-    expect(json.exportSchemaVersion).toBe('2.4.0');
+    expect(json.exportSchemaVersion).toBe('2.5.0');
     expect(json.comparison.comparable).toBe(false);
     expect(json.comparison.reason).toBe('invalid_dates');
     expect(json.comparison.a.label).toBeTruthy();

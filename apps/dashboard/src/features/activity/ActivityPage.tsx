@@ -74,7 +74,6 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
     : filters.metrics.length >= 2
       ? filters.metrics
       : [metric];
-  const blockedByData = (multi ?? selection2)?.blocked === 'unavailable';
   const onSelect = (next: MetricId[]): void =>
     onChange(
       next.length === 0
@@ -131,9 +130,8 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
 
       <SeriesModeControl
         lang={lang}
-        selected={selected}
+        selectedCount={selected.length}
         mode={filters.cmode}
-        blockedByData={blockedByData}
         onMode={(next) => onChange({ cmode: next })}
       />
 
@@ -148,11 +146,17 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
           )}
 
           {multi ? (
-            <ComparisonSection lang={lang} multi={multi} chart={chart} theme={theme} />
+            <ComparisonSection
+              lang={lang}
+              multi={multi}
+              chart={chart}
+              theme={theme}
+              onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
+            />
           ) : selection2 ? (
             <SelectionSection
               lang={lang}
-              series={selection2.series}
+              groups={selection2.groups}
               mode={selection2.mode}
               unavailable={selection2.unavailable}
               chart={chart}

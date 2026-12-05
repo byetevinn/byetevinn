@@ -5,28 +5,18 @@ import type { GroupMode } from '../../shared/data/metric-groups.js';
 interface Props {
   lang: Lang;
   mode: GroupMode;
-  /** Components actually summed in the grouped series. */
-  included: readonly MetricId[];
-  /** Eligible components without any published value: never summed, always listed. */
+  /** Metrics with no published value at all: still listed and drawn (as "n/a"), never dropped. */
   unavailable: readonly MetricId[];
 }
 
-const names = (lang: Lang, ids: readonly MetricId[]): string =>
-  ids.map((id) => metricLabel(lang, id)).join(' + ');
-
-/** States what "Selected events" really contains, so a grouped chart is never taken for something else. */
-export function GroupNote({ lang, mode, included, unavailable }: Props) {
-  if (mode !== 'grouped' && unavailable.length === 0) return null;
+/** Says what the chart layout means: series drawn together by scale family, nothing added up. */
+export function GroupNote({ lang, mode, unavailable }: Props) {
   return (
     <div className="space-y-0.5 text-xs" style={{ color: 'var(--text-muted)' }} role="note">
-      {mode === 'grouped' && (
-        <p>
-          {tr(lang, 'multi.events')} = {names(lang, included)}
-        </p>
-      )}
+      <p>{tr(lang, mode === 'grouped' ? 'multi.groupedNote' : 'multi.separateNote')}</p>
       {unavailable.length > 0 && (
         <p>
-          {tr(lang, 'multi.notIncluded')}: {names(lang, unavailable).replaceAll(' + ', ', ')}
+          {tr(lang, 'multi.noData')}: {unavailable.map((id) => metricLabel(lang, id)).join(', ')}
         </p>
       )}
     </div>

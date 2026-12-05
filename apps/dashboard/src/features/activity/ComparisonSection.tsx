@@ -1,60 +1,63 @@
-import type { MetricId } from '@byetevinn/contracts';
-import { metricSemanticColor } from '@byetevinn/design';
 import { ComparisonChart, type ChartSeries } from '../../shared/charts/ComparisonChart.js';
-import { metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
+import { metricLabel, type Lang } from '../../shared/i18n/i18n.js';
 import type { ChartPref } from '../../app/providers/AppContext.js';
 import { GroupNote } from './GroupNote.js';
 import { ComparisonPanel } from './ComparisonPanel.js';
-import type { MultiModel, SeriesModel } from './multi-comparison.js';
+import { axisName, panelTitle, seriesColors, unitLabel } from './group-labels.js';
+import type { MultiModel } from './multi-comparison.js';
 
 interface Props {
   lang: Lang;
   multi: MultiModel;
   chart: ChartPref;
   theme: 'light' | 'dark';
+  onChartTypeChange: (next: ChartPref) => void;
 }
 
-const nameOf = (lang: Lang, s: SeriesModel): string =>
-  s.id === 'events' ? tr(lang, 'multi.events') : metricLabel(lang, s.id as MetricId);
-
-/** Summary panel per series and one chart per unit: different units never share an axis. */
-export function ComparisonSection({ lang, multi, chart, theme }: Props) {
+/**
+ * A/B with one or several metrics. Separate: one chart per metric. Grouped: the individual series of
+ * one scale family together (A solid, B dashed). Every metric keeps its own totals panel; nothing is summed.
+ */
+export function ComparisonSection({ lang, multi, chart, theme, onChartTypeChange }: Props) {
   return (
     <div className="space-y-4">
-      {multi.groups.length > 1 && (
-        <p className="text-xs" style={{ color: 'var(--text-muted)' }} role="note">
-          {tr(lang, 'multi.unitsSplit')}
-        </p>
-      )}
-      <GroupNote
-        lang={lang}
-        mode={multi.mode}
-        included={multi.groups[0]?.series.find((s) => s.id === 'events')?.metrics ?? []}
-        unavailable={multi.unavailable}
-      />
-      {multi.groups
-        .flatMap((g) => g.series)
-        .map((s) => (
-          <ComparisonPanel key={s.id} lang={lang} title={nameOf(lang, s)} model={s.model} />
-        ))}
+      <GroupNote lang={lang} mode={multi.mode} unavailable={multi.unavailable} />
       {multi.groups.map((g) => {
-        const series: ChartSeries[] = g.series.map((s) => ({
+        const colors = seriesColors(
+          g.items.map((s) => s.id),
+          theme,
+        );
+        const series: ChartSeries[] = g.items.map((s, i) => ({
           id: s.id,
-          label: nameOf(lang, s),
-          color: s.id === 'events' ? 'var(--accent)' : metricSemanticColor(s.id, theme),
+          label: metricLabel(lang, s.id),
+          color: colors[i]!,
           rows: s.model.rows,
+          unit: unitLabel(lang, s.unit),
+          noData: multi.unavailable.includes(s.id),
         }));
-        const first = g.series[0]!.model.outcome;
+        const first = g.items[0]!;
+        const { outcome } = first.model;
         return (
-          <ComparisonChart
-            key={g.unit}
-            lang={lang}
-            title={series.map((s) => s.label).join(' · ')}
-            series={series}
-            chartType={chart}
-            labelA={first.a.label}
-            labelB={first.b.label}
-          />
+          <div key={g.key} className="space-y-3">
+            <ComparisonChart
+              lang={lang}
+              title={g.items.length > 1 ? panelTitle(lang, g.panel) : series[0]!.label}
+              axisLabel={axisName(lang, g.panel, first.unit)}
+              series={series}
+              chartType={chart}
+              labelA={outcome.a.label}
+              labelB={outcome.b.label}
+              onChartTypeChange={onChartTypeChange}
+            />
+            {g.items.map((s) => (
+              <ComparisonPanel
+                key={s.id}
+                lang={lang}
+                title={metricLabel(lang, s.id)}
+                model={s.model}
+              />
+            ))}
+          </div>
         );
       })}
     </div>

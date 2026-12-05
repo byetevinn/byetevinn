@@ -33,7 +33,7 @@ test('single control: one, many, all, clear all, one again; URL, back/forward an
   await expect(trigger).toContainText('2 metrics selected');
   await expect(page).toHaveURL(/metrics=/);
   await expect(
-    page.getByRole('region', { name: /Comparison chart A\/B: Selected events/ }),
+    page.getByRole('region', { name: /Comparison chart A\/B: Counts of work and activity/ }),
   ).toBeVisible();
 
   // mixed state, select all, clear all
@@ -42,7 +42,12 @@ test('single control: one, many, all, clear all, one again; URL, back/forward an
   await all.click();
   await expect(trigger).toContainText('All metrics (15)');
   await expect(all).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByRole('radio', { name: 'Grouped' })).toHaveAttribute(
+  // every metric is selectable in both modes: nothing is blocked by unit, overlap or missing data
+  await expect(page.getByRole('radio', { name: 'Grouped' })).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await expect(page.getByRole('radio', { name: 'Separate' })).not.toHaveAttribute(
     'aria-disabled',
     'true',
   );
@@ -66,31 +71,33 @@ test('single control: one, many, all, clear all, one again; URL, back/forward an
   await expect(page.getByTestId('metric-multiselect').getByRole('button').first()).toBeVisible();
 });
 
-test('official contributions cannot be grouped with events: explained, grouped disabled', async ({
+test('official contributions and commits share one grouped chart, individually and never added (EN)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(
     `/byetevinn/?area=activity&granularity=day&${AB}&lang=en&metrics=officialContributions,commitsObserved`,
   );
-  const grouped = page.getByRole('radio', { name: 'Grouped' });
-  await expect(grouped).toHaveAttribute('aria-disabled', 'true');
-  await expect(
-    page.getByText('Official contributions are never added to observed events.'),
-  ).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Separate' })).toHaveAttribute(
+  await expect(page.getByRole('radio', { name: 'Grouped' })).toHaveAttribute(
     'aria-checked',
     'true',
   );
+  await expect(page.getByTestId('comparison-chart')).toHaveCount(1);
+  await expect(page.getByText(/Nothing is added up/).first()).toBeVisible();
+  await expect(page.getByText(/never added to observed events/)).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Separate' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
 });
 
-test('different units are drawn in separate charts (PT-BR)', async ({ page }) => {
+test('separate draws one chart per metric, even with A/B (PT-BR)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(
     `/byetevinn/?area=activity&granularity=day&${AB}&lang=pt-BR&metrics=commitsObserved,linesAdded&cmode=separate`,
   );
   await expect(page.getByTestId('comparison-chart')).toHaveCount(2);
-  await expect(page.getByText(/nunca em um eixo compartilhado/)).toBeVisible();
+  await expect(page.getByText(/Separadas: um gráfico por métrica/)).toBeVisible();
 });
 
 test('presets 7×7 and today × yesterday resolve from the snapshot reference date', async ({
@@ -128,19 +135,19 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('grouped without A/B: one aggregated series, its own totals and its composition (B11)', async ({
+test('grouped without A/B: individual series in one chart, each metric with its own totals (B13)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(
     '/byetevinn/?area=activity&lang=en&metrics=commitsObserved,prsCreated,reviewsSubmitted',
   );
-  // Selected events chart + stats panel are named after the aggregated series, not the first metric.
-  await expect(page.getByRole('region', { name: 'Selected events' })).toBeVisible();
-  await expect(
-    page.getByLabel('Totals and highlights for the selected periods: Selected events'),
-  ).toBeVisible();
-  await expect(page.getByText(/Selected events = /)).toContainText('Commits');
-  // reviews carry no value in the early months but are published later: still grouped, honestly.
-  await expect(page.getByTestId('comparison-chart')).toHaveCount(0);
+  await expect(page.getByTestId('comparison-chart')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: /Counts of work and activity/ })).toBeVisible();
+  await expect(page.locator('[data-legend]')).toHaveCount(3);
+  for (const m of ['Commits', 'PRs created', 'Reviews'])
+    await expect(
+      page.getByLabel(`Totals and highlights for the selected periods: ${m}`),
+    ).toBeVisible();
+  await expect(page.getByText(/Selected events/)).toHaveCount(0);
 });

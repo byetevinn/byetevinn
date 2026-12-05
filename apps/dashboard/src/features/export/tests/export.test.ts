@@ -101,7 +101,7 @@ describe('export-utils (CSV & JSON)', () => {
   it('produces versioned filtered JSON matching the selection (not the whole dataset)', () => {
     const full = structuredClone(syntheticFixtures()['full']!);
     const json = buildJsonExport(full, { ...baseFilters, granularity: 'day' });
-    expect(json.exportSchemaVersion).toBe('2.4.0');
+    expect(json.exportSchemaVersion).toBe('2.5.0');
     expect(json.filters.granularity).toBe('month'); // daily unavailable -> monthly
     expect(json.selection.issues).toContain('granularity_unavailable');
     expect(json.periods.every((p) => p.period.granularity === 'month')).toBe(true);
@@ -254,5 +254,22 @@ describe('export-utils (CSV & JSON)', () => {
       expect(() => buildJsonExport(full, cf)).toThrow();
       expect(buildCsvExport(full, cf)).not.toContain('CANARY');
     }
+  });
+
+  it('identifies the local-only account-activity scope when the dataset declares it, and omits it otherwise', () => {
+    const plain = syntheticFixtures()['full']!;
+    expect(buildJsonExport(plain, baseFilters)).not.toHaveProperty('activityScope');
+    const scoped = {
+      ...structuredClone(plain),
+      activityScope: 'account-activity' as const,
+      localOnly: true as const,
+    };
+    const json = buildJsonExport(scoped, baseFilters);
+    expect(json.activityScope).toBe('account-activity');
+    expect(json.localOnly).toBe(true);
+    const lines = buildCsvExport({ ...scoped, synthetic: false }, baseFilters)
+      .trim()
+      .split('\n');
+    expect(lines.slice(1).every((l) => l.includes(':account-activity'))).toBe(true);
   });
 });

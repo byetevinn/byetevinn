@@ -1,7 +1,7 @@
 import { METRIC_IDS, MetricValueSchema, PeriodSchema } from '@byetevinn/contracts';
 import { z } from 'zod';
 
-export const EXPORT_SCHEMA_VERSION = '2.4.0' as const;
+export const EXPORT_SCHEMA_VERSION = '2.5.0' as const;
 
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const OptYear = z.string().regex(/^(\d{4})?$/);
@@ -57,9 +57,9 @@ const PointSide = z
 /** One A/B series: a metric, or `events` (the grouped sum of compatible events, never official contributions). */
 export const ComparisonSeriesSchema = z
   .object({
-    id: z.union([z.enum(METRIC_IDS), z.literal('events')]),
+    id: z.enum(METRIC_IDS),
     metrics: z.array(z.enum(METRIC_IDS)),
-    unit: z.enum([...UNITS, 'events']),
+    unit: z.enum(UNITS),
     mode: z.enum(['grouped', 'separate']),
     granularity: z.enum(['day', 'month', 'year']),
     a: CompareSideSchema,
@@ -90,6 +90,9 @@ export const ExportSchema = z
     /** True for synthetic previews: never real maintainer metrics. */
     synthetic: z.boolean(),
     dataScope: z.enum(['public-sources', 'private-aggregates', 'mixed', 'synthetic']),
+    /** Present only when the dataset declares them (account-activity snapshots are local-only). */
+    activityScope: z.enum(['repo-owned', 'account-activity']).optional(),
+    localOnly: z.literal(true).optional(),
     displayTimezone: z.literal('America/Sao_Paulo'),
     referenceDate: IsoDate,
     filters: z

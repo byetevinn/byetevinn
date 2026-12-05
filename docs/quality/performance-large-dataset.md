@@ -38,3 +38,19 @@ continuam desenhados; tabela e export inalterados). Metas investigativas (<1 s a
 
 `overview-zero.spec.ts` prova no navegador: mês com zero observado é ponto em y=0 (eixo inclui 0), tabela mostra
 `0` + "Zero observed", e o mês suprimido não tem ponto (lacuna), com `connectNulls=false` preservado.
+
+## Séries agrupadas (B13, #162)
+
+Mesma fixture grande, 15 métricas, mediana de 5 amostras (Chromium headless, 1440×900, máquina com carga concorrente).
+Nada é somado; o custo é só desenhar séries individuais.
+
+| Cenário                                          | Primeiro gráfico | Alternar uma série na legenda |
+| ------------------------------------------------ | ---------------- | ----------------------------- |
+| Agrupadas, A/B 30 dias (30 séries em 5 gráficos) | 1,2 s            | 49 ms                         |
+| Separadas, A/B 30 dias (15 gráficos)             | 0,8 s            | 15 ms                         |
+| Agrupadas, histórico diário (1833 pontos × 15)   | 2,3 s            | 297 ms                        |
+| Separadas, histórico diário (1833 pontos × 15)   | 1,9 s            | n/a (um gráfico por métrica)  |
+
+Otimização sem perda de informação: acima de 90 pontos ou de 8 séries o gráfico desliga a animação e os marcadores por ponto
+(todos os pontos continuam desenhados; tabela e export iguais) e a legenda reaproveita os dados achatados (`useMemo`). O caso
+extremo (histórico diário completo das 15 métricas em Agrupadas) fica na ordem de 2 s; é uma medição investigativa, não um SLA.

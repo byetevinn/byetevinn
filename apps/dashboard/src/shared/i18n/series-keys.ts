@@ -38,22 +38,7 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'multi.mode': 'Series mode',
     'multi.grouped': 'Grouped',
     'multi.separate': 'Separate',
-    'multi.events': 'Selected events',
-    'multi.eventsHelp':
-      'Sum of compatible events (commits observed, PRs created, issues created, reviews submitted). Not unique deliveries and not official contributions.',
-    'multi.notIncluded': 'Not included (no published value)',
-    'multi.block.unavailable':
-      'Fewer than two of these metrics have published values: shown separately.',
     'multi.keepOne': 'At least one metric stays selected.',
-    'multi.unitsSplit':
-      'Metrics with different units are drawn in separate charts, never on a shared axis.',
-    'multi.block.single': 'Select two or more metrics to group.',
-    'multi.block.official_mixed': 'Official contributions are never added to observed events.',
-    'multi.block.overlapping_states':
-      'Raw, adjusted, excluded and line counts overlap: they are not added together.',
-    'multi.block.mixed_units':
-      'These metrics have different units or overlapping states: they are not added together.',
-    'multi.block.not_additive': 'Rates, medians, streaks and active days cannot be added.',
     'cmp.col.index': 'Position',
     'cmp.col.delta': 'Δ (A − B)',
     'cmp.legend': 'Legend',
@@ -167,22 +152,7 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'multi.mode': 'Modo das séries',
     'multi.grouped': 'Agrupadas',
     'multi.separate': 'Separadas',
-    'multi.events': 'Eventos selecionados',
-    'multi.eventsHelp':
-      'Soma de eventos compatíveis (commits observados, PRs criados, issues criadas, reviews enviados). Não são entregas únicas nem contribuições oficiais.',
-    'multi.notIncluded': 'Não incluídas (sem valor publicado)',
-    'multi.block.unavailable':
-      'Menos de duas destas métricas têm valores publicados: exibidas separadamente.',
     'multi.keepOne': 'Pelo menos uma métrica permanece selecionada.',
-    'multi.unitsSplit':
-      'Métricas com unidades diferentes são desenhadas em gráficos separados, nunca em um eixo compartilhado.',
-    'multi.block.single': 'Selecione duas ou mais métricas para agrupar.',
-    'multi.block.official_mixed': 'Contribuições oficiais nunca são somadas a eventos observados.',
-    'multi.block.overlapping_states':
-      'Bruto, ajustado, excluído e linhas se sobrepõem: não são somados.',
-    'multi.block.mixed_units':
-      'Estas métricas têm unidades ou estados sobrepostos: não são somadas.',
-    'multi.block.not_additive': 'Taxas, medianas, sequências e dias ativos não podem ser somados.',
     'cmp.col.index': 'Posição',
     'cmp.col.delta': 'Δ (A − B)',
     'cmp.legend': 'Legenda',
