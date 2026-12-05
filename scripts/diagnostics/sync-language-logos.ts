@@ -12,7 +12,7 @@ const DEVICON_TAG = 'v2.18.0';
 const OUT = resolve(import.meta.dirname, '../../apps/dashboard/src/features/languages/logos');
 
 /** GitHub Linguist canonical name → Devicon icon and Linguist aliases/extensions-free names. */
-const MAP: Array<{ name: string; icon: string; aliases?: string[] }> = [
+const MAP: Array<{ name: string; icon: string; variant?: string; aliases?: string[] }> = [
   { name: 'TypeScript', icon: 'typescript', aliases: ['ts'] },
   { name: 'JavaScript', icon: 'javascript', aliases: ['js', 'node'] },
   { name: 'Python', icon: 'python', aliases: ['py', 'python3'] },
@@ -79,6 +79,11 @@ const MAP: Array<{ name: string; icon: string; aliases?: string[] }> = [
   { name: 'Haxe', icon: 'haxe' },
   { name: 'WebAssembly', icon: 'wasm', aliases: ['wasm', 'wat'] },
   { name: 'Ansible', icon: 'ansible' },
+  { name: 'Vue', icon: 'vuejs', aliases: ['vue.js', 'vuejs'] },
+  // Devicon only ships a coloured `plain` variant (fill embedded) for these; geometry stays unmodified.
+  { name: 'GraphQL', icon: 'graphql', variant: 'plain', aliases: ['gql'] },
+  { name: 'Objective-C', icon: 'objectivec', variant: 'plain', aliases: ['objc', 'objectivec'] },
+  { name: 'Less', icon: 'less', variant: 'plain-wordmark', aliases: ['less-css'] },
 ];
 
 const FORBIDDEN =
@@ -98,7 +103,8 @@ async function main(): Promise<void> {
   const entries = [];
   const gaps: string[] = [];
   for (const m of MAP) {
-    const res = await fetch(`${base}/${m.icon}/${m.icon}-original.svg`);
+    const file = `${m.icon}/${m.icon}-${m.variant ?? 'original'}.svg`;
+    const res = await fetch(`${base}/${file}`);
     if (!res.ok) {
       gaps.push(`${m.name} (${res.status})`);
       continue;
@@ -115,7 +121,7 @@ async function main(): Promise<void> {
       name: m.name,
       aliases: m.aliases ?? [],
       file: `${id}.svg`,
-      source: `devicon/${m.icon}/${m.icon}-original.svg`,
+      source: `devicon/${file}`,
       sha256: createHash('sha256').update(`${svg}\n`).digest('hex'),
     });
   }

@@ -36,6 +36,16 @@ describe('resolveLanguage', () => {
     expect(logoId('Brainfuck')).toBe('fallback');
     expect(logoId('')).toBe('fallback');
   });
+  it('resolves the B15 gap languages to their own logos without alias collisions', () => {
+    expect(logoId('Vue')).toBe('vue');
+    expect(logoId('vue.js')).toBe('vue');
+    expect(logoId('GraphQL')).toBe('graphql');
+    expect(logoId('Less')).toBe('less');
+    expect(logoId('Objective-C')).toBe('objective-c');
+    expect(logoId('objc')).toBe('objective-c');
+    expect(logoId('Objective-C++')).toBe('fallback');
+    expect(logoId('SCSS')).not.toBe(logoId('Less'));
+  });
   it('covers every language the synthetic fixtures use', () => {
     for (const n of ['TypeScript', 'Python', 'CSS', 'HTML', 'JavaScript']) {
       expect(resolveLanguage(n).kind).toBe('logo');
@@ -47,7 +57,7 @@ describe('logo catalog', () => {
   it('is versioned with provenance and licence', () => {
     expect(LOGO_MANIFEST.version).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(LOGO_MANIFEST.license).toMatch(/MIT/);
-    expect(LOGO_ENTRIES.length).toBeGreaterThanOrEqual(60);
+    expect(LOGO_ENTRIES.length).toBeGreaterThanOrEqual(70);
   });
   it('every file exists, matches its pinned hash and is a safe coloured SVG', () => {
     const ids = new Set<string>();

@@ -531,6 +531,38 @@
       "file": "ansible.svg",
       "source": "devicon/ansible/ansible-original.svg",
       "sha256": "6e318caf2d49685f921a72231816106859e0bf93e440a70d0445a3f7f030fc9f"
+    },
+    {
+      "id": "vue",
+      "name": "Vue",
+      "aliases": ["vue.js", "vuejs"],
+      "file": "vue.svg",
+      "source": "devicon/vuejs/vuejs-original.svg",
+      "sha256": "a9ba323b83a6315c5c022e99b916991cbcdd6f740e8da16297dac11c2ebe45df"
+    },
+    {
+      "id": "graphql",
+      "name": "GraphQL",
+      "aliases": ["gql"],
+      "file": "graphql.svg",
+      "source": "devicon/graphql/graphql-plain.svg",
+      "sha256": "46ec41935c22932af0697b338ebd837920d73c37f77e16fcb0e56935c9aa587a"
+    },
+    {
+      "id": "objective-c",
+      "name": "Objective-C",
+      "aliases": ["objc", "objectivec"],
+      "file": "objective-c.svg",
+      "source": "devicon/objectivec/objectivec-plain.svg",
+      "sha256": "05258db19fbb83407a4a5da9d3d130a4cf0b21f5d5cfd5cd7f0ed6a2069eb1a4"
+    },
+    {
+      "id": "less",
+      "name": "Less",
+      "aliases": ["less-css"],
+      "file": "less.svg",
+      "source": "devicon/less/less-plain-wordmark.svg",
+      "sha256": "b88cdea870079d19bdfb29f28fa62fc0ef0b10569fac2c315048073769b19c76"
     }
   ]
 }
