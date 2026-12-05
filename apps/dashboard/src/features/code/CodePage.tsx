@@ -10,7 +10,9 @@ import {
   resolvePreset,
   selectionToOvp,
 } from '../../shared/data/date-range-presets.js';
-import { buildSeries, formatMetricValue } from '../../shared/data/metrics-helpers.js';
+import { periodSeries } from '../../shared/data/period-series.js';
+import { PeriodChartScope } from '../../shared/charts/PeriodChartScope.js';
+import { formatMetricValue } from '../../shared/data/metrics-helpers.js';
 import { formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 import { DateRangePicker } from '../../shared/ui/date-picker/DateRangePicker.js';
 import { MetricCard } from '../../shared/ui/MetricCard.js';
@@ -43,15 +45,7 @@ export function CodePage({ dataset, lang }: CodePageProps) {
   const raw = formatMetricValue(lang, 'rawVolume', history?.metrics.rawVolume).raw;
   const excl = formatMetricValue(lang, 'excludedVolume', history?.metrics.excludedVolume).raw;
   const exclPct = raw !== null && raw > 0 && excl !== null ? (excl / raw) * 100 : null;
-  const allSeries = buildSeries(dataset, 'adjustedVolume', 'month');
-  const series =
-    ovp === 'history' || !activePeriod.interval
-      ? allSeries
-      : allSeries.filter(
-          (p) =>
-            p.label >= activePeriod.interval!.start.slice(0, 7) &&
-            p.label <= activePeriod.interval!.end.slice(0, 7),
-        );
+  const series = periodSeries(dataset, 'adjustedVolume', activePeriod.interval, ovp);
   const hasAnyCode = [...AUTHORIAL_IDS, ...VOLUME_IDS].some(
     (id) => history?.metrics[id] && history.metrics[id]?.value !== null,
   );
@@ -130,10 +124,11 @@ export function CodePage({ dataset, lang }: CodePageProps) {
         </>
       )}
 
+      <PeriodChartScope lang={lang} series={series} />
       <TimeSeriesChart
         lang={lang}
-        title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
-        data={series}
+        title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, `pg.${series.granularity}`)})`}
+        data={series.points}
         chartType="bar"
         color={metricSemanticColor('adjustedVolume', theme)}
       />

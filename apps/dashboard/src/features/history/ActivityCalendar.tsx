@@ -15,9 +15,22 @@ const STYLE: Record<DayKind, { bg: string; mark: string }> = {
 const KINDS = Object.keys(STYLE) as DayKind[];
 
 /** Each state has its own glyph and label, so colour is never the only signal. */
-export function ActivityCalendar({ dataset, lang }: { dataset: PublicDataset; lang: Lang }) {
+export function ActivityCalendar({
+  dataset,
+  lang,
+  interval,
+}: {
+  dataset: PublicDataset;
+  lang: Lang;
+  /** Civil interval of the local filter; omitted = every published day. */
+  interval?: { start: string; end: string } | null;
+}) {
   if (dataset.granularity.day !== 'available') return <StateBanner lang={lang} kind="info" />;
-  const { days, basis } = calendarDays(dataset);
+  const all = calendarDays(dataset);
+  const basis = all.basis;
+  const days = interval
+    ? all.days.filter((d) => d.date >= interval.start && d.date <= interval.end)
+    : all.days;
   return (
     <div className="space-y-2">
       <p className="text-xs" style={{ color: 'var(--text-muted)' }}>

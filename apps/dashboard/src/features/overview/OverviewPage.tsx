@@ -4,7 +4,8 @@ import { ArrowRight } from 'lucide-react';
 import { useOptionalTheme, type AreaId } from '../../app/providers/AppContext.js';
 import { TimeSeriesChart } from '../../shared/charts/TimeSeriesChart.js';
 import { HelpTip } from '../../shared/ui/HelpTip.js';
-import { buildSeries } from '../../shared/data/metrics-helpers.js';
+import { periodSeries } from '../../shared/data/period-series.js';
+import { PeriodChartScope } from '../../shared/charts/PeriodChartScope.js';
 import { formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 import {
   getCoverageBounds,
@@ -56,10 +57,13 @@ export function OverviewPage({
   const bounds = getCoverageBounds(dataset);
   const defaultSel = resolvePreset('30d', bounds);
   const pickerVal = ovpToSelection(period, bounds);
-  const prSeries = buildSeries(dataset, 'prsMergedAuthored', 'month');
-  const prCreatedSeries = buildSeries(dataset, 'prsCreated', 'month');
-  const commitSeries = buildSeries(dataset, 'commitsObserved', 'month');
-  const codeSeries = buildSeries(dataset, 'adjustedVolume', 'month');
+  // One local period governs the cards and every chart: same civil interval, one granularity rule.
+  const series = (id: MetricId) => periodSeries(dataset, id, selected.interval, period);
+  const prMerged = series('prsMergedAuthored');
+  const prCreated = series('prsCreated');
+  const commits = series('commitsObserved');
+  const code = series('adjustedVolume');
+  const gran = tr(lang, `pg.${commits.granularity}`);
   const axes = periodAxes(dataset, selected);
   const cmps = new Map(ALL_KPIS.map((id) => [id, kpiComparison(dataset, id, selected)] as const));
   const commonNote = commonReason(lang, [...cmps.values()]);
@@ -144,13 +148,14 @@ export function OverviewPage({
         <h3 className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
           {tr(lang, 'ov.historyCharts')}
         </h3>
+        <PeriodChartScope lang={lang} series={commits} />
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="lg:col-span-2">
             <TimeSeriesChart
               lang={lang}
-              title={tr(lang, 'ov.prsGrouped')}
-              data={prCreatedSeries}
-              secondaryData={prSeries}
+              title={`${tr(lang, 'ov.prsGrouped')} (${gran})`}
+              data={prCreated.points}
+              secondaryData={prMerged.points}
               primaryLabel={metricLabel(lang, 'prsCreated')}
               secondaryLabel={metricLabel(lang, 'prsMergedAuthored')}
               chartType="bar"
@@ -160,15 +165,15 @@ export function OverviewPage({
           </div>
           <TimeSeriesChart
             lang={lang}
-            title={`${metricLabel(lang, 'commitsObserved')} (${tr(lang, 'filter.month')})`}
-            data={commitSeries}
+            title={`${metricLabel(lang, 'commitsObserved')} (${gran})`}
+            data={commits.points}
             chartType="line"
             color={metricSemanticColor('commitsObserved', theme)}
           />
           <TimeSeriesChart
             lang={lang}
-            title={`${metricLabel(lang, 'adjustedVolume')} (${tr(lang, 'filter.month')})`}
-            data={codeSeries}
+            title={`${metricLabel(lang, 'adjustedVolume')} (${gran})`}
+            data={code.points}
             chartType="bar"
             color={metricSemanticColor('adjustedVolume', theme)}
           />

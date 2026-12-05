@@ -5,7 +5,9 @@ test('monthly commits: zero is drawn at y=0, suppressed stays a gap (large synth
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/byetevinn/?area=overview&scenario=large&lang=en');
+  await page.goto(
+    '/byetevinn/?area=overview&scenario=large&lang=en&ovp=custom:2022-01-01..2024-12-31',
+  );
   const section = page.locator('section[aria-label^="Commits"]').first();
   await section.scrollIntoViewIfNeeded();
   await expect(section.locator('.recharts-line-dot').first()).toBeVisible();

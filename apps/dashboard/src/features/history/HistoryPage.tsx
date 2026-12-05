@@ -48,7 +48,8 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
       if (ovp === 'history' || !activePeriod.interval) return true;
       const yStart = `${p.period.year}-01-01`;
       const yEnd = `${p.period.year}-12-31`;
-      return yEnd >= activePeriod.interval.start && yStart <= activePeriod.interval.end;
+      // Only whole years inside the period: a partially covered year is never shown as if it matched.
+      return yStart >= activePeriod.interval.start && yEnd <= activePeriod.interval.end;
     })
     .sort((a, b) =>
       a.period.granularity === 'year' && b.period.granularity === 'year'
@@ -196,7 +197,7 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{tr(lang, 'hist.calendar')}</h2>
-        <ActivityCalendar dataset={dataset} lang={lang} />
+        <ActivityCalendar dataset={dataset} lang={lang} interval={activePeriod.interval} />
       </section>
     </div>
   );

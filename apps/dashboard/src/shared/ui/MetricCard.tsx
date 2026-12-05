@@ -2,6 +2,7 @@ import type { MetricId, MetricValue } from '@byetevinn/contracts';
 import { formatMetricValue } from '../data/metrics-helpers.js';
 import { metricLabel, tr, type Lang } from '../i18n/i18n.js';
 import { MetricIcon } from './MetricIcon.js';
+import { useAnimatedNumber } from './useAnimatedNumber.js';
 
 interface MetricCardProps {
   lang: Lang;
@@ -33,7 +34,13 @@ const BADGE_SYMBOL: Record<string, string> = {
 };
 
 export function MetricCard({ lang, id, value, subtitle, sharedOpen = false }: MetricCardProps) {
-  const formatted = formatMetricValue(lang, id, value);
+  const final = formatMetricValue(lang, id, value);
+  // Numeric values count from the one on screen to the real one; any other state shows at once.
+  const counted = useAnimatedNumber(final.raw);
+  const formatted =
+    value && final.raw !== null && counted !== null && counted !== final.raw
+      ? formatMetricValue(lang, id, { ...value, value: counted } as MetricValue)
+      : final;
   const statusKey = BADGE_LABEL[formatted.kind] ?? 'status.unavailable';
   const symbol = BADGE_SYMBOL[formatted.kind] ?? '—';
 
@@ -67,6 +74,7 @@ export function MetricCard({ lang, id, value, subtitle, sharedOpen = false }: Me
         <p
           className="mt-3 text-[30px] font-semibold leading-none tracking-tight tabular-nums"
           style={{ color: 'var(--text)' }}
+          data-final={final.text}
         >
           {formatted.text}
         </p>

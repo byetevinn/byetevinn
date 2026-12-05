@@ -5,6 +5,7 @@ import type { MetricId } from '@byetevinn/contracts';
 import { DISCLOSURE_KEYS } from './disclosure-keys.js';
 import { HELP_KEYS } from './help-keys.js';
 import { SERIES_KEYS } from './series-keys.js';
+import { PERIOD_KEYS } from './period-keys.js';
 import { VISUAL_GROUP_KEYS } from './visual-group-keys.js';
 
 export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
@@ -255,6 +256,7 @@ export function tr(lang: Lang, key: string): string {
     SERIES_KEYS[lang][key] ??
     HELP_KEYS[lang][key] ??
     DISCLOSURE_KEYS[lang][key] ??
+    PERIOD_KEYS[lang][key] ??
     VISUAL_GROUP_KEYS[lang][key] ??
     sharedT(lang, key)
   );
