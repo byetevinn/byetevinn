@@ -64,6 +64,10 @@ export function checkWorkflow(name: string, text: string, active: boolean): stri
       )
     )
       bad('public detector must not reference private read, state, or publish secrets');
+    if (!/actions\/cache\/save@/.test(text) || !/always\(\)/.test(text))
+      bad(
+        'public detector must persist ETag cache explicitly with actions/cache/save and always()',
+      );
   }
   if (name.endsWith('/private-collect-publish.yml')) {
     if (!/github\.event\.repository\.private\s*==\s*true/.test(text))
@@ -72,6 +76,8 @@ export function checkWorkflow(name: string, text: string, active: boolean): stri
       bad('private receptor must verify opaque dispatch signals with --require-hmac');
     if (/2-57\/5/.test(text))
       bad('private receptor must not run an unconditional 5-minute schedule');
+    if (/BYETEVINN_CODE_SHA\s*\|\|\s*'main'/.test(text) || !/\^\[0-9a-f\]\{40\}\$/.test(text))
+      bad('private receptor must pin BYETEVINN_CODE_SHA to an immutable 40-hex commit SHA');
   }
   return problems;
 }

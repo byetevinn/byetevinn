@@ -106,10 +106,58 @@ describe('check-workflows', () => {
     expect(
       checkWorkflow(
         'ops/workflows/private-collect-publish.yml',
-        priv.replace('17 * * * *', '2-57/5 * * * *'),
+        priv.replace('23 * * * *', '2-57/5 * * * *'),
         false,
       ).join('\n'),
     ).toMatch(/5-minute schedule/);
+    expect(
+      checkWorkflow(
+        'ops/workflows/private-collect-publish.yml',
+        priv.replace('^[0-9a-f]{40}$', '^main$'),
+        false,
+      ).join('\n'),
+    ).toMatch(/40-hex commit SHA/);
+  });
+
+  it('evaluates private-collect-publish job condition matrix (dry-run vs enabled/disabled/unauthorized)', async () => {
+    const { condition } = await import('./helpers/workflow-expr.js');
+    const priv = readFileSync('ops/workflows/private-collect-publish.yml', 'utf8');
+    const ifLine = priv
+      .match(/if:\s*>\n((?: {6}.*\n)+)/)?.[1]
+      ?.replace(/\s+/g, ' ')
+      .trim();
+    expect(ifLine).toBeTruthy();
+
+    const runIf = (ctx: Record<string, unknown>) =>
+      condition(ifLine!, ctx, { success: true, failure: false });
+    const base = {
+      vars: { BYETEVINN_AUTOMATION_ENABLED: '' },
+      inputs: { dry_run: true },
+      github: {
+        event_name: 'workflow_dispatch',
+        ref: 'refs/heads/main',
+        actor: 'byetevinn',
+        event: { repository: { private: true } },
+      },
+    };
+    expect(runIf(base)).toBe(true);
+    expect(runIf({ ...base, github: { ...base.github, ref: 'refs/heads/feat/x' } })).toBe(false);
+    expect(runIf({ ...base, inputs: { dry_run: false } })).toBe(false);
+    expect(runIf({ ...base, github: { ...base.github, event_name: 'schedule' } })).toBe(false);
+    expect(
+      runIf({
+        ...base,
+        vars: { BYETEVINN_AUTOMATION_ENABLED: 'true' },
+        github: { ...base.github, event: { repository: { private: false } } },
+      }),
+    ).toBe(false);
+    expect(
+      runIf({
+        ...base,
+        vars: { BYETEVINN_AUTOMATION_ENABLED: 'true' },
+        github: { ...base.github, event_name: 'schedule' },
+      }),
+    ).toBe(true);
   });
 });
 

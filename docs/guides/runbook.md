@@ -57,11 +57,12 @@ Recuperação (a próxima execução decide pelo conteúdo remoto, sem interven�
 
 ## 5. Ativar a sincronização [mantenedor]
 
-1. Copie `ops/workflows/collect-publish.yml` para `.github/workflows/`; o `pnpm check:workflows` precisa continuar passando em um PR comum (os checks bloqueiam cron fora de `ops/` — ajuste a regra num PR dedicado e revisado ao ativar).
-2. Crie o ambiente `production` com os secrets da seção 2 e revisores, se desejado.
-3. Defina `BYETEVINN_AUTOMATION_ENABLED=true`. Primeiro rode manualmente com `dry_run=true`.
+1. No repositório privado auxiliar, instale `ops/workflows/private-collect-publish.yml` em `.github/workflows/collect-publish.yml` e configure o environment `production` (secrets da seção 2 + `PUBLIC_SIGNAL_SECRET` + `BYETEVINN_AUTHORIZATION_JSON`) e a variable `BYETEVINN_CODE_SHA` com um SHA imutável de 40 hex da `main` de `byetevinn/byetevinn`.
+2. **Antes de habilitar** `BYETEVINN_AUTOMATION_ENABLED`: execute manualmente `workflow_dispatch` com `dry_run=true` na `main` (o gate permite ensaio manual seguro sem gravar estado nem publicar).
+3. Inicialize a branch órfã `generated` uma única vez com `pnpm exec tsx scripts/ops/bootstrap-generated.ts --remote <url> --authorize-bootstrap` (idempotente; cria apenas `data/status.json` com `invalidated: true` e `data/manifest.json` vazio).
+4. Só então defina `BYETEVINN_AUTOMATION_ENABLED=true` no privado e, no repositório público, configure o environment `public-detector` (`BYETEVINN_STATE_REPO` como **Secret**, `STATE_DISPATCH_TOKEN`, `PUBLIC_SIGNAL_SECRET`), copie `ops/workflows/detect-public.yml` para `.github/workflows/` e defina `BYETEVINN_DETECT_ENABLED=true`.
 
-Frequências: sync `2-57/5 * * * *` (meta nominal de 5 min, **melhor esforço**), linguagens com cache de 6 h dentro do sync, reconciliação diária `17 3 * * *`, backfill só manual (janela e orçamento explícitos; retomável por checkpoints).
+Frequências: detector público `2-57/5 * * * *` (5 min, **melhor esforço** em `ubuntu-slim`), verificação privada complementar `23 * * * *` (60 min), reconciliação diária `17 3 * * *`, backfill só manual (janela e orçamento explícitos; retomável por checkpoints). Atualizações de código no privado exigem atualizar `BYETEVINN_CODE_SHA` para o novo SHA validado na `main`.
 
 ## 6. Pages [mantenedor]
 
