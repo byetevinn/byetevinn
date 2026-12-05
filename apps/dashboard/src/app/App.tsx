@@ -7,6 +7,7 @@ import {
   type DatasetState,
 } from '../shared/data/dataset-client.js';
 import { nextPollDelay, POLL_BASE_MS } from '../shared/data/polling.js';
+import { SyncStatus } from '../shared/ui/SyncStatus.js';
 import { StateBanner } from '../shared/ui/StateBanner.js';
 import { DashboardSkeleton } from '../shared/ui/Skeleton.js';
 import { tr } from '../shared/i18n/i18n.js';
@@ -116,7 +117,16 @@ function DashboardContent() {
   }, [load]);
 
   return (
-    <AppShell onRefresh={() => void load(true)} refreshing={refreshing} refreshNote={refreshNote}>
+    <AppShell
+      onRefresh={() => void load(true)}
+      refreshing={refreshing}
+      refreshNote={refreshNote}
+      status={
+        state.dataset && (
+          <SyncStatus lang={filters.lang} dataset={state.dataset} cached={state.stale} />
+        )
+      }
+    >
       <div className="space-y-4">
         {state.dataset?.synthetic && <StateBanner lang={filters.lang} kind="preview" />}
         {state.dataset &&

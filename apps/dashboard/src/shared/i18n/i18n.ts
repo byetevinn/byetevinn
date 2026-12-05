@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { formatNumber, metricLabel, t as sharedT, type Lang } from '@byetevinn/i18n';
 import type { MetricId } from '@byetevinn/contracts';
+import { DISCLOSURE_KEYS } from './disclosure-keys.js';
 import { HELP_KEYS } from './help-keys.js';
 import { SERIES_KEYS } from './series-keys.js';
 
@@ -256,6 +257,7 @@ export function tr(lang: Lang, key: string): string {
     DASHBOARD_KEYS[lang]?.[key] ??
     SERIES_KEYS[lang][key] ??
     HELP_KEYS[lang][key] ??
+    DISCLOSURE_KEYS[lang][key] ??
     sharedT(lang, key)
   );
 }

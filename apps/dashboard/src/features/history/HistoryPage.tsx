@@ -11,7 +11,8 @@ import { formatMetricValue } from '../../shared/data/metrics-helpers.js';
 import { metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 import { DateRangePicker } from '../../shared/ui/date-picker/DateRangePicker.js';
 import { MetricCard } from '../../shared/ui/MetricCard.js';
-import { resolveOverviewPeriod } from '../overview/overview-period.js';
+import { PeriodInProgress } from '../../shared/ui/PeriodInProgress.js';
+import { periodAxes, resolveOverviewPeriod } from '../overview/overview-period.js';
 import { ActivityCalendar } from './ActivityCalendar.js';
 import { RecordsTable } from './RecordsTable.js';
 
@@ -40,6 +41,7 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
   const pickerVal = ovpToSelection(ovp, bounds);
   const activePeriod = resolveOverviewPeriod(dataset, ovp);
   const history = activePeriod.row;
+  const open = periodAxes(dataset, activePeriod).open;
   const years = dataset.periods
     .filter((p) => {
       if (p.period.granularity !== 'year') return false;
@@ -58,6 +60,7 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">{tr(lang, 'svg.section.activity')}</h2>
+        {open && <PeriodInProgress lang={lang} />}
         <DateRangePicker
           lang={lang}
           dataset={dataset}
@@ -70,12 +73,24 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
       <section className="space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {CONSISTENCY_PRIMARY.map((id) => (
-            <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+            <MetricCard
+              key={id}
+              lang={lang}
+              id={id}
+              value={history?.metrics[id]}
+              sharedOpen={open}
+            />
           ))}
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {CONSISTENCY_CADENCE.map((id) => (
-            <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+            <MetricCard
+              key={id}
+              lang={lang}
+              id={id}
+              value={history?.metrics[id]}
+              sharedOpen={open}
+            />
           ))}
         </div>
       </section>
@@ -84,12 +99,24 @@ export function HistoryPage({ dataset, lang }: HistoryPageProps) {
         <h2 className="text-lg font-semibold">{tr(lang, 'svg.section.delivery')}</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {DELIVERY_THROUGHPUT.map((id) => (
-            <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+            <MetricCard
+              key={id}
+              lang={lang}
+              id={id}
+              value={history?.metrics[id]}
+              sharedOpen={open}
+            />
           ))}
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {DELIVERY_LATENCY.map((id) => (
-            <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+            <MetricCard
+              key={id}
+              lang={lang}
+              id={id}
+              value={history?.metrics[id]}
+              sharedOpen={open}
+            />
           ))}
         </div>
       </section>
