@@ -303,4 +303,38 @@ describe('Bounded source concurrency and phase timings', () => {
     expect(par.phases!.languagesMs).toBeGreaterThanOrEqual(0);
     expect(par.phases!.publishMs).toBeGreaterThanOrEqual(0);
   });
+
+  it('treats pausedByBudget with unchanged cursor as partial (resumable), not no-progress failure', async () => {
+    const fs = createMemoryFs();
+    const one = {
+      sources: [{ id: 'repo:1', kinds: ['commits'] as const }],
+      authorization: { collect: new Set(['repo:1']), disclose: new Set(['repo:1']) },
+    };
+    let calls = 0;
+    const pausable = {
+      name: 'pausable',
+      kind: 'commits' as const,
+      kinds: ['commit.authored' as const],
+      async collect(req: { cursor: string | null }) {
+        calls++;
+        if (calls === 1) {
+          return { events: [], remove: [], gaps: [], cursor: 'slice-1', pausedByBudget: true };
+        }
+        if (calls === 2) {
+          expect(req.cursor).toBe('slice-1');
+          return { events: [], remove: [], gaps: [], cursor: 'slice-1', pausedByBudget: true };
+        }
+        expect(req.cursor).toBe('slice-1');
+        return { events: [], remove: [], gaps: [], cursor: null };
+      },
+    };
+    const r1 = await runPipeline(cfg(fs, { ...one, collectors: [pausable] }));
+    expect(r1.exitCode).toBe(2);
+    expect(r1.codes).toEqual(['budget-exhausted']);
+    const r2 = await runPipeline(cfg(fs, { ...one, collectors: [pausable] }));
+    expect(r2.exitCode).toBe(2);
+    expect(r2.codes).toEqual(['budget-exhausted']);
+    const r3 = await runPipeline(cfg(fs, { ...one, collectors: [pausable] }));
+    expect(r3.exitCode).toBe(0);
+  });
 });
