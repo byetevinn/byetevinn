@@ -19,10 +19,16 @@ function files(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+const FORBIDDEN_FILENAMES = /(^|\/)(authorization\.json|seal\.key|state\.sqlite(-wal|-shm)?)$/;
+
 /** Reports rule and file only, never the matched text. Test canaries are built at runtime. */
 export function findLeaks(paths: string[]): string[] {
   const hits: string[] = [];
   for (const p of paths) {
+    if (FORBIDDEN_FILENAMES.test(p)) {
+      hits.push(`${p}: forbidden-private-file`);
+      continue;
+    }
     const text = readFileSync(p, 'utf8');
     for (const [rule, re] of RULES) if (re.test(text)) hits.push(`${p}: ${rule}`);
   }

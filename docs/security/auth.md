@@ -26,8 +26,9 @@ Criar os secrets em _Settings → Secrets and variables → Actions_ com os nome
 
 ## Pendente
 
-- [ ] Autorização explícita de coleta/divulgação (bloqueio do mantenedor).
-- [ ] Validação com permissões insuficientes/expiração/revogação (precisa do cliente de #10).
+- [x] Autorização explícita de coleta própria e divulgação agregada registrada pelo mantenedor em 05/12/2026 (ver `docs/security/privacy.md` e `#7`).
+- [x] Validação com permissões insuficientes/expiração/revogação (PRs #44, #46).
+- [ ] Configuração manual dos secrets de produção (`METRICS_READ_TOKEN`, `METRICS_STATE_TOKEN`) e ativação de cron/Pages na Wave 04 (#29/#30).
 
 ## Identidade-alvo x identidade autenticada
 
