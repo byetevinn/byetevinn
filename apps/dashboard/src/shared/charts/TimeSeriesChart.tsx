@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -11,6 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { ChartDataAccess, chartSummary } from './ChartDataAccess.js';
+import { useReducedMotion } from '../ui/useReducedMotion.js';
 import { PointsTable } from './PointsTable.js';
 import type { SeriesPoint } from '../data/metrics-helpers.js';
 import { formatNumber, tr, type Lang } from '../i18n/i18n.js';
@@ -82,22 +82,6 @@ function localizedTooltip(
       </div>
     );
   };
-}
-
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState<boolean>(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      : false,
-  );
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = () => setReduced(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return reduced;
 }
 
 export function TimeSeriesChart({

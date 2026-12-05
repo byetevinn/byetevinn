@@ -198,9 +198,10 @@ test.describe('Computed layout geometry, scrollbar stability & interaction curso
         () => getComputedStyle(document.documentElement).colorScheme,
       );
       expect(darkScheme).toBe('dark');
-      const bar = page.locator('.recharts-bar-rectangle').first();
-      await bar.scrollIntoViewIfNeeded();
-      await bar.hover();
+      // Hover the plot itself: in a short daily period every bar can be a zero-height rectangle.
+      const surface = page.locator('.recharts-surface').first();
+      await surface.scrollIntoViewIfNeeded();
+      await surface.hover({ position: { x: 300, y: 80 } });
       const cursorFill = await page
         .locator('.recharts-tooltip-cursor')
         .first()
