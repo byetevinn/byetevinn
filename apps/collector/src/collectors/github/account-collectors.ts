@@ -15,6 +15,7 @@ import {
   repoFullNameFromApiUrl,
   ReviewsListSchema,
   stepSearchWindow,
+  toUtcIso,
   unpackSearchCursor,
   type SearchSlice,
 } from './account-search.js';
@@ -32,7 +33,7 @@ const CommitSearchSchema = z.object({
   items: z.array(
     z.object({
       sha: z.string(),
-      commit: z.object({ author: z.object({ date: z.iso.datetime() }) }),
+      commit: z.object({ author: z.object({ date: z.iso.datetime({ offset: true }) }) }),
       author: z.object({ login: z.string() }).nullable(),
       committer: z.object({ login: z.string() }).nullable(),
     }),
@@ -63,19 +64,20 @@ export function accountCommitsCollector(
         onItems: async (_slice, items) => {
           const refs = items.map((item) => ({
             id: eventId('commit.authored', 'global', item.sha),
-            occurredAt: item.commit.author.date,
+            occurredAt: toUtcIso(item.commit.author.date),
           }));
           const existing = req.known ? await req.known(refs) : new Map<string, NormalizedEvent>();
           const events: NormalizedEvent[] = [];
           for (const item of items) {
             const id = eventId('commit.authored', 'global', item.sha);
             if (existing.has(id)) continue;
+            const dt = toUtcIso(item.commit.author.date);
             events.push({
               id,
               kind: 'commit.authored',
-              occurredAt: item.commit.author.date,
+              occurredAt: dt,
               sourceId: req.sourceId,
-              updatedAt: item.commit.author.date,
+              updatedAt: dt,
             });
           }
           return { events, gaps: [] };

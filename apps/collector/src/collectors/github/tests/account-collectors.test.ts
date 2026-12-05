@@ -88,7 +88,7 @@ describe('account-first Search collectors', () => {
         items: [
           {
             sha: 'sha-org-commit',
-            commit: { author: { date: '2026-10-01T12:00:00Z' } },
+            commit: { author: { date: '2026-10-01T12:00:00-03:00' } },
             author: { login: 'me' },
             committer: { login: 'me' },
           },
@@ -262,5 +262,16 @@ describe('account-first Search collectors', () => {
     expect(paused.cursor).toBeTruthy();
     const full = await drain((c) => accountIssuesCollector(c, opts()), transport);
     expect(full.events.map((e) => e.kind)).toEqual(['issue.created', 'issue.closed.authored']);
+  });
+
+  it('pauses cleanly with resumable cursor on Search 403 secondary rate limit', async () => {
+    const transport: Transport = async () => ({
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '19' },
+      data: { message: 'secondary rate limit' },
+    });
+    const paused = await drain((c) => accountCommitsCollector(c, opts()), transport);
+    expect(paused.paused).toBe(true);
+    expect(paused.cursor).toBeTruthy();
   });
 });

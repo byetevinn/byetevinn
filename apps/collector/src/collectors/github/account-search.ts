@@ -50,6 +50,8 @@ export function splitIsoRange(from: string, to: string): [string, string] | null
   return [iso(mid), iso(mid + 1000)];
 }
 
+const IsoOffset = z.iso.datetime({ offset: true });
+
 export const IssueSearchSchema = z.object({
   total_count: z.number().int().min(0),
   incomplete_results: z.boolean(),
@@ -58,11 +60,11 @@ export const IssueSearchSchema = z.object({
       id: z.number(),
       number: z.number().int().positive(),
       repository_url: z.string(),
-      created_at: z.iso.datetime(),
-      updated_at: z.iso.datetime(),
-      closed_at: z.iso.datetime().nullable().optional(),
+      created_at: IsoOffset,
+      updated_at: IsoOffset,
+      closed_at: IsoOffset.nullable().optional(),
       user: z.object({ login: z.string() }).nullable(),
-      pull_request: z.object({ merged_at: z.iso.datetime().nullable().optional() }).optional(),
+      pull_request: z.object({ merged_at: IsoOffset.nullable().optional() }).optional(),
     }),
   ),
 });
@@ -71,10 +73,27 @@ export const ReviewsListSchema = z.array(
   z.object({
     id: z.number(),
     state: z.string().optional(),
-    submitted_at: z.iso.datetime().nullable().optional(),
+    submitted_at: IsoOffset.nullable().optional(),
     user: z.object({ login: z.string() }).nullable(),
   }),
 );
+
+export const toUtcIso = (ts: string): string => iso(Date.parse(ts));
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(t);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+}
 
 export const repoFullNameFromApiUrl = (url: string): string | undefined =>
   /\/repos\/([^/]+\/[^/]+)$/.exec(url)?.[1];
@@ -114,6 +133,7 @@ export async function stepSearchWindow<T>(opts: SearchPageOpts<T>): Promise<Coll
     };
   }
   let data: { total_count: number; incomplete_results: boolean; items: T[] };
+  let headers: Record<string, string> = {};
   try {
     const res = await opts.client.rest(
       opts.url,
@@ -122,8 +142,12 @@ export async function stepSearchWindow<T>(opts: SearchPageOpts<T>): Promise<Coll
       { signal: opts.signal },
     );
     data = res.data;
+    headers = res.headers;
   } catch (e) {
-    if (e instanceof GithubError && e.kind === 'budget-exhausted') {
+    if (
+      e instanceof GithubError &&
+      (e.kind === 'budget-exhausted' || e.kind === 'rate-limited' || e.status === 403)
+    ) {
       stack.push(slice);
       return {
         events: [],
@@ -155,6 +179,19 @@ export async function stepSearchWindow<T>(opts: SearchPageOpts<T>): Promise<Coll
   const ceiling = Math.min(data.total_count, HARD_CAP);
   if (slice.page * PER_PAGE < ceiling && data.items.length > 0) {
     stack.push({ ...slice, page: slice.page + 1 });
+  }
+  if (
+    headers['x-ratelimit-remaining'] !== undefined &&
+    Number(headers['x-ratelimit-remaining']) <= 2 &&
+    headers['x-ratelimit-reset'] !== undefined
+  ) {
+    const waitMs = Math.min(
+      65_000,
+      Math.max(0, Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000),
+    );
+    await sleepAbortable(waitMs, opts.signal);
+  } else if (headers['x-ratelimit-limit'] === '30') {
+    await sleepAbortable(3100, opts.signal);
   }
   return { events: out.events, remove: [], gaps, cursor: packSearchCursor(stack) };
 }
