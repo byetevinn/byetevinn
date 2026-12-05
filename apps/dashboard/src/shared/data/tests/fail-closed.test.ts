@@ -181,4 +181,22 @@ describe('F46: status is the evidence of validity (fail closed)', () => {
     );
     expect(res).toMatchObject({ stale: true, errorCode: 'STATUS_MISMATCH' });
   });
+
+  it('bootstrap of an empty `generated` (status never + invalidated, zero digest, no files) shows no data and never zeros', async () => {
+    const zero = '0'.repeat(64);
+    const empty = {
+      schemaVersion: '1.0.0',
+      status: 'never',
+      lastPublicationAt: null,
+      snapshotSha256: zero,
+      invalidated: true,
+    };
+    const manifest = { schemaVersion: '1.0.0', snapshotSha256: zero, files: {} };
+    const fetchImpl = server({ [urls.statusUrl]: json(empty), [urls.manifestUrl]: json(manifest) });
+    // Even when a previously validated snapshot exists, an invalidated status never keeps it.
+    for (const previous of [null, real()]) {
+      const res = await loadPublicDataset({ ...urls, fetchImpl }, previous);
+      expect(res).toMatchObject({ status: 'blocked', errorCode: 'INVALIDATED', dataset: null });
+    }
+  });
 });
