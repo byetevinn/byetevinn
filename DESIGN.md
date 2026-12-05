@@ -6,9 +6,25 @@ Fonte de verdade visual: [design system existente](docs/design/design-system.md)
 
 - Engineering Analytics Premium: precisão de um instrumento de engenharia, composição sóbria, leitura rápida e identidade própria. Referências de princípios: GitHub Primer, Linear, Vercel Analytics, Raycast e Stripe; nunca copiar layouts ou identidades.
 - Priorize hierarquia de informação, espaços consistentes, tipografia do sistema, números tabulares e visualização que ajude a entender atividade, entregas, cobertura e tendências.
-- Evite excesso de cards, gradientes, glassmorphism, badges decorativos, efeitos de digitação, ícones repetitivos e animações sem função. Agrupe informações por objetivo e não por decoração.
+- Evite excesso de cards, gradientes difusos, glassmorphism generalizado, badges decorativos, efeitos de digitação, ícones repetitivos e animações sem função. Agrupe informações por objetivo e não por decoração.
 - Use a paleta existente, com acentos semânticos. Não crie hexadecimais dispersos nem dependências de fontes ou ícones remotos.
 - Preserve filtros, URLs compartilháveis, exportações, conteúdo EN/PT-BR, estados de dados e proveniência. Nunca invente sparklines, percentuais ou dados faltantes; diferencie zero observado, parcial, indisponível, suprimido e futuro.
+
+## Tech Glass (tech-glass-20261204)
+
+Acabamento óptico contido sobre a identidade GitHub, sem redesign estrutural. Implementação em `apps/dashboard/src/shared/styles/glass.css`, sobre os tokens existentes (`--surface`, `--border`, `--accent`) e `METRIC_VISUAL_CATALOG`; não há paleta paralela nem hexadecimais dispersos.
+
+| Nível         | Superfície                                                                                                                                                      | Uso                                                                |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Base          | `--bg` (com atmosfera quase invisível no topo/fundo, quando aplicada)                                                                                           | Fundo da página                                                    |
+| Painel sólido | `--surface` opaco                                                                                                                                               | Gráficos, tabelas, dados densos: sempre neutros e opacos, sem blur |
+| KPI vidro     | `.ui-kpi`: `--surface` a 78% (escuro) / 82% (claro) + blur 10px, hairline superior, halo semântico (`--kpi-tint`, 9–11%) perto do ícone, reflexo local opcional | Somente cartões de métrica                                         |
+| Controle      | `.ui-control`                                                                                                                                                   | Botões, seletores, chips                                           |
+
+- Vidro seletivo: só o KPI. Fallback sólido (`--surface`) sem `backdrop-filter`, em `forced-colors` (Canvas, sem halo/reflexo) e a halo/reflexo estáticos em movimento reduzido.
+- O reflexo segue o cursor apenas com mouse (`(hover: hover) and (pointer: fine)`), via `--mx/--my` escritas direto no elemento (sem estado React por frame, sem listener global, sem tilt 3D, sem loop). Cartão não clicável não ganha cursor pointer nem elevação.
+- Contraste WCAG 2.2 AA preservado: o halo nunca passa de 11% de mistura e fica atrás do texto; o valor e rótulos usam `--text`/`--text-muted` já validados.
+- Durações: feedback ~120 ms, hover/reflexo ~180 ms (`--dur-sheen`), abas ~200 ms, popovers ~220 ms; contadores 250–450 ms e transições de dados inalterados.
 
 ## Movimento
 

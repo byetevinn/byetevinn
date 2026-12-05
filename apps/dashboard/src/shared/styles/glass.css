@@ -1,0 +1,112 @@
+/*
+ * Tech Glass layer (tech-glass-20261204). Surface hierarchy, from quiet to lit:
+ *   base (--bg) → solid panel (--surface: charts, tables, dense data) → KPI glass (.ui-kpi) → control (.ui-control).
+ * Glass is only for the KPI cards: a translucent tint of --surface, a directional hairline, a halo
+ * derived from the metric's semantic colour (--kpi-tint, from METRIC_VISUAL_CATALOG) and an optional
+ * local reflection. Charts and tables stay solid. Every effect has a solid, static fallback.
+ */
+:root,
+[data-theme='dark'] {
+  --glass-alpha: 78%;
+  --glass-blur: 10px;
+  --glass-hairline: rgba(255, 255, 255, 0.07);
+  --glass-shadow: 0 1px 2px rgba(1, 4, 9, 0.5), 0 8px 20px -12px rgba(1, 4, 9, 0.7);
+  --glass-halo: 11%;
+  --glass-sheen: rgba(255, 255, 255, 0.05);
+  --dur-sheen: 180ms;
+}
+
+[data-theme='light'] {
+  --glass-alpha: 82%;
+  --glass-hairline: rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 1px 2px rgba(31, 35, 40, 0.06), 0 8px 20px -14px rgba(31, 35, 40, 0.22);
+  --glass-halo: 9%;
+  --glass-sheen: rgba(255, 255, 255, 0.55);
+}
+
+.ui-kpi {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--surface); /* solid fallback */
+  box-shadow:
+    inset 0 1px 0 var(--glass-hairline),
+    var(--glass-shadow);
+}
+
+/* Halo near the icon (top-left) and local reflection (follows the cursor on fine pointers only). */
+.ui-kpi::before,
+.ui-kpi::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ui-kpi::before {
+  background: radial-gradient(
+    120px 90px at 32px 30px,
+    color-mix(in srgb, var(--kpi-tint, var(--accent)) var(--glass-halo), transparent),
+    transparent 75%
+  );
+}
+
+.ui-kpi::after {
+  opacity: 0;
+  background: radial-gradient(
+    160px 120px at var(--mx, 24%) var(--my, 0%),
+    var(--glass-sheen),
+    transparent 70%
+  );
+  transition: opacity var(--dur-sheen) var(--ease-out);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .ui-kpi {
+    background-color: color-mix(in srgb, var(--surface) var(--glass-alpha), transparent);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.15);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-kpi:hover::after {
+    opacity: 1;
+  }
+}
+
+/* Icon micro-container: tinted from the same semantic colour; decorative, never a button. */
+.ui-kpi-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-block: -3px;
+  border-radius: 8px;
+  background-color: color-mix(in srgb, var(--kpi-tint, var(--accent)) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kpi-tint, var(--accent)) 24%, transparent);
+}
+
+@media (forced-colors: active) {
+  .ui-kpi {
+    background-color: Canvas;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  .ui-kpi::before,
+  .ui-kpi::after {
+    display: none;
+  }
+  .ui-kpi-icon {
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-kpi::after {
+    display: none;
+  }
+}
