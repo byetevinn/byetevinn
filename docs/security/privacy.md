@@ -40,11 +40,19 @@ Política conservadora e documentada; **não** há garantia formal de privacidad
 
 ## Autorizações
 
-| Item                                     | Estado                                           |
-| ---------------------------------------- | ------------------------------------------------ |
-| Coleta de fontes públicas                | permitida                                        |
-| Coleta de fontes privadas                | **não autorizada** — pendente do mantenedor (#7) |
-| Divulgação agregada de métricas privadas | **não autorizada** — pendente do mantenedor      |
+| Item                                                 | Estado                                                                                                     |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Coleta de fontes públicas e atividade própria        | **autorizada** pelo mantenedor (05/12/2026) — escopo `collect[]` com credencial read-only                  |
+| Coleta de fontes privadas especificamente permitidas | **autorizada pelo titular** (05/12/2026), sujeita às políticas de terceiros/organizações                   |
+| Divulgação pública agregada (públicas + privadas)    | **autorizada** pelo mantenedor (05/12/2026) sem revelar identidades/projetos privados; ativação na Wave 04 |
+| Granularidade diária privada                         | **não autorizada** (apenas períodos amplos em publicação; detalhe diário privado permanece proibido)       |
+| Calendário oficial (`officialAggregate`)             | **`withheld`** na publicação se origem mista não verificável; uso local separado                           |
+
+### Registro de consentimento, modelo de ameaças e fronteira de artefatos (05/12/2026)
+
+- **Consentimento explícito**: o mantenedor autorizou em 05/12/2026 (`#7`) a coleta local/recorrente de sua própria atividade e a divulgação pública exclusivamente de contagens/agregados de fontes públicas e privadas especificamente permitidas em `disclose[]` e `baselines`, sem revelar quais projetos privados existem ou em quais trabalha. A autorização do titular **não** substitui políticas de terceiros ou organizações.
+- **Isolamento absoluto do estado privado**: `state.sqlite`, sidecars (`-wal`, `-shm`), `backups/`, `authorization.json`, chaves e logs brutos nunca entram em Git público (inclusive refs/histórico), Actions logs/artifacts/cache, bundle/source maps, CSV/JSON/SVG/Pages ou banco público. Todo artefato público é construído **do zero** exclusivamente via catálogo fechado e gate (`publishDataset`), jamais por cópia ou sanitização ad-hoc do banco interno.
+- **Modelo de ameaças e inferência**: o gate considera risco de inferência por diferença entre fontes públicas/privadas/totais, sobreposição de períodos, comparação entre snapshots e categorias raras (aplicando `minCount`, arredondamento de linguagens, supressão cruzada de relações/derivados e proibição de granularidade diária privada). Não se alega anonimato absoluto; na dúvida ou risco de identificação, a publicação falha fechado.
 
 ## Snapshots, invalidação e limites
 
