@@ -10,7 +10,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BarChart3, LineChart as LineIcon, Table as TableIcon } from 'lucide-react';
+import { Table as TableIcon } from 'lucide-react';
+import { ChartTypeToggle } from './ChartTypeToggle.js';
 import type { SeriesPoint } from '../data/metrics-helpers.js';
 import { formatNumber, tr, type Lang } from '../i18n/i18n.js';
 
@@ -136,34 +137,7 @@ export function TimeSeriesChart({
         </h3>
         <div className="flex items-center gap-1">
           {onChartTypeChange && (
-            <>
-              <button
-                type="button"
-                onClick={() => onChartTypeChange('bar')}
-                aria-pressed={chartType === 'bar'}
-                className="ui-control ui-press inline-flex min-h-11 items-center gap-1 rounded border px-2 py-1 text-xs sm:min-h-8"
-                style={{
-                  borderColor: chartType === 'bar' ? 'var(--accent)' : 'var(--border)',
-                  color: chartType === 'bar' ? 'var(--accent)' : 'var(--text-muted)',
-                }}
-              >
-                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                {tr(lang, 'chart.bar')}
-              </button>
-              <button
-                type="button"
-                onClick={() => onChartTypeChange('line')}
-                aria-pressed={chartType === 'line'}
-                className="ui-control ui-press inline-flex min-h-11 items-center gap-1 rounded border px-2 py-1 text-xs sm:min-h-8"
-                style={{
-                  borderColor: chartType === 'line' ? 'var(--accent)' : 'var(--border)',
-                  color: chartType === 'line' ? 'var(--accent)' : 'var(--text-muted)',
-                }}
-              >
-                <LineIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                {tr(lang, 'chart.line')}
-              </button>
-            </>
+            <ChartTypeToggle lang={lang} value={chartType} onChange={onChartTypeChange} />
           )}
           <button
             type="button"

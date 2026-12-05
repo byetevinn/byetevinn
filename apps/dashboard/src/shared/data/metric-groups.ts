@@ -1,28 +1,17 @@
 import type { MetricId } from '@byetevinn/contracts';
 
-/** Discrete, non-overlapping events that may be added together as "selected events". */
-export const GROUPABLE_EVENTS: readonly MetricId[] = [
-  'commitsObserved',
-  'prsCreated',
-  'issuesCreated',
-  'reviewsSubmitted',
-];
-
 export type GroupMode = 'grouped' | 'separate';
 
-export type GroupBlock =
-  | 'single'
-  | 'official_mixed'
-  | 'overlapping_states'
-  | 'mixed_units'
-  | 'not_additive'
-  | 'unavailable';
-
-export interface GroupEligibility {
-  ok: boolean;
-  /** Why the grouped mode is unavailable (null when ok). */
-  reason: GroupBlock | null;
-}
+/** Scale family: series of one panel share a Y axis; panels never mix incompatible scales. */
+export type PanelId =
+  | 'counts'
+  | 'lines'
+  | 'activity'
+  | 'pull_requests'
+  | 'issues'
+  | 'lines_changes'
+  | 'lines_volume'
+  | `unit:${string}`;
 
 export type MetricUnit =
   | 'contributions'
@@ -38,52 +27,33 @@ export type MetricUnit =
   | 'commits_per_day'
   | 'prs_per_week';
 
-const OVERLAPPING = new Set<MetricId>([
-  'prsMergedAuthored',
-  'prsClosedUnmerged',
-  'prsMergedByMe',
-  'issuesClosedAuthored',
-  'issuesClosedByMe',
-]);
-const LINE_FAMILY = new Set<MetricId>([
-  'linesAdded',
-  'linesRemoved',
-  'linesModified',
-  'netGrowth',
-  'rawVolume',
-  'adjustedVolume',
-  'excludedVolume',
-]);
-const RATE_OR_STREAK = new Set<MetricId>([
-  'activeDays',
-  'currentStreak',
-  'longestStreak',
-  'mergeRate',
-  'medianPrCycleSeconds',
-  'medianIssueResolutionSeconds',
-  'avgContributionsPerDay',
-  'avgCommitsPerActiveDay',
-  'avgPrsPerWeek',
-]);
+const PANELS: Partial<Record<MetricId, PanelId>> = {
+  officialContributions: 'activity',
+  commitsObserved: 'activity',
+  reviewsSubmitted: 'activity',
+  prsCreated: 'pull_requests',
+  prsMergedAuthored: 'pull_requests',
+  prsMergedByMe: 'pull_requests',
+  prsClosedUnmerged: 'pull_requests',
+  issuesCreated: 'issues',
+  issuesClosedAuthored: 'issues',
+  issuesClosedByMe: 'issues',
+  linesAdded: 'lines_changes',
+  linesRemoved: 'lines_changes',
+  linesModified: 'lines_changes',
+  netGrowth: 'lines_changes',
+  rawVolume: 'lines_volume',
+  adjustedVolume: 'lines_volume',
+  excludedVolume: 'lines_volume',
+};
 
 /**
- * Grouping adds only compatible discrete events (commits observed, PRs created, issues created,
- * reviews submitted). Official contributions, unique PR/issue outcomes, line counts (raw/adjusted/
- * excluded overlap) and non-additive metrics are never summed with anything.
+ * Visual grouping only (never arithmetic): which metrics may share a chart and a Y axis. Counts of
+ * activity (official contributions, commits, reviews) share a count scale WITHOUT being added;
+ * every other unit keeps its own panel so magnitudes are not flattened against each other.
  */
-export function groupEligibility(ids: readonly MetricId[]): GroupEligibility {
-  if (ids.length < 2) return { ok: false, reason: 'single' };
-  if (ids.includes('officialContributions')) return { ok: false, reason: 'official_mixed' };
-  if (ids.some((i) => RATE_OR_STREAK.has(i))) return { ok: false, reason: 'not_additive' };
-  if (ids.some((i) => OVERLAPPING.has(i) || LINE_FAMILY.has(i))) {
-    return {
-      ok: false,
-      reason: ids.every((i) => LINE_FAMILY.has(i)) ? 'overlapping_states' : 'mixed_units',
-    };
-  }
-  return ids.every((i) => GROUPABLE_EVENTS.includes(i))
-    ? { ok: true, reason: null }
-    : { ok: false, reason: 'mixed_units' };
+export function panelOf(metric: MetricId): PanelId {
+  return PANELS[metric] ?? `unit:${unitOf(metric)}`;
 }
 
 export function unitOf(metric: MetricId): MetricUnit {
@@ -121,4 +91,47 @@ export function unitOf(metric: MetricId): MetricUnit {
     default:
       return 'lines';
   }
+}
+
+/** Coarse family: counts of work (activity, PRs, issues) or lines of code; anything else is its own unit. */
+const coarseOf = (metric: MetricId): PanelId => {
+  const fine = panelOf(metric);
+  if (fine === 'activity' || fine === 'pull_requests' || fine === 'issues') return 'counts';
+  if (fine === 'lines_changes' || fine === 'lines_volume') return 'lines';
+  return fine;
+};
+
+/** Above this many series a coarse family is split into its finer scale families to stay legible. */
+export const MAX_SERIES_PER_CHART = 6;
+
+export interface LayoutGroup<T> {
+  key: string;
+  panel: PanelId;
+  items: T[];
+}
+
+/**
+ * Chart layout for a selection. Separate: one chart per metric. Grouped: individual series of one
+ * scale family drawn together (first-appearance order); a family with too many series is split into
+ * finer families so nothing is flattened or unreadable. No values are combined in either mode.
+ */
+export function layoutGroups<T extends { id: MetricId }>(
+  items: readonly T[],
+  mode: GroupMode,
+): LayoutGroup<T>[] {
+  const place = (list: readonly T[], panelFor: (id: MetricId) => PanelId): LayoutGroup<T>[] => {
+    const out: LayoutGroup<T>[] = [];
+    for (const it of list) {
+      const panel = mode === 'separate' ? panelOf(it.id) : panelFor(it.id);
+      const key = mode === 'separate' ? it.id : panel;
+      const g = out.find((x) => x.key === key);
+      if (g) g.items.push(it);
+      else out.push({ key, panel, items: [it] });
+    }
+    return out;
+  };
+  if (mode === 'separate') return place(items, panelOf);
+  return place(items, coarseOf).flatMap((g) =>
+    g.items.length > MAX_SERIES_PER_CHART ? place(g.items, panelOf) : [g],
+  );
 }

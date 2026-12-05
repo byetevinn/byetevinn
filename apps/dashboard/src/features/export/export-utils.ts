@@ -11,7 +11,12 @@ export { sanitizeCsvCell } from './csv-cell.js';
 export { requestOf, selectionFor } from '../activity/selection.js';
 import { selectionFor } from '../activity/selection.js';
 
-const scopeLabel = (d: PublicDataset): string => (d.synthetic ? 'synthetic-preview' : d.dataScope);
+const scopeLabel = (d: PublicDataset): string =>
+  d.synthetic
+    ? 'synthetic-preview'
+    : d.activityScope
+      ? `${d.dataScope}:${d.activityScope}`
+      : d.dataScope;
 
 const ALLOWED_COMPARE = new Set([
   'none',
@@ -153,6 +158,8 @@ export function buildJsonExport(
     methodologyVersion: dataset.methodologyVersion,
     synthetic: dataset.synthetic,
     dataScope: dataset.dataScope,
+    ...(dataset.activityScope ? { activityScope: dataset.activityScope } : {}),
+    ...(dataset.localOnly ? { localOnly: true as const } : {}),
     displayTimezone: dataset.displayTimezone,
     referenceDate: sel.referenceDate,
     filters: {

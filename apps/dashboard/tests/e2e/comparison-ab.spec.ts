@@ -16,7 +16,7 @@ for (const [lang, t] of [
     await expect(chart).toHaveAttribute('aria-label', new RegExp(`^${t.title}`));
     // Two series (A solid, B dashed/translucent) are drawn even though the chart granularity is monthly.
     await expect(chart.locator('.recharts-bar').first()).toBeVisible();
-    await expect(chart.locator('.recharts-legend-item')).toHaveCount(2);
+    await expect(chart.locator('[data-legend]')).toHaveCount(2);
 
     await chart.getByRole('button', { name: new RegExp(t.table, 'i') }).click();
     const rows = chart.locator('tbody tr');

@@ -41,9 +41,10 @@ export const HELP_KEYS: Record<Lang, Record<string, string>> = {
     'help.compare.l':
       'Totals are real. The percentage needs a positive reference total (B): with zero or negative B it is not shown. When the periods last a different number of days, compare the daily averages. An open period (today) is shown as observed, never compared as complete.',
     'help.mode.t': 'Grouped and separate series',
-    'help.mode.s': 'Grouped adds compatible events into one series; separate keeps one per metric.',
+    'help.mode.s':
+      'Grouped draws the series together by scale; separate draws one chart per metric.',
     'help.mode.l':
-      'Only commits observed, PRs created, issues created and reviews submitted can be added, as "Selected events" (not unique deliveries or official contributions). Metrics with other units or overlapping states stay separate, in their own charts.',
+      'Any metrics can be shown in either mode. Nothing is added up: each metric keeps its own series, totals and export. Grouped puts series of the same scale in one chart (for example PRs created and merged, or lines added and removed); metrics with very different scales get their own chart with a labelled axis. Click a legend entry to hide or show a series for now; the selection and the export do not change.',
     'help.status.t': 'Zero, partial, n/a and suppressed',
     'help.status.s': 'Zero is observed. n/a means not available. Partial is an open period.',
     'help.status.l':
@@ -96,9 +97,9 @@ export const HELP_KEYS: Record<Lang, Record<string, string>> = {
       'Os totais são reais. O percentual exige total de referência (B) positivo: com B zero ou negativo ele não aparece. Se os períodos têm durações diferentes, compare as médias diárias. Período aberto (hoje) aparece como observado, nunca comparado como completo.',
     'help.mode.t': 'Séries agrupadas e separadas',
     'help.mode.s':
-      'Agrupadas somam eventos compatíveis numa série; separadas mantêm uma por métrica.',
+      'Agrupadas desenham as séries juntas por escala; separadas desenham um gráfico por métrica.',
     'help.mode.l':
-      'Só commits observados, PRs criados, issues criadas e reviews enviados podem ser somados, como "Eventos selecionados" (não são entregas únicas nem contribuições oficiais). Métricas de outras unidades ou estados sobrepostos ficam separadas, em gráficos próprios.',
+      'Qualquer métrica pode ser vista nos dois modos. Nada é somado: cada métrica mantém sua série, seus totais e sua exportação. Agrupadas põe séries da mesma escala no mesmo gráfico (por exemplo PRs criados e integrados, ou linhas adicionadas e removidas); métricas de escalas muito diferentes ganham gráfico próprio com eixo rotulado. Clique numa entrada da legenda para ocultar ou mostrar a série por ora; a seleção e a exportação não mudam.',
     'help.status.t': 'Zero, parcial, n/d e suprimido',
     'help.status.s': 'Zero é observado. n/d significa indisponível. Parcial é período aberto.',
     'help.status.l':

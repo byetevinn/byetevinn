@@ -44,7 +44,7 @@ export function comparisonSeriesFor(
   if (filters.compare === 'none') return [];
   const multi = buildMultiComparison(dataset, filters, granularity);
   if (!multi) return [];
-  return multi.groups.flatMap((g) => g.series.map((s) => toExport(s, multi.mode)));
+  return multi.groups.flatMap((g) => g.items.map((s) => toExport(s, multi.mode)));
 }
 
 /** Per-series summary rows plus one row per aligned point (A/B real dates), same 29 columns. */
