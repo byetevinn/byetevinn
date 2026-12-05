@@ -57,10 +57,12 @@ test.describe('activity explorer: URL state, reload and history navigation', () 
   }) => {
     await page.goto('/?area=activity&granularity=month&range=month&month=2026-01');
     await expect(page).toHaveURL(/range=month/);
+    await page.getByRole('button', { name: /^Period details/ }).click();
     await expect(page.getByText(/Requested period/)).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(/month=2026-01/);
+    await page.getByRole('button', { name: /^Period details/ }).click();
     await expect(page.getByText(/Requested period/)).toBeVisible();
 
     await page.getByRole('button', { name: /^Range:/i }).click();

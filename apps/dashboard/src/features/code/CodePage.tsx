@@ -14,7 +14,8 @@ import { buildSeries, formatMetricValue } from '../../shared/data/metrics-helper
 import { formatNumber, metricLabel, tr, type Lang } from '../../shared/i18n/i18n.js';
 import { DateRangePicker } from '../../shared/ui/date-picker/DateRangePicker.js';
 import { MetricCard } from '../../shared/ui/MetricCard.js';
-import { resolveOverviewPeriod } from '../overview/overview-period.js';
+import { PeriodInProgress } from '../../shared/ui/PeriodInProgress.js';
+import { periodAxes, resolveOverviewPeriod } from '../overview/overview-period.js';
 
 interface CodePageProps {
   dataset: PublicDataset;
@@ -38,6 +39,7 @@ export function CodePage({ dataset, lang }: CodePageProps) {
   const pickerVal = ovpToSelection(ovp, bounds);
   const activePeriod = resolveOverviewPeriod(dataset, ovp);
   const history = activePeriod.row;
+  const open = periodAxes(dataset, activePeriod).open;
   const raw = formatMetricValue(lang, 'rawVolume', history?.metrics.rawVolume).raw;
   const excl = formatMetricValue(lang, 'excludedVolume', history?.metrics.excludedVolume).raw;
   const exclPct = raw !== null && raw > 0 && excl !== null ? (excl / raw) * 100 : null;
@@ -69,6 +71,7 @@ export function CodePage({ dataset, lang }: CodePageProps) {
               {metricLabel(lang, 'excludedVolume')}: {formatNumber(lang, exclPct, 1)}%
             </span>
           )}
+          {open && <PeriodInProgress lang={lang} />}
           <DateRangePicker
             lang={lang}
             dataset={dataset}
@@ -95,7 +98,13 @@ export function CodePage({ dataset, lang }: CodePageProps) {
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {AUTHORIAL_IDS.map((id) => (
-              <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+              <MetricCard
+                key={id}
+                lang={lang}
+                id={id}
+                value={history?.metrics[id]}
+                sharedOpen={open}
+              />
             ))}
           </div>
 
@@ -108,7 +117,13 @@ export function CodePage({ dataset, lang }: CodePageProps) {
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {VOLUME_IDS.map((id) => (
-                <MetricCard key={id} lang={lang} id={id} value={history?.metrics[id]} />
+                <MetricCard
+                  key={id}
+                  lang={lang}
+                  id={id}
+                  value={history?.metrics[id]}
+                  sharedOpen={open}
+                />
               ))}
             </div>
           </section>

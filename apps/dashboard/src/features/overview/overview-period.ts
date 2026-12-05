@@ -209,3 +209,17 @@ export function kpiComparison(dataset: PublicDataset, metric: MetricId, period: 
     ? comparePeriodsSafe(dataset, metric, period.key, period.previousKey)
     : null;
 }
+
+export interface PeriodAxes {
+  /** The civil period is still open (its end reaches the snapshot reference date). */
+  open: boolean;
+  /** The period is closed but the published data does not cover all of it: a coverage matter. */
+  gap: boolean;
+}
+
+/** Separates "period in progress" (calendar axis) from "published data missing" (coverage axis). */
+export function periodAxes(dataset: PublicDataset, period: OverviewPeriod): PeriodAxes {
+  const partial = period.row?.state === 'partial';
+  const reachesRef = !!period.interval && period.interval.end >= localDate(dataset.generatedAt);
+  return { open: partial && reachesRef, gap: partial && !reachesRef };
+}
