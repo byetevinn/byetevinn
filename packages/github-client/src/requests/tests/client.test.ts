@@ -278,12 +278,45 @@ describe('error surfaces (F02)', () => {
     expect(t.byResource.core).toMatchObject({ requests: 1, retries: 0, failures: 1 });
   });
 
-  it('evicts oldest entry in bounded ETag store', () => {
-    const store = createMemoryEtagStore([], 2);
-    store.set('a', { etag: '"1"', data: 1 });
-    store.set('b', { etag: '"2"', data: 2 });
-    store.set('c', { etag: '"3"', data: 3 });
+  it('evicts oldest entry in bounded ETag store by count, bytes, and TTL', () => {
+    let nowMs = 1_000;
+    const store = createMemoryEtagStore([], {
+      maxEntries: 5,
+      maxTotalBytes: 160,
+      maxEntryBytes: 100,
+      ttlMs: 1_000,
+      now: () => nowMs,
+    });
+    store.set('a', { etag: '"1"', data: 'x'.repeat(20) });
+    store.set('b', { etag: '"2"', data: 'y'.repeat(20) });
+    store.set('c', { etag: '"3"', data: 'z'.repeat(20) });
     expect(store.get('a')).toBeUndefined();
     expect(store.entries?.().map(([k]) => k)).toEqual(['b', 'c']);
+    // Oversized single entry is rejected without evicting valid entries
+    store.set('huge', { etag: '"4"', data: 'w'.repeat(200) });
+    expect(store.get('huge')).toBeUndefined();
+    expect(store.entries?.().map(([k]) => k)).toEqual(['b', 'c']);
+    // Expired entries are evicted on read/entries
+    nowMs += 1_000;
+    expect(store.get('b')).toBeUndefined();
+    expect(store.entries?.()).toEqual([]);
+  });
+
+  it('persists minimized parsed.data in ETag store and evicts corrupt 304 cache fail-closed', async () => {
+    const store = createMemoryEtagStore();
+    const { transport } = scripted([
+      { status: 200, headers: { etag: '"e1"' }, data: { n: 1, secretRawField: 'drop-me' } },
+      { status: 304, headers: { etag: '"e1"' }, data: null },
+    ]);
+    const c = createGithubClient({ transport, etagStore: store, env: noSleep });
+    const first = await c.rest('/min', undefined, schema);
+    expect(first.data).toEqual({ n: 1 });
+    const stored = store.entries?.()[0]?.[1];
+    expect(stored?.data).toEqual({ n: 1 });
+    // Corrupt/incompatible schema on 304 fails closed and clears the stale entry
+    await expect(c.rest('/min', undefined, z.object({ n: z.string() }))).rejects.toMatchObject({
+      kind: 'invalid-response',
+    });
+    expect(store.entries?.()).toEqual([]);
   });
 });
