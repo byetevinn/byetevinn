@@ -1,4 +1,5 @@
 import type { PublicDataset, SourceId } from '@byetevinn/contracts';
+import type { Telemetry } from '@byetevinn/github-client';
 import { blocked, revoked } from './blocked.js';
 import { openStore, type StateFs } from '@byetevinn/storage';
 import type { SuppressionPolicy } from '@byetevinn/privacy';
@@ -82,6 +83,10 @@ export interface PipelineConfig {
   policy?: SuppressionPolicy | undefined;
   /** Max concurrent source workers during collection (default 1). */
   concurrency?: number;
+  /** Optional API telemetry provider attached to RunReport. */
+  telemetry?: () => Telemetry;
+  /** Optional cleanup/flush hook invoked after collection and publication. */
+  onFinish?: () => Promise<void> | void;
 }
 
 export interface PipelinePhases {
@@ -107,6 +112,7 @@ export interface RunReport {
   reconcile?: ReconcileTotals;
   languagesStatus?: LangCacheStatus;
   phases?: PipelinePhases;
+  telemetry?: Telemetry;
   blocked?: string;
 }
 
@@ -116,13 +122,10 @@ export async function runPipeline(cfg: PipelineConfig): Promise<RunReport> {
   if (cfg.collectors.length === 0) return blocked(cfg, 'no-collectors');
   if (cfg.mode === 'backfill' && !cfg.range) return blocked(cfg, 'range-required');
   const fs = cfg.dryRun ? await cloneToMemory(cfg.fs) : cfg.fs;
+  const { owner, methodologyVersion, now } = cfg;
   let store;
   try {
-    store = await openStore(fs, {
-      owner: cfg.owner,
-      methodologyVersion: cfg.methodologyVersion,
-      now: cfg.now,
-    });
+    store = await openStore(fs, { owner, methodologyVersion, now });
   } catch (e) {
     return blocked(cfg, `state-${errorCode(e)}`);
   }
@@ -141,12 +144,8 @@ async function execute(
   const budget = cfg.sharedBudget ?? createBudget(cfg.budget);
   const concurrency = Math.max(1, Math.floor(cfg.concurrency ?? 1));
   const safeStore = concurrency > 1 ? serializeStoreCommits(store) : store;
-  const ctx: RunCtx = {
-    store: safeStore,
-    budget,
-    now: cfg.now,
-    methodologyVersion: cfg.methodologyVersion,
-  };
+  const { now, methodologyVersion } = cfg;
+  const ctx: RunCtx = { store: safeStore, budget, now, methodologyVersion };
   const baseGeneration = store.manifest().generation;
   const eligible = cfg.sources.filter((s) => cfg.authorization.collect.has(s.id));
   const nowIso = new Date(cfg.now()).toISOString();
@@ -269,6 +268,7 @@ async function execute(
     block = `publication-blocked:${e instanceof PublishStateError ? 'state' : 'privacy'}:${code}`;
   }
   const publishMs = Math.round(performance.now() - tPub);
+  if (cfg.onFinish) await cfg.onFinish();
   const { byCollector, codes } = summarizeOutcomes(
     outcomes,
     languagesFailed ? [languagesStatus] : [],
@@ -289,6 +289,7 @@ async function execute(
     ...(reconcile && { reconcile }),
     ...(cfg.languagesProvider && { languagesStatus }),
     phases: { collectorsMs, stateLoadMs, languagesMs, publishMs },
+    ...(cfg.telemetry && { telemetry: cfg.telemetry() }),
     ...(block && { blocked: block }),
   };
 }
