@@ -93,7 +93,7 @@ async function pages(
         pages: n,
       };
     }
-    if (res.cursor !== null && res.cursor === cursor)
+    if (!res.pausedByBudget && res.cursor !== null && res.cursor === cursor)
       return { status: 'failed', delta, gaps, code: 'no-progress', pages: n };
     delta.push(...(await persist({ res, next: res.cursor })));
     gaps.push(...res.gaps);
