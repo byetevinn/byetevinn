@@ -107,7 +107,7 @@ export function TimeSeriesChart({
 
   return (
     <section
-      className="rounded-lg border p-4"
+      className="ui-panel rounded-lg border p-4"
       style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       aria-label={title}
       data-motion-reduced={reducedMotion ? 'true' : 'false'}
