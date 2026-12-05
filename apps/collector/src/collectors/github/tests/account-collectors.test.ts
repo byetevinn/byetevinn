@@ -263,4 +263,15 @@ describe('account-first Search collectors', () => {
     const full = await drain((c) => accountIssuesCollector(c, opts()), transport);
     expect(full.events.map((e) => e.kind)).toEqual(['issue.created', 'issue.closed.authored']);
   });
+
+  it('pauses cleanly with resumable cursor on Search 403 secondary rate limit', async () => {
+    const transport: Transport = async () => ({
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '19' },
+      data: { message: 'secondary rate limit' },
+    });
+    const paused = await drain((c) => accountCommitsCollector(c, opts()), transport);
+    expect(paused.paused).toBe(true);
+    expect(paused.cursor).toBeTruthy();
+  });
 });

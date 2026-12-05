@@ -144,7 +144,10 @@ export async function stepSearchWindow<T>(opts: SearchPageOpts<T>): Promise<Coll
     data = res.data;
     headers = res.headers;
   } catch (e) {
-    if (e instanceof GithubError && e.kind === 'budget-exhausted') {
+    if (
+      e instanceof GithubError &&
+      (e.kind === 'budget-exhausted' || e.kind === 'rate-limited' || e.status === 403)
+    ) {
       stack.push(slice);
       return {
         events: [],
@@ -188,7 +191,7 @@ export async function stepSearchWindow<T>(opts: SearchPageOpts<T>): Promise<Coll
     );
     await sleepAbortable(waitMs, opts.signal);
   } else if (headers['x-ratelimit-limit'] === '30') {
-    await sleepAbortable(2100, opts.signal);
+    await sleepAbortable(3100, opts.signal);
   }
   return { events: out.events, remove: [], gaps, cursor: packSearchCursor(stack) };
 }
