@@ -4,10 +4,10 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 
 ## Progresso formal (Roadmap v2)
 
-- **Progresso ponderado atual**: **66,52%** (**147 / 221 SP** Fibonacci; **25/37** entregas formalmente aceitas; **74 SP** restantes).
+- **Progresso ponderado atual**: **74,66%** (**165 / 221 SP** Fibonacci; **28/37** entregas formalmente aceitas; **56 SP** restantes).
 - **Baseline histórica v1 (preservada para referência)**: **48,00%** (14/32). Metodologia v1 por frentes preservada apenas como referência histórica.
 - **Estrutura verificada**: **40** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **39** sub-issues diretas de #1 e **93** relações `blocked_by` acíclicas.
-- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **3** · Done: **27** · In review: **8** · Backlog: **2**.
+- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **2** · Done: **30** · In review: **6** · Backlog: **2**.
 
 ## Visão por onda
 
@@ -15,7 +15,7 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 | ------- | -------: | ------: | ----------: | --------------: |
 | Wave 01 |        8 |       8 |          36 |              36 |
 | Wave 02 |       10 |      10 |          71 |              71 |
-| Wave 03 |       13 |       6 |          74 |              32 |
+| Wave 03 |       13 |       9 |          74 |              50 |
 | Wave 04 |        4 |       1 |          29 |               8 |
 | Wave 05 |        2 |       0 |          11 |               0 |
 
@@ -46,9 +46,9 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 |   #22 | W03  | Feature |     P1     |   8 | In review                 | —                                                                      | #21, #133                                                                                             |
 |   #23 | W03  | Feature |     P1     |   3 | In review                 | —                                                                      | #20, #22, #31                                                                                         |
 |   #24 | W03  | Feature |     P1     |   3 | Done                      | —                                                                      | #5, #6                                                                                                |
-|   #25 | W03  | Feature |     P1     |   5 | In review                 | —                                                                      | #132, #133, #134                                                                                      |
-|   #26 | W03  | Feature |     P1     |   8 | In progress               | #139, #146, #148, #151                                                 | #132, #133, #134                                                                                      |
-|   #27 | W03  | Feature |     P1     |   5 | In review                 | —                                                                      | #132, #133, #134                                                                                      |
+|   #25 | W03  | Feature |     P1     |   5 | Done                      | —                                                                      | #132, #133, #134                                                                                      |
+|   #26 | W03  | Feature |     P1     |   8 | Done                      | #139, #146, #148, #151                                                 | #132, #133, #134                                                                                      |
+|   #27 | W03  | Feature |     P1     |   5 | Done                      | —                                                                      | #132, #133, #134                                                                                      |
 |   #28 | W03  | Feature |     P1     |   5 | In review                 | —                                                                      | #31, #131, #132                                                                                       |
 |   #29 | W04  | Feature |     P0     |   8 | In review                 | —                                                                      | #7, #15, #19                                                                                          |
 |   #30 | W04  | Feature |     P0     |   8 | In review                 | —                                                                      | #8, #19, #29                                                                                          |
@@ -93,7 +93,7 @@ flowchart LR
 
 ## Burnup / Burndown e alterações de escopo
 
-Última observação em **2026-12-05**: **221 SP** totais, **147 SP** concluídos, **74 SP** restantes. Com apenas 3 ponto observado, não há série histórica de tendência nem curva ideal/prazo aprovado.
+Última observação em **2026-12-05**: **221 SP** totais, **165 SP** concluídos, **56 SP** restantes. Com apenas 4 ponto observado, não há série histórica de tendência nem curva ideal/prazo aprovado.
 
 - ![Roadmap Burnup](governance/roadmap-burnup.svg)
 - ![Roadmap Burndown](governance/roadmap-burndown.svg)
@@ -103,6 +103,7 @@ flowchart LR
 | 2026-12-04 |      221 |           98 |         123 |    16/37 | Observação consolidada do dia. Baseline inicial da migração v2: 85/213 SP (14/36); antes da ampliação: 98/213 SP (16/36); #162 acrescentou 8 SP. Status de execução dos abertos usa fallback versionado quando campo nativo inacessível. |
 | 2026-12-05 |      221 |          129 |          92 |    22/37 | Marco automático reconciliado: 129/221 SP (22/37 entregas).                                                                                                                                                                              |
 | 2026-12-05 |      221 |          147 |          74 |    25/37 | Marco automático reconciliado: 147/221 SP (25/37 entregas).                                                                                                                                                                              |
+| 2026-12-05 |      221 |          165 |          56 |    28/37 | Marco automático reconciliado: 165/221 SP (28/37 entregas).                                                                                                                                                                              |
 
 ### Histórico de escopo
 
