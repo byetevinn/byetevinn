@@ -131,7 +131,7 @@ describe('check-workflows', () => {
     const runIf = (ctx: Record<string, unknown>) =>
       condition(ifLine!, ctx, { success: true, failure: false });
     const base = {
-      vars: { BYETEVINN_AUTOMATION_ENABLED: '' },
+      vars: { BYETEVINN_AUTOMATION_ENABLED: 'false', BYETEVINN_MANUAL_PUBLISH_ENABLED: 'false' },
       inputs: { dry_run: true },
       github: {
         event_name: 'workflow_dispatch',
@@ -140,24 +140,63 @@ describe('check-workflows', () => {
         event: { repository: { private: true } },
       },
     };
+    // Dry-run on main by byetevinn succeeds even with both flags false
     expect(runIf(base)).toBe(true);
-    expect(runIf({ ...base, github: { ...base.github, ref: 'refs/heads/feat/x' } })).toBe(false);
-    expect(runIf({ ...base, inputs: { dry_run: false } })).toBe(false);
-    expect(runIf({ ...base, github: { ...base.github, event_name: 'schedule' } })).toBe(false);
+    // Non-main branch is ALWAYS blocked, even when BYETEVINN_AUTOMATION_ENABLED is true
     expect(
       runIf({
         ...base,
-        vars: { BYETEVINN_AUTOMATION_ENABLED: 'true' },
-        github: { ...base.github, event: { repository: { private: false } } },
+        vars: { BYETEVINN_AUTOMATION_ENABLED: 'true', BYETEVINN_MANUAL_PUBLISH_ENABLED: 'true' },
+        inputs: { dry_run: false },
+        github: { ...base.github, ref: 'refs/heads/feat/x' },
+      }),
+    ).toBe(false);
+    // Manual publish (dry_run=false) requires BYETEVINN_MANUAL_PUBLISH_ENABLED=true (not AUTOMATION)
+    expect(
+      runIf({
+        ...base,
+        vars: { BYETEVINN_AUTOMATION_ENABLED: 'true', BYETEVINN_MANUAL_PUBLISH_ENABLED: 'false' },
+        inputs: { dry_run: false },
       }),
     ).toBe(false);
     expect(
       runIf({
         ...base,
-        vars: { BYETEVINN_AUTOMATION_ENABLED: 'true' },
+        vars: { BYETEVINN_AUTOMATION_ENABLED: 'false', BYETEVINN_MANUAL_PUBLISH_ENABLED: 'true' },
+        inputs: { dry_run: false },
+      }),
+    ).toBe(true);
+    // Schedule/dispatch requires BYETEVINN_AUTOMATION_ENABLED=true (not just MANUAL_PUBLISH)
+    expect(
+      runIf({
+        ...base,
+        vars: { BYETEVINN_AUTOMATION_ENABLED: 'false', BYETEVINN_MANUAL_PUBLISH_ENABLED: 'true' },
+        github: { ...base.github, event_name: 'schedule' },
+      }),
+    ).toBe(false);
+    expect(
+      runIf({
+        ...base,
+        vars: { BYETEVINN_AUTOMATION_ENABLED: 'true', BYETEVINN_MANUAL_PUBLISH_ENABLED: 'false' },
         github: { ...base.github, event_name: 'schedule' },
       }),
     ).toBe(true);
+    // Untrusted actor on dispatch is blocked
+    expect(
+      runIf({
+        ...base,
+        vars: { BYETEVINN_AUTOMATION_ENABLED: 'true' },
+        github: { ...base.github, event_name: 'repository_dispatch', actor: 'stranger' },
+      }),
+    ).toBe(false);
+    // Public repo is always blocked
+    expect(
+      runIf({
+        ...base,
+        vars: { BYETEVINN_AUTOMATION_ENABLED: 'true', BYETEVINN_MANUAL_PUBLISH_ENABLED: 'true' },
+        github: { ...base.github, event: { repository: { private: false } } },
+      }),
+    ).toBe(false);
   });
 });
 

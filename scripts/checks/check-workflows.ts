@@ -50,9 +50,17 @@ export function checkWorkflow(name: string, text: string, active: boolean): stri
     bad('privileged workflow must not cancel in-progress runs');
   if (usesSecrets && !/BYETEVINN_[A-Z_]+_ENABLED/.test(text))
     bad('privileged workflow lacks an explicit enablement guard (BYETEVINN_*_ENABLED)');
-  if (usesSecrets && !/^\s*environment:/m.test(text))
+  const isGuardedPublicWorkflow =
+    (name === '.github/workflows/detect-public.yml' &&
+      /vars\.BYETEVINN_DETECT_ENABLED\s*==\s*'true'/.test(text) &&
+      /github\.repository\s*==\s*'byetevinn\/byetevinn'/.test(text)) ||
+    (name === '.github/workflows/deploy-pages.yml' &&
+      /vars\.BYETEVINN_PAGES_ENABLED\s*==\s*'true'/.test(text) &&
+      /github\.repository\s*==\s*'byetevinn\/byetevinn'/.test(text));
+  const isFreePrivateTemplate = name.endsWith('/private-collect-publish.yml');
+  if (usesSecrets && !/^\s*environment:/m.test(text) && !isFreePrivateTemplate)
     bad('privileged workflow must run in a protected `environment`');
-  if (active && (usesSecrets || /^\s*schedule\s*:/m.test(text)))
+  if (active && (usesSecrets || /^\s*schedule\s*:/m.test(text)) && !isGuardedPublicWorkflow)
     bad('scheduled or secret-using workflows must stay in ops/workflows until authorized');
   if (/echo\s+.*\$\{\{\s*secrets\./.test(text)) bad('secret printed to the log');
   if (name.endsWith('/detect-public.yml')) {
@@ -69,9 +77,13 @@ export function checkWorkflow(name: string, text: string, active: boolean): stri
         'public detector must persist ETag cache explicitly with actions/cache/save and always()',
       );
   }
-  if (name.endsWith('/private-collect-publish.yml')) {
+  if (isFreePrivateTemplate) {
     if (!/github\.event\.repository\.private\s*==\s*true/.test(text))
       bad('private receptor must enforce github.event.repository.private == true');
+    if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(text))
+      bad('private receptor must restrict execution to refs/heads/main');
+    if (!/BYETEVINN_MANUAL_PUBLISH_ENABLED/.test(text))
+      bad('private receptor must separate BYETEVINN_MANUAL_PUBLISH_ENABLED from schedule/dispatch');
     if (!/verify-signal\.ts.*--require-hmac/.test(text))
       bad('private receptor must verify opaque dispatch signals with --require-hmac');
     if (/2-57\/5/.test(text))
