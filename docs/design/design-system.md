@@ -41,6 +41,10 @@ Tokens em `apps/dashboard/src/shared/styles/glass.css`, derivados de `--surface`
 
 `MetricCard` usa `.ui-kpi` e o microcontainer `.ui-kpi-icon` (26 px, tinta 12% + anel 24%). Gráficos e tabelas continuam sólidos. Ver [DESIGN.md](../../DESIGN.md).
 
+## Logotipos de linguagens (language-icons-20261204)
+
+Área Linguagens: logotipo colorido autêntico à esquerda do nome (18 px, `aria-hidden`), sobre chip neutro (`--logo-bg`/`--logo-ring`) para contraste nos dois temas. Catálogo local versionado em `apps/dashboard/src/features/languages/logos/` (`manifest.json` com origem, versão `v2.18.0`, licença e SHA-256 por arquivo), gerado offline por `scripts/diagnostics/sync-language-logos.ts` a partir da variante _original_ do [Devicon](https://github.com/devicons/devicon) (MIT, © konpa), sem modificar geometria ou cores e sanitizado (sem script, evento, imagem ou recurso externo). Marcas pertencem a seus titulares; Devicon é reprodução de terceiros, não asset oficial de cada linguagem. Resolução determinística por nome canônico/alias Linguist (`resolveLanguage`); cada SVG é um módulo carregado sob demanda (sem CDN, sem download em runtime). Shell genérico = terminal colorido (só `Bash` usa o logo do Bash); Outros/Other = camadas; sem logotipo reconhecido = ícone neutro. Lacunas conhecidas: linguagens sem variante _original_ colorida no Devicon (por exemplo Vue, GraphQL, Less, Objective-C) usam o fallback neutro. Logotipos monocromáticos na forma original (Rust, Crystal, Handlebars, Solidity, TeX) permanecem assim.
+
 ## Tipografia e espaçamento
 
 - **Sans**: `-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif`

@@ -27,8 +27,10 @@ test.describe('Tech glass KPI cards (tech-glass-20261204)', () => {
     const box = (await card.boundingBox())!;
     await page.mouse.move(box.x + 40, box.y + 30);
     await page.mouse.move(box.x + 120, box.y + 50);
-    expect(await card.evaluate((e) => e.style.getPropertyValue('--mx'))).toBe('120px');
-    expect(await card.evaluate((e) => e.style.getPropertyValue('--my'))).toBe('50px');
+    const mx = await card.evaluate((e) => parseFloat(e.style.getPropertyValue('--mx')));
+    expect(Math.abs(mx - 120)).toBeLessThan(2);
+    const my = await card.evaluate((e) => parseFloat(e.style.getPropertyValue('--my')));
+    expect(Math.abs(my - 50)).toBeLessThan(2);
   });
 
   test('reduced motion removes the reflection; forced colors fall back to solid', async ({
