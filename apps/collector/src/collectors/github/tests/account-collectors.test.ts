@@ -88,7 +88,7 @@ describe('account-first Search collectors', () => {
         items: [
           {
             sha: 'sha-org-commit',
-            commit: { author: { date: '2026-10-01T12:00:00Z' } },
+            commit: { author: { date: '2026-10-01T12:00:00-03:00' } },
             author: { login: 'me' },
             committer: { login: 'me' },
           },
