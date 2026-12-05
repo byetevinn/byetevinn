@@ -30,7 +30,7 @@ test.describe('Controls, targets and scroll-padding (#131/#28)', () => {
       await page.waitForLoadState('networkidle');
       const small = await page.evaluate((limit) => {
         return [...document.querySelectorAll('button, a[href], [role=radio]')]
-          .filter((e) => !e.matches('a[href="#main-content"]'))
+          .filter((e) => !e.matches('a[href="#main-content"], .sr-only'))
           .map((e) => ({
             name: (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 30),
             w: e.getBoundingClientRect().width,

@@ -125,7 +125,8 @@ test.describe('Waves 03 technical acceptance (synthetic fixture)', () => {
   test('chart table view, CSV and JSON come from the same selection', async ({ page }) => {
     await page.goto(`${BASE}?area=activity&lang=en&granularity=month&metric=commitsObserved`);
     await expect(page.locator('.recharts-surface').first()).toBeVisible();
-    await page.getByRole('button', { name: /Table view/ }).click();
+    await page.getByRole('button', { name: /(Chart data|Dados do gráfico)/ }).focus();
+    await page.keyboard.press('Enter');
     const rows = page.locator('table tbody tr');
     await expect(rows.first()).toBeVisible();
     const tableRows = await rows.evaluateAll((trs) =>

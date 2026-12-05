@@ -147,8 +147,9 @@ test.describe('Grouped = visual grouping, never a sum (#162, B13)', () => {
           .first()
           .evaluate((e) => e.closest('[stack-id],[stackid]') === null),
       ).toBe(true);
-      await page.getByRole('button', { name: 'Line' }).first().click();
-      await expect(page).toHaveURL(/chart=line/);
+      await page.getByTestId('chart-type').getByRole('button', { name: 'Line' }).click();
+      // line is the default, so the explicit preference leaves the URL
+      await expect(page).not.toHaveURL(/chart=bar/);
       await expect(page.locator('.recharts-line')).toHaveCount(ab ? 6 : 3);
     }
   });
@@ -208,8 +209,9 @@ test.describe('Grouped = visual grouping, never a sum (#162, B13)', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(url('prsCreated,prsMergedAuthored', '&cmode=grouped'));
     await charts(page)
-      .getByRole('button', { name: /Table view/ })
-      .click();
+      .getByRole('button', { name: /(Chart data|Dados do gráfico)/ })
+      .focus();
+    await page.keyboard.press('Enter');
     await expect(charts(page).locator('tbody tr')).toHaveCount(14);
     const dl = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export CSV' }).click();

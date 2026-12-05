@@ -23,7 +23,9 @@ test('monthly commits: zero is drawn at y=0, suppressed stays a gap (large synth
   // The y axis includes 0 and at least one zero month sits exactly on it.
   expect(geo.max).toBeCloseTo(geo.zeroTick!, 0);
 
-  await section.getByRole('button', { name: 'Table view' }).click();
+  const dataBtn = section.getByRole('button', { name: /(Chart data|Dados do gráfico)/ });
+  await dataBtn.focus();
+  await page.keyboard.press('Enter');
   const rows = section.locator('tbody tr');
   const total = await rows.count();
   const zeros = await rows.filter({ hasText: /\d{4}-\d{2}\s*0\s*Zero observed/ }).count();

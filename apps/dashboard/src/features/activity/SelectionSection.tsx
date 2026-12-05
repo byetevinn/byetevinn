@@ -17,22 +17,13 @@ interface Props {
   unavailable: readonly MetricId[];
   chart: ChartPref;
   theme: 'light' | 'dark';
-  onChartTypeChange: (next: ChartPref) => void;
 }
 
 /**
  * Several metrics WITHOUT A/B over one range. Separate: one chart per metric. Grouped: the individual
  * series of one scale family on a common date axis. Each metric keeps its own totals; nothing is summed.
  */
-export function SelectionSection({
-  lang,
-  groups,
-  mode,
-  unavailable,
-  chart,
-  theme,
-  onChartTypeChange,
-}: Props) {
+export function SelectionSection({ lang, groups, mode, unavailable, chart, theme }: Props) {
   return (
     <div className="space-y-4">
       <GroupNote lang={lang} mode={mode} unavailable={unavailable} />
@@ -57,7 +48,6 @@ export function SelectionSection({
                 data={first.points}
                 chartType={chart}
                 color={metricSemanticColor(first.id, theme)}
-                onChartTypeChange={onChartTypeChange}
               />
             </div>
           );
@@ -82,7 +72,6 @@ export function SelectionSection({
               series={series}
               chartType={chart}
               mode="single"
-              onChartTypeChange={onChartTypeChange}
             />
             {stats}
           </div>
