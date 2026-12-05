@@ -34,6 +34,10 @@ on:
         description: 'Início da janela (backfill, AAAA-MM-DD)'
         type: string
         default: ''
+      bootstrap:
+        description: 'Autorizar primeira publicação (bootstrap)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -61,6 +65,7 @@ jobs:
       DRY_RUN_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
       BUDGET_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.budget || '500' }}
       FROM_INPUT: ${{ inputs.from_date }}
+      BOOTSTRAP_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.bootstrap || 'false' }}
       EVENT_NAME: ${{ github.event_name }}
       EVENT_ACTOR: ${{ github.actor }}
       CODE_REF: ${{ vars.BYETEVINN_CODE_SHA }}
@@ -133,11 +138,13 @@ jobs:
         run: |
           args=(--state-dir ../.private-state --budget "$BUDGET_INPUT" --anchor-file ../.private-state/anchor/publication.json --json)
           [ "$DRY_RUN_INPUT" = true ] && args+=(--dry-run)
+          [ "$BOOTSTRAP_INPUT" = true ] && args+=(--bootstrap)
           [ "$MODE_INPUT" = backfill ] && args+=(--from "$FROM_INPUT")
           set +e
           out=$(pnpm --silent "metrics:$MODE_INPUT" "${args[@]}")
           code=$?
           set -e
+          node -e "try{const r=JSON.parse(process.argv[1]);console.log(JSON.stringify({exitCode:r.exitCode,blocked:r.blocked,requests:r.requests,gaps:r.gaps,publish:r.publish}))}catch{console.log('collect_output_non_json')}" "$out"
           written=$(node -e "try{const r=JSON.parse(process.argv[1]);console.log(r.publish?.written?'true':'false')}catch{console.log('false')}" "$out" 2>/dev/null || echo "false")
           pending_json=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir ../.private-state 2>/dev/null || echo '{"pending":false}')
           pending=$(node -e "try{console.log(JSON.parse(process.argv[1]).pending?'true':'false')}catch{console.log('false')}" "$pending_json" 2>/dev/null || echo "false")
