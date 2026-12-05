@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadSealedDataset } from '@byetevinn/privacy';
-import { checkStateSerializationPolicy, createNodeFs } from '@byetevinn/storage';
+import { checkStateSerializationPolicy, openStateFs } from '@byetevinn/storage';
 import {
   runPublisher,
   type PublisherResult,
@@ -164,30 +164,34 @@ export async function runPublish(
   const pin = env['BYETEVINN_PUBLIC_REPO'];
   if (real && !pin)
     throw new Error('BYETEVINN_PUBLIC_REPO (owner/name) is required for real publication');
-  const fs = createNodeFs(resolve(a.state));
-  // Fail-closed F49 gate for real publication writes; emergency withdrawal (`invalidate`) stays unblocked.
-  const policy = checkStateSerializationPolicy(fs, env, {
-    persisting: a.command === 'run',
-    emergencyWithdrawal: a.command === 'invalidate',
-  });
-  if (!policy.allowed) {
-    return {
-      code: EXIT.disabled,
-      message: `${policy.reason} (set BYETEVINN_STATE_SERIALIZED=1 in a serialized runner)`,
-    };
+  const fs = openStateFs(resolve(a.state), env);
+  try {
+    // Fail-closed F49 gate for real publication writes; emergency withdrawal (`invalidate`) stays unblocked.
+    const policy = checkStateSerializationPolicy(fs, env, {
+      persisting: a.command === 'run',
+      emergencyWithdrawal: a.command === 'invalidate',
+    });
+    if (!policy.allowed) {
+      return {
+        code: EXIT.disabled,
+        message: `${policy.reason} (set BYETEVINN_STATE_SERIALIZED=1 in a serialized runner)`,
+      };
+    }
+    const r = await runPublisher({
+      fs,
+      repoDir: resolve(a.repo!),
+      branch: a.branch,
+      ...(key && { sealKey: key }),
+      ...(a.command === 'invalidate' && { invalidateReason: 'manual' as const }),
+      nowIso,
+      dryRun: !real,
+      phase: a.phase,
+      ...(pin && { expectedRepo: pin }),
+    });
+    return describe(r);
+  } finally {
+    await fs.close?.();
   }
-  const r = await runPublisher({
-    fs,
-    repoDir: resolve(a.repo!),
-    branch: a.branch,
-    ...(key && { sealKey: key }),
-    ...(a.command === 'invalidate' && { invalidateReason: 'manual' as const }),
-    nowIso,
-    dryRun: !real,
-    phase: a.phase,
-    ...(pin && { expectedRepo: pin }),
-  });
-  return describe(r);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

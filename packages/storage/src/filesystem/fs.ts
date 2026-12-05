@@ -8,7 +8,10 @@ import { dirname, join, resolve, sep } from 'node:path';
  * writer that lost its lease: the window between the last check and the visible step is a single
  * syscall (or conditional put), not the whole preparation. It throws to abort.
  */
-export type Precommit = () => Promise<void>;
+export type Precommit = (() => Promise<void>) & {
+  /** Optional synchronous fencing descriptor checked inside cross-key transactional adapters. */
+  readonly fencing?: { epoch: () => number; token: string };
+};
 
 /**
  * Minimal filesystem port (rooted, relative POSIX paths). Swappable for fault injection or a remote
@@ -28,6 +31,8 @@ export interface StateFs {
   remove(path: string, precommit?: Precommit): Promise<void>;
   /** Entry names (not paths); empty when the directory does not exist. */
   list(dir: string): Promise<string[]>;
+  /** Optional cleanup hook for adapters holding open handles (e.g., SQLite). */
+  close?(): Promise<void>;
 }
 
 /** Test seam: runs after the invisible preparation and before the precommit check. Never used in production. */

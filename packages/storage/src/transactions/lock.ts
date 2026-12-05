@@ -137,7 +137,9 @@ export const isFenced = (fs: StateFs): boolean => FENCED.has(fs);
  * gets `LOCK_LOST` and the write does not happen. The lease records themselves are never fenced.
  */
 export function fenceFs(fs: StateFs, lock: Lock): StateFs {
-  const check: Precommit = () => lock.assertHeld();
+  const check: Precommit = Object.assign(() => lock.assertHeld(), {
+    fencing: { epoch: () => lock.epoch(), token: lock.token },
+  });
   /** Early fail, then the same check again inside the adapter right before the visible step. */
   const guard = async <T>(path: string, op: (pre?: Precommit) => Promise<T>): Promise<T> => {
     if (isLeasePath(path)) return op();
