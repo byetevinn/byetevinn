@@ -25,7 +25,10 @@ async function drain(
   budgetLimit = 100,
 ) {
   const budget = createBudget({ rest: budgetLimit, graphql: budgetLimit });
-  const client = createGithubClient({ transport: budgetedTransport(transport, budget) });
+  const client = createGithubClient({
+    transport: budgetedTransport(transport, budget),
+    env: { sleep: async () => undefined, random: () => 0.5, now: Date.now },
+  });
   const collector = makeCollector(client);
   const events: any[] = [];
   const gaps: any[] = [];

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   createGithubClient,
+  createMemoryEtagStore,
   GithubError,
   paginate,
   type Transport,
@@ -228,5 +229,61 @@ describe('error surfaces (F02)', () => {
     await expect(c.rest('/x', undefined, z.object({ n: z.string() }))).rejects.toMatchObject({
       kind: 'invalid-response',
     });
+  });
+
+  it('tracks per-resource telemetry, bytes, and distinguishes 403 secondary rate limit from permission forbidden', async () => {
+    const { transport } = scripted([
+      {
+        status: 200,
+        headers: {
+          'x-ratelimit-resource': 'search',
+          'x-ratelimit-limit': '30',
+          'x-ratelimit-remaining': '29',
+          'x-ratelimit-reset': '1800000000',
+        },
+        data: { n: 7 },
+      },
+      {
+        status: 403,
+        headers: { 'x-ratelimit-resource': 'search', 'x-ratelimit-remaining': '19' },
+        data: { message: 'You have exceeded a secondary rate limit.' },
+      },
+      {
+        status: 200,
+        headers: { 'x-ratelimit-resource': 'search', 'x-ratelimit-remaining': '18' },
+        data: { n: 8 },
+      },
+      {
+        status: 403,
+        headers: { 'x-ratelimit-resource': 'core' },
+        data: { message: 'Resource not accessible by integration' },
+      },
+    ]);
+    const c = createGithubClient({ transport, env: noSleep });
+    await c.rest('/search/commits', undefined, schema);
+    const second = await c.rest('/search/issues', undefined, schema);
+    expect(second.data.n).toBe(8);
+    await expect(c.rest('/repos/a/b', undefined, schema)).rejects.toMatchObject({
+      kind: 'forbidden',
+    });
+    const t = c.telemetry();
+    expect(t.bytes).toBeGreaterThan(0);
+    expect(t.byResource.search).toMatchObject({
+      requests: 3,
+      retries: 1,
+      limit: 30,
+      remaining: 18,
+      resetEpochSec: 1800000000,
+    });
+    expect(t.byResource.core).toMatchObject({ requests: 1, retries: 0, failures: 1 });
+  });
+
+  it('evicts oldest entry in bounded ETag store', () => {
+    const store = createMemoryEtagStore([], 2);
+    store.set('a', { etag: '"1"', data: 1 });
+    store.set('b', { etag: '"2"', data: 2 });
+    store.set('c', { etag: '"3"', data: 3 });
+    expect(store.get('a')).toBeUndefined();
+    expect(store.entries?.().map(([k]) => k)).toEqual(['b', 'c']);
   });
 });
