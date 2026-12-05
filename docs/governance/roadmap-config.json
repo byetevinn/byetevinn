@@ -37,6 +37,16 @@
       "doneCount": 25,
       "totalDeliveries": 37,
       "note": "Marco automático reconciliado: 147/221 SP (25/37 entregas)."
+    },
+    {
+      "date": "2026-12-05",
+      "observedAt": "2026-12-05T15:57:48Z",
+      "totalPoints": 221,
+      "donePoints": 165,
+      "remainingPoints": 56,
+      "doneCount": 28,
+      "totalDeliveries": 37,
+      "note": "Marco automático reconciliado: 165/221 SP (28/37 entregas)."
     }
   ],
   "scopeChanges": [
@@ -447,9 +457,9 @@
       "weight": 5,
       "includedInDenominator": true,
       "parent": 1,
-      "nativeStatus": "In review",
-      "state": "open",
-      "stateReason": "reopened",
+      "nativeStatus": "Done",
+      "state": "closed",
+      "stateReason": "completed",
       "needsMaintainer": false,
       "blockedBy": [132, 133, 134],
       "prs": []
@@ -463,9 +473,9 @@
       "weight": 8,
       "includedInDenominator": true,
       "parent": 1,
-      "nativeStatus": "In progress",
-      "state": "open",
-      "stateReason": "reopened",
+      "nativeStatus": "Done",
+      "state": "closed",
+      "stateReason": "completed",
       "needsMaintainer": false,
       "blockedBy": [132, 133, 134],
       "prs": [139, 146, 148, 151]
@@ -479,9 +489,9 @@
       "weight": 5,
       "includedInDenominator": true,
       "parent": 1,
-      "nativeStatus": "In review",
-      "state": "open",
-      "stateReason": "reopened",
+      "nativeStatus": "Done",
+      "state": "closed",
+      "stateReason": "completed",
       "needsMaintainer": false,
       "blockedBy": [132, 133, 134],
       "prs": []
