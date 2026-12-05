@@ -1,7 +1,7 @@
 # Conteúdo Profissional e Stack Auditada (Preview — Issue #20)
 
 > [!IMPORTANT]
-> Este documento consolida o conteúdo profissional e a stack auditada para os READMEs bilíngues em regime de **preview/staging**. Cargos formais, competências detalhadas e links institucionais permanecem sujeitos à confirmação explícita do mantenedor antes da publicação definitiva (#20).
+> Este documento consolida o conteúdo profissional e a stack auditada para os READMEs bilíngues em regime de **preview/staging**. Conteúdo **aprovado pelo mantenedor em 05/12/2026** (roadmap #1, `maintainer-decisions-20261205`) para staging; a promoção ao README raiz ocorre somente na fase #23/#31. LinkedIn omitido até o mantenedor confirmar a URL.
 
 ## Identidade e posicionamento
 
@@ -9,13 +9,12 @@
 - **Posicionamento**: Software Engineer & Tech Entrepreneur
 - **Links confirmados**:
   - GitHub: `https://github.com/byetevinn`
-  - LinkedIn: `https://www.linkedin.com/in/stevansantos` (presente no README público atual)
   - Open Source destacado: SH Toolkit — `https://github.com/byetevinn/shtoolkit` (`@byetevinn/shtoolkit`)
 
-## Atuação profissional (pendente confirmação formal de cargos/links)
+## Atuação profissional (aprovada)
 
-- **HIGGN** — Cofundador · Engenharia de software, Climate Tech, Geotecnologias e Mercados de carbono.
-- **Added Today** — Desenvolvimento de software.
+- **HIGGN** — Co-Founder.
+- **Added Today** — Software Development.
 
 ## Especialidades
 

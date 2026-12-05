@@ -18,10 +18,10 @@
 
 Construindo arquiteturas de software resilientes, produtos full-stack, plataformas geoespaciais e workflows de engenharia com IA aplicada.
 
-## Atuação profissional *(sujeita à confirmação final)*
+## Atuação profissional
 
-- **HIGGN** — Cofundador · Engenharia de software, Climate Tech, Geotecnologias e Mercados de carbono
-- **Added Today** — Desenvolvimento de software
+- **Co-Founder** na **HIGGN**
+- **Desenvolvimento de software** na **Added Today**
 
 ## Especialidades
 
@@ -74,4 +74,3 @@ Visão compacta dos últimos 30 dias, evolução mensal de PRs e estado de sincr
 ## Links
 
 - GitHub: [github.com/byetevinn](https://github.com/byetevinn)
-- LinkedIn: [linkedin.com/in/stevansantos](https://www.linkedin.com/in/stevansantos)

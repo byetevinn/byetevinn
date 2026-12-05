@@ -45,3 +45,7 @@ Responder "aprovo tudo" ou ajustar linha a linha:
 5. **Texto da seção 2** aprovado para o staging (sem promoção à raiz)?
 
 Com as respostas, os READMEs de preview são ajustados em PR único; a promoção à raiz continua dependendo de Wave 04/#31.
+
+## 4. Decisão do mantenedor registrada (05/12/2026)
+
+Fonte: roadmap #1, marcador `maintainer-decisions-20261205`. Aprovados para **staging**: título "Software Engineer & Tech Entrepreneur"; "Co-Founder at HIGGN"; "Software Development at Added Today"; competências GIS/geoprocessamento, Docker/Linux, DevOps, IA aplicada e full-stack; textos EN/PT-BR da seção 2; SH Toolkit como único destaque open-source. **LinkedIn omitido** até URL confirmada. Sem clientes ou projetos privados. A promoção ao README raiz fica para a fase #23/#31; nada foi publicado.
