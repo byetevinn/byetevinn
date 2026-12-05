@@ -91,6 +91,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
+          BYETEVINN_AUTHORIZATION_JSON: ${{ secrets.BYETEVINN_AUTHORIZATION_JSON }}
           # Mitigação operacional declarada (concurrency + timeout 20m); ver runbook §11 (F49).
           BYETEVINN_STATE_SERIALIZED: '1'
         run: |

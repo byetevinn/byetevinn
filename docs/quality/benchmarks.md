@@ -87,3 +87,25 @@ Leituras honestas:
 - O render seletivo **não reduz o tempo** de forma mensurável (os SVGs são baratos; a validação domina); seu ganho é **menos arquivos reescritos/commitados** (status-only não toca `monthly` nem banners), comprovado por teste.
 - O custo do ciclo simulado é dominado por persistência durável (checkpoint por página, `fsync`), não pela API simulada nem pelo gate. A checagem de posse do lock (fencing) custava ~30 % nesse cenário quando renovava a cada escrita (14,3 s); passou a ler o lock a cada escrita e só reescrevê-lo a cada 1/3 da concessão (10,9 s). Latência real da API e do runner **continuam desconhecidas**.
 - Tamanho do bundle do dashboard (preview): `index` 398 KB (118 KB gzip), `charts` 412 KB (112 KB gzip), `i18n` 55 KB (17 KB), CSS 13 KB (3,5 KB); total `dist` ≈ 884 KB.
+
+# Ciclo SQLite transacional e arquitetura detector 5 min (medido em 2026-12-05)
+
+Reproduzir: `pnpm exec tsx scripts/bench/sqlite-cycle.ts` (Node 24.18.0, WSL2, dados sintéticos).
+
+| Etapa                                                  |  Medição |
+| ------------------------------------------------------ | -------: |
+| Carga inicial sintética (`openStateFs` + pipeline)     | 366,6 ms |
+| No-op incremental (`sync` na mesma janela)             | 225,3 ms |
+| Escrita com lock F49 (`withStateLock` + `writeAtomic`) |  25,7 ms |
+| `close()` com `PRAGMA wal_checkpoint(TRUNCATE)`        |  10,7 ms |
+| Backup consistente (`VACUUM INTO`)                     |  15,3 ms |
+| Restauração e `PRAGMA integrity_check`                 |   0,9 ms |
+
+## Comparativo `ubuntu-slim` vs `ubuntu-latest` e franquia GitHub Free
+
+- **`ubuntu-slim`** (runner leve em contêiner, 1 vCPU): adequado ao detector público de 5 min (`ops/workflows/detect-public.yml`, `GET /users/<login>/events/public` + `If-None-Match`), pois reduz o custo de startup e não executa build pesado nem Playwright.
+- **`ubuntu-latest`** (2 vCPU, 7 GB RAM): adequado ao pipeline completo (`collect-publish.yml`, build TypeScript + SQLite + render SVG + push) e ao `deploy-pages.yml` (`pnpm check` + Vite build).
+- **Franquia e mitigação de custo**:
+  - No repositório **público**, runners padrão (`ubuntu-slim` e `ubuntu-latest`) têm **0 custo de minutos**; o detector de 5 min (`288` runs/dia) não consome a franquia privada.
+  - No repositório **privado**, o plano Free oferece **2.000 min/mês** com arredondamento por minuto por job. Rodar 5 min direto no privado consumiria ≥ `8.640` min/mês (inviável). Com o detector público condicional + cooldown de 15 min + reconciliação diária (`17 3 * * *`), o consumo privado estimado fica em ~30 min/mês (reconciliação) + dispatches reais (~150–600 min/mês), dentro da franquia gratuita.
+  - **Isolamento de privacidade**: o detector público consulta apenas eventos públicos sem credenciais privadas; portanto, disparar `repository_dispatch` em mudança pública não vaza existência nem timing de atividade privada. Atividade privada autorizada (`local-only` ou fontes privadas permitidas) é reconciliada exclusivamente no ambiente privado.
