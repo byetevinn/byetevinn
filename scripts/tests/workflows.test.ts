@@ -77,6 +77,40 @@ describe('check-workflows', () => {
   it('the repository workflows and templates satisfy every rule', () => {
     expect(checkAllWorkflows(resolve(import.meta.dirname, '..', '..'))).toEqual([]);
   });
+
+  it('enforces F01/F05 isolation rules on detect-public.yml and private-collect-publish.yml', () => {
+    const det = readFileSync('ops/workflows/detect-public.yml', 'utf8');
+    expect(
+      checkWorkflow(
+        'ops/workflows/detect-public.yml',
+        det.replace('secrets.BYETEVINN_STATE_REPO', 'vars.BYETEVINN_STATE_REPO'),
+        false,
+      ).join('\n'),
+    ).toMatch(/secrets\.BYETEVINN_STATE_REPO/);
+    expect(
+      checkWorkflow(
+        'ops/workflows/detect-public.yml',
+        det + '\n          X: ${{ secrets.SOURCE_READ_TOKEN }}',
+        false,
+      ).join('\n'),
+    ).toMatch(/must not reference private/);
+
+    const priv = readFileSync('ops/workflows/private-collect-publish.yml', 'utf8');
+    expect(
+      checkWorkflow(
+        'ops/workflows/private-collect-publish.yml',
+        priv.replace('--require-hmac', ''),
+        false,
+      ).join('\n'),
+    ).toMatch(/--require-hmac/);
+    expect(
+      checkWorkflow(
+        'ops/workflows/private-collect-publish.yml',
+        priv.replace('17 * * * *', '2-57/5 * * * *'),
+        false,
+      ).join('\n'),
+    ).toMatch(/5-minute schedule/);
+  });
 });
 
 describe('F43: invariants of the collect-publish template', () => {

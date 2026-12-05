@@ -57,8 +57,15 @@ Sem adaptador de repositório privado (apenas o contrato `StateFs`); Actions Cac
 
 ## Armazenamento remoto (repositório privado auxiliar)
 
-O estado privado (`state.sqlite` transacional F49 via `node:sqlite`, `checkpoints/`, `events/`, `inventory/`, `cache/etags.json`) é persistido em repositório Git **estritamente privado** sob conta do mantenedor, referenciado apenas por `${{ vars.BYETEVINN_STATE_REPO }}` (locator nunca divulgado no repositório público). `authorization.json` e `BYETEVINN_SEAL_KEY` nunca são gravados no Git: são injetados em memória via GitHub Secrets (`BYETEVINN_AUTHORIZATION_JSON`, `PUBLICATION_SEAL_KEY`) no ambiente protegido `production`.
+O estado privado (`state.sqlite` transacional F49 via `node:sqlite`, `checkpoints/`, `events/`, `inventory/`, `cache/etags.json`, `signals/seen.json`) é persistido em repositório Git **estritamente privado** sob conta do mantenedor, referenciado apenas por `${{ secrets.BYETEVINN_STATE_REPO }}` (Secret — nunca `vars` nem divulgado em código/logs públicos). `authorization.json` e `BYETEVINN_SEAL_KEY` nunca são gravados no Git: são injetados em memória via GitHub Secrets (`BYETEVINN_AUTHORIZATION_JSON`, `PUBLICATION_SEAL_KEY`) no ambiente protegido `production`.
 
 ## Automação e publicação (preparadas, desativadas)
 
-Workflows de produção ficam como **templates inativos** em `ops/workflows/` (`detect-public.yml` para detecção pública de 5 min com sinal opaco, `collect-publish.yml` para coleta/reconciliação/backfill e publicação na branch `generated`, e `deploy-pages.yml` para o dashboard estático); a publicação usa `pnpm publish:validate|prepare|dry-run|run` e é desativada por padrão (`BYETEVINN_AUTOMATION_ENABLED`, `BYETEVINN_DETECT_ENABLED`, `BYETEVINN_PAGES_ENABLED`). Procedimento completo de ativação, credenciais, revogação, backup e custos: [Runbook](runbook.md). Decisões: [ADR 0007](../decisions/0007-procedencia-publicacao-e-retencao.md), [ADR 0008](../decisions/0008-sqlite-transacional-estado-privado.md).
+Workflows de produção ficam como **templates inativos** em `ops/workflows/`:
+
+- `detect-public.yml` (repo público, `ubuntu-slim`, `2-57/5 * * * *`): consulta exclusivamente `events/public` via ETag condicional, ignora commits próprios em `refs/heads/generated`, persiste pendência até confirmação `2xx` e envia sinal opaco assinado por HMAC-SHA256 via `repository_dispatch`.
+- `private-collect-publish.yml` (repo privado auxiliar, `ubuntu-latest`, `repository_dispatch` + `17 * * * *` complementar para atividade privada + `17 3 * * *` reconciliação diária): valida HMAC obrigatório + anti-replay durável (`verify-signal.ts`) em `state.sqlite`, faz checkout do código público por SHA/ref confiável e publica apenas agregados aprovados na branch `generated`.
+- `deploy-pages.yml` (repo público): build estático e deploy condicional no GitHub Pages.
+- `collect-publish.yml`: template de simulação legado mantido apenas para a suíte `workflow-cycles.test.ts` (não copiar para `.github/workflows/` do repo público).
+
+A publicação usa `pnpm publish:validate|prepare|dry-run|run` e é desativada por padrão (`BYETEVINN_AUTOMATION_ENABLED`, `BYETEVINN_DETECT_ENABLED`, `BYETEVINN_PAGES_ENABLED`). Procedimento completo de ativação, credenciais, revogação, backup e custos: [Runbook](runbook.md). Decisões: [ADR 0007](../decisions/0007-procedencia-publicacao-e-retencao.md), [ADR 0008](../decisions/0008-sqlite-transacional-estado-privado.md).

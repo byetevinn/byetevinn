@@ -7,29 +7,40 @@ import {
   type OpaqueSignal,
 } from '../../apps/collector/src/pipeline/signal.js';
 
-interface ProbeCache {
+export interface ProbeCache {
   etag: string | null;
+  lastDispatchedEtag: string | null;
   lastDispatchAtMs: number | null;
+  pendingDispatch: boolean;
 }
 
 export interface DetectResult {
   dispatch: boolean;
+  pendingDispatch: boolean;
   reason: string;
   httpStatus: number;
   signal?: OpaqueSignal;
 }
 
+const EMPTY_CACHE: ProbeCache = {
+  etag: null,
+  lastDispatchedEtag: null,
+  lastDispatchAtMs: null,
+  pendingDispatch: false,
+};
+
 function readCache(path: string): ProbeCache {
-  if (!existsSync(path)) return { etag: null, lastDispatchAtMs: null };
+  if (!existsSync(path)) return { ...EMPTY_CACHE };
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<ProbeCache>;
+    const p = JSON.parse(readFileSync(path, 'utf8')) as Partial<ProbeCache>;
     return {
-      etag: typeof parsed.etag === 'string' ? parsed.etag : null,
-      lastDispatchAtMs:
-        typeof parsed.lastDispatchAtMs === 'number' ? parsed.lastDispatchAtMs : null,
+      etag: typeof p.etag === 'string' ? p.etag : null,
+      lastDispatchedEtag: typeof p.lastDispatchedEtag === 'string' ? p.lastDispatchedEtag : null,
+      lastDispatchAtMs: typeof p.lastDispatchAtMs === 'number' ? p.lastDispatchAtMs : null,
+      pendingDispatch: p.pendingDispatch === true,
     };
   } catch {
-    return { etag: null, lastDispatchAtMs: null };
+    return { ...EMPTY_CACHE };
   }
 }
 
@@ -38,9 +49,30 @@ function writeCache(path: string, cache: ProbeCache): void {
   writeFileSync(path, JSON.stringify(cache, null, 2) + '\n');
 }
 
+function isSelfPublicationOnly(bodyText: string): boolean {
+  try {
+    const events = JSON.parse(bodyText) as Array<{ type?: string; payload?: { ref?: string } }>;
+    if (!Array.isArray(events) || events.length === 0) return false;
+    return events.every((e) => e.type === 'PushEvent' && e.payload?.ref === 'refs/heads/generated');
+  } catch {
+    return false;
+  }
+}
+
+/** Confirms durable delivery after the remote repository_dispatch call returned 2xx. */
+export function confirmPublicDispatch(cacheFile: string, nowMs = Date.now()): void {
+  const prev = readCache(cacheFile);
+  writeCache(cacheFile, {
+    ...prev,
+    lastDispatchedEtag: prev.etag,
+    lastDispatchAtMs: nowMs,
+    pendingDispatch: false,
+  });
+}
+
 /**
  * Public-only 5-minute probe: checks public user events via conditional ETag without private
- * credentials or private repository metadata, and emits at most an opaque dispatch signal.
+ * credentials or private repository metadata, persisting pending changes until delivery is confirmed.
  */
 export async function runPublicDetect(opts: {
   login: string;
@@ -62,16 +94,31 @@ export async function runPublicDetect(opts: {
   if (prev.etag) headers['If-None-Match'] = prev.etag;
 
   const fetchFn = opts.fetchImpl ?? fetch;
-  const res = await fetchFn(`https://api.github.com/users/${opts.login}/events/public?per_page=1`, {
+  const res = await fetchFn(`https://api.github.com/users/${opts.login}/events/public?per_page=5`, {
     headers,
   });
   const nextEtag = res.headers.get('etag') ?? prev.etag;
+  const body = res.status === 200 ? await res.text() : '';
+  const selfPublicationOnly = res.status === 200 && isSelfPublicationOnly(body);
+
   const decision = evaluatePublicProbe({
     httpStatus: res.status,
     previousEtag: prev.etag,
+    lastDispatchedEtag: prev.lastDispatchedEtag,
+    pendingDispatch: prev.pendingDispatch,
     nextEtag,
     lastDispatchAtMs: prev.lastDispatchAtMs,
     nowMs,
+    selfPublicationOnly,
+  });
+
+  // Always persist ETag and pending state BEFORE dispatch so a failed POST or 304 after cooldown never drops a change.
+  const updatedEtag = res.status === 200 ? nextEtag : prev.etag;
+  writeCache(opts.cacheFile, {
+    etag: updatedEtag,
+    lastDispatchedEtag: prev.lastDispatchedEtag,
+    lastDispatchAtMs: prev.lastDispatchAtMs,
+    pendingDispatch: decision.pendingDispatch,
   });
 
   if (decision.dispatch) {
@@ -79,13 +126,20 @@ export async function runPublicDetect(opts: {
       now,
       ...(opts.signalSecret !== undefined && { secret: opts.signalSecret }),
     });
-    writeCache(opts.cacheFile, { etag: nextEtag, lastDispatchAtMs: nowMs });
-    return { dispatch: true, reason: decision.reason, httpStatus: res.status, signal };
+    return {
+      dispatch: true,
+      pendingDispatch: true,
+      reason: decision.reason,
+      httpStatus: res.status,
+      signal,
+    };
   }
-  if (res.status === 200 && nextEtag !== prev.etag) {
-    writeCache(opts.cacheFile, { etag: nextEtag, lastDispatchAtMs: prev.lastDispatchAtMs });
-  }
-  return { dispatch: false, reason: decision.reason, httpStatus: res.status };
+  return {
+    dispatch: false,
+    pendingDispatch: decision.pendingDispatch,
+    reason: decision.reason,
+    httpStatus: res.status,
+  };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -93,12 +147,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     options: {
       login: { type: 'string', default: 'byetevinn' },
       cache: { type: 'string', default: '.cache/public-probe.json' },
+      confirm: { type: 'boolean', default: false },
     },
   });
+  const cacheFile = values.cache ?? '.cache/public-probe.json';
+  if (values.confirm) {
+    confirmPublicDispatch(cacheFile);
+    console.log(JSON.stringify({ confirmed: true }));
+    process.exit(0);
+  }
   const secret = process.env['BYETEVINN_SIGNAL_SECRET'];
   const out = await runPublicDetect({
     login: values.login ?? 'byetevinn',
-    cacheFile: values.cache ?? '.cache/public-probe.json',
+    cacheFile,
     ...(secret !== undefined && { signalSecret: secret }),
   });
   console.log(JSON.stringify(out));
