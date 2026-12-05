@@ -4,7 +4,7 @@ import type { Lang } from '@byetevinn/i18n';
 export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
   en: {
     'ov.choose': 'Period',
-    'ov.historyCharts': 'Monthly history (full published series)',
+    'ov.historyCharts': 'Charts for the selected period',
     'cmp.title': 'Comparison between two periods',
     'cmp.years': 'Two years (choose)',
     'cmp.periods': 'Two periods (choose dates)',
@@ -85,7 +85,7 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'action.reset': 'Reset filters',
     'ov.primaryKpis': 'Core output',
     'ov.secondaryKpis': 'Collaboration & cadence',
-    'ov.prsGrouped': 'PRs created vs. authored merged (Monthly)',
+    'ov.prsGrouped': 'PRs created vs. authored merged',
     'code.formula': 'Raw volume = Adjusted volume + Excluded volume',
     'meth.schema': 'Schema / Methodology',
     'meth.scopeTz': 'Scope / Display timezone',
@@ -117,7 +117,7 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
   },
   'pt-BR': {
     'ov.choose': 'Período',
-    'ov.historyCharts': 'Histórico mensal (série completa publicada)',
+    'ov.historyCharts': 'Gráficos do período selecionado',
     'cmp.title': 'Comparação entre dois períodos',
     'cmp.years': 'Dois anos (escolher)',
     'cmp.periods': 'Dois períodos (escolher datas)',
@@ -199,7 +199,7 @@ export const SERIES_KEYS: Record<Lang, Record<string, string>> = {
     'action.reset': 'Limpar filtros',
     'ov.primaryKpis': 'Produção principal',
     'ov.secondaryKpis': 'Colaboração e cadência',
-    'ov.prsGrouped': 'PRs criados vs. autorais integrados (Mensal)',
+    'ov.prsGrouped': 'PRs criados vs. autorais integrados',
     'code.formula': 'Volume bruto = Volume ajustado + Volume excluído',
     'meth.schema': 'Schema / Metodologia',
     'meth.scopeTz': 'Escopo / Fuso de exibição',

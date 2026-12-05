@@ -26,6 +26,21 @@ Identidade visual compartilhada entre os quatro READMEs, os assets SVG (`package
 | `danger`        | `#f85149`             | `#cf222e`             | Falhas de sincronização e alertas críticos        |
 | `series`        | `#58a6ff` / `#3fb950` | `#0969da` / `#1a7f37` | Séries comparativas (ex.: criados vs. integrados) |
 
+## Superfícies Tech Glass (tech-glass-20261204)
+
+Tokens em `apps/dashboard/src/shared/styles/glass.css`, derivados de `--surface`/`--border` e da cor semântica de `METRIC_VISUAL_CATALOG`:
+
+| Token              | Escuro                  | Claro                   | Uso                                          |
+| ------------------ | ----------------------- | ----------------------- | -------------------------------------------- |
+| `--glass-alpha`    | `78%`                   | `82%`                   | Mistura de `--surface` no KPI (translucidez) |
+| `--glass-blur`     | `10px`                  | `10px`                  | Blur do fundo (só KPI)                       |
+| `--glass-hairline` | `rgba(255,255,255,.07)` | `rgba(255,255,255,.9)`  | Borda óptica superior interna                |
+| `--glass-halo`     | `11%`                   | `9%`                    | Halo semântico perto do ícone (`--kpi-tint`) |
+| `--glass-sheen`    | `rgba(255,255,255,.05)` | `rgba(255,255,255,.55)` | Reflexo local (180 ms, só mouse)             |
+| `--glass-shadow`   | sombra curta            | sombra curta            | Profundidade discreta                        |
+
+`MetricCard` usa `.ui-kpi` e o microcontainer `.ui-kpi-icon` (26 px, tinta 12% + anel 24%). Gráficos e tabelas continuam sólidos. Ver [DESIGN.md](../../DESIGN.md).
+
 ## Tipografia e espaçamento
 
 - **Sans**: `-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif`

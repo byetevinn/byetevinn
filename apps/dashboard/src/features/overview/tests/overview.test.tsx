@@ -52,7 +52,7 @@ describe('OverviewPage', () => {
         onPeriodChange={onPeriodChange}
       />,
     );
-    expect(screen.getByText('Monthly history (full published series)')).toBeTruthy();
+    expect(screen.getByText('Charts for the selected period')).toBeTruthy();
     const svg = renderOverview(d, 'en', ctxOf('light'));
     const rolling30 = d.periods.find(
       (p) => p.period.granularity === 'rolling' && p.period.days === 30,

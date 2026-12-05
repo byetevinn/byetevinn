@@ -1,4 +1,7 @@
 import type { MetricId, MetricValue } from '@byetevinn/contracts';
+import { getMetricVisual } from '@byetevinn/design';
+import type { CSSProperties, PointerEvent } from 'react';
+import { useOptionalTheme } from '../../app/providers/AppContext.js';
 import { formatMetricValue } from '../data/metrics-helpers.js';
 import { metricLabel, tr, type Lang } from '../i18n/i18n.js';
 import { MetricIcon } from './MetricIcon.js';
@@ -33,7 +36,17 @@ const BADGE_SYMBOL: Record<string, string> = {
   future: '◌',
 };
 
+/** Moves the local reflection with the mouse: custom properties only, no React state, no global listener. */
+function trackReflection(e: PointerEvent<HTMLElement>): void {
+  if (e.pointerType !== 'mouse') return;
+  const r = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
+  e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
+}
+
 export function MetricCard({ lang, id, value, subtitle, sharedOpen = false }: MetricCardProps) {
+  const theme = useOptionalTheme();
+  const tint = getMetricVisual(id).color[theme];
   const final = formatMetricValue(lang, id, value);
   // Numeric values count from the one on screen to the real one; any other state shows at once.
   const counted = useAnimatedNumber(final.raw);
@@ -57,18 +70,18 @@ export function MetricCard({ lang, id, value, subtitle, sharedOpen = false }: Me
 
   return (
     <article
-      className="flex min-h-[124px] flex-col justify-between rounded-lg border p-5 transition-colors"
-      style={{
-        backgroundColor: 'var(--surface)',
-        borderColor: 'var(--border)',
-      }}
+      className="ui-kpi flex min-h-[124px] flex-col justify-between rounded-lg border p-5"
+      onPointerMove={trackReflection}
+      style={{ borderColor: 'var(--border)', '--kpi-tint': tint } as CSSProperties}
     >
       <div>
         <h3
           className="flex items-start gap-2.5 text-sm font-medium leading-snug"
           style={{ color: 'var(--text-muted)' }}
         >
-          <MetricIcon id={id} className="mt-0.5 h-5 w-5 shrink-0" />
+          <span className="ui-kpi-icon" aria-hidden="true">
+            <MetricIcon id={id} className="h-5 w-5 shrink-0" />
+          </span>
           <span className="line-clamp-2">{metricLabel(lang, id)}</span>
         </h3>
         <p
