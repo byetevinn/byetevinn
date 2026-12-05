@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 const AB = 'compare=periods&af=2026-01-29&at=2026-02-04&bf=2026-01-22&bt=2026-01-28';
 
 for (const [lang, t] of [
-  ['en', { table: 'Table view', chart: 'Chart view', title: 'Comparison chart A/B' }],
-  ['pt-BR', { table: 'Tabela', chart: 'Gráfico', title: 'Gráfico de comparação A/B' }],
+  ['en', { title: 'Comparison chart A/B' }],
+  ['pt-BR', { title: 'Gráfico de comparação A/B' }],
 ] as const) {
   test(`A/B chart aligns by relative position with real dates in the table (${lang})`, async ({
     page,
@@ -15,10 +15,11 @@ for (const [lang, t] of [
     await expect(chart).toBeVisible();
     await expect(chart).toHaveAttribute('aria-label', new RegExp(`^${t.title}`));
     // Two series (A solid, B dashed/translucent) are drawn even though the chart granularity is monthly.
-    await expect(chart.locator('.recharts-bar').first()).toBeVisible();
+    await expect(chart.locator('.recharts-line').first()).toBeVisible();
     await expect(chart.locator('[data-legend]')).toHaveCount(2);
 
-    await chart.getByRole('button', { name: new RegExp(t.table, 'i') }).click();
+    await chart.getByRole('button', { name: /(Chart data|Dados do gráfico)/ }).focus();
+    await page.keyboard.press('Enter');
     const rows = chart.locator('tbody tr');
     await expect(rows).toHaveCount(7);
     const first = (await rows.first().innerText()).replace(/\s+/g, ' ');

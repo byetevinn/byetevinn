@@ -10,11 +10,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Table as TableIcon } from 'lucide-react';
 import type { SeriesPoint } from '../data/metrics-helpers.js';
 import { tr, type Lang } from '../i18n/i18n.js';
 import type { ChartSeries } from './chart-series.js';
-import { ChartTypeToggle } from './ChartTypeToggle.js';
+import { ChartDataAccess, chartSummary } from './ChartDataAccess.js';
 import { ComparisonTable, fmtValue, statusText } from './ComparisonTable.js';
 import { SeriesLegend } from './SeriesLegend.js';
 
@@ -31,8 +30,6 @@ interface ComparisonChartProps {
   labelB?: string;
   /** Y axis label: one scale per chart, named. */
   axisLabel?: string;
-  /** When given, the chart offers the bars/lines switch (shared with the single-series chart). */
-  onChartTypeChange?: (next: 'bar' | 'line') => void;
 }
 
 type Datum = { position: string; xl: string } & Record<string, unknown>;
@@ -112,14 +109,13 @@ export function ComparisonChart({
   labelA = '',
   labelB = '',
   axisLabel,
-  onChartTypeChange,
 }: ComparisonChartProps) {
-  const [showTable, setShowTable] = useState(false);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const ab = mode === 'ab';
   // Toggling a legend entry re-renders only the drawn series, not the (large) flattened data.
   const data = useMemo(() => toData(series), [series]);
-  const asBars = chartType === 'bar' || data.length < 3;
+  // The chosen type is honoured even for one or two points: a line shows a marker, never silent bars.
+  const asBars = chartType === 'bar';
   const content = useMemo(() => tooltipContent(lang, series, ab), [lang, series, ab]);
   const dense = data.length > 90 || series.length * (ab ? 2 : 1) > 8;
   const toggle = (key: string): void =>
@@ -153,28 +149,11 @@ export function ComparisonChart({
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{title}</h3>
-        <div className="flex items-center gap-1">
-          {onChartTypeChange && (
-            <ChartTypeToggle lang={lang} value={chartType} onChange={onChartTypeChange} />
-          )}
-          <button
-            type="button"
-            onClick={() => setShowTable((v) => !v)}
-            aria-pressed={showTable}
-            className="ui-control ui-press inline-flex min-h-11 items-center gap-1 rounded border px-2 py-1 text-xs sm:min-h-8"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-          >
-            <TableIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            {tr(lang, showTable ? 'action.chartView' : 'action.tableView')}
-          </button>
-        </div>
       </div>
       {data.length === 0 ? (
         <p className="py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
           {tr(lang, 'chart.noData')}
         </p>
-      ) : showTable ? (
-        <ComparisonTable lang={lang} series={series} mode={mode} />
       ) : (
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -252,6 +231,17 @@ export function ComparisonChart({
         hidden={hidden}
         onToggle={toggle}
       />
+      <ChartDataAccess
+        lang={lang}
+        summary={chartSummary(
+          lang,
+          data.length,
+          data.find((d) => d.xl)?.xl,
+          [...data].reverse().find((d) => d.xl)?.xl,
+        )}
+      >
+        <ComparisonTable lang={lang} series={series} mode={mode} />
+      </ChartDataAccess>
     </section>
   );
 }

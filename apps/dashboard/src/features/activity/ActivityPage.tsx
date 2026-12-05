@@ -3,11 +3,11 @@ import type { MetricId, PublicDataset } from '@byetevinn/contracts';
 import { metricSemanticColor } from '@byetevinn/design';
 import {
   useOptionalTheme,
-  type ChartPref,
   type GranularityPref,
   type UrlFilterState,
 } from '../../app/providers/AppContext.js';
 import { HelpTip } from '../../shared/ui/HelpTip.js';
+import { ChartTypeToggle } from '../../shared/charts/ChartTypeToggle.js';
 import { SeriesModeControl } from './SeriesModeControl.js';
 import { buildMultiComparison, buildSelectionSeries } from './multi-comparison.js';
 import { EmptyMetrics } from './EmptyMetrics.js';
@@ -128,12 +128,26 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
         />
       </div>
 
-      <SeriesModeControl
-        lang={lang}
-        selectedCount={selected.length}
-        mode={filters.cmode}
-        onMode={(next) => onChange({ cmode: next })}
-      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div
+          role="group"
+          aria-label={tr(lang, 'chart.typeLabel')}
+          className="inline-flex gap-1"
+          data-testid="chart-type"
+        >
+          <ChartTypeToggle
+            lang={lang}
+            value={chart}
+            onChange={(next) => onChange({ chart: next })}
+          />
+        </div>
+        <SeriesModeControl
+          lang={lang}
+          selectedCount={selected.length}
+          mode={filters.cmode}
+          onMode={(next) => onChange({ cmode: next })}
+        />
+      </div>
 
       {empty ? (
         <EmptyMetrics lang={lang} />
@@ -146,13 +160,7 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
           )}
 
           {multi ? (
-            <ComparisonSection
-              lang={lang}
-              multi={multi}
-              chart={chart}
-              theme={theme}
-              onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
-            />
+            <ComparisonSection lang={lang} multi={multi} chart={chart} theme={theme} />
           ) : selection2 ? (
             <SelectionSection
               lang={lang}
@@ -161,7 +169,6 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
               unavailable={selection2.unavailable}
               chart={chart}
               theme={theme}
-              onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
             />
           ) : (
             <TimeSeriesChart
@@ -170,7 +177,6 @@ export function ActivityPage({ dataset, filters, onChange, exportControl }: Acti
               data={selection.points}
               chartType={chart}
               color={color}
-              onChartTypeChange={(next: ChartPref) => onChange({ chart: next })}
             />
           )}
         </>

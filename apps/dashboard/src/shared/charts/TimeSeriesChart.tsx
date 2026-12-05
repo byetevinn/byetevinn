@@ -10,8 +10,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Table as TableIcon } from 'lucide-react';
-import { ChartTypeToggle } from './ChartTypeToggle.js';
+import { ChartDataAccess, chartSummary } from './ChartDataAccess.js';
+import { PointsTable } from './PointsTable.js';
 import type { SeriesPoint } from '../data/metrics-helpers.js';
 import { formatNumber, tr, type Lang } from '../i18n/i18n.js';
 
@@ -20,7 +20,6 @@ interface TimeSeriesChartProps {
   title: string;
   data: readonly SeriesPoint[];
   chartType: 'bar' | 'line';
-  onChartTypeChange?: (next: 'bar' | 'line') => void;
   color?: string;
   primaryLabel?: string;
   secondaryData?: readonly SeriesPoint[];
@@ -106,14 +105,12 @@ export function TimeSeriesChart({
   title,
   data,
   chartType,
-  onChartTypeChange,
   color = 'var(--series-1)',
   primaryLabel,
   secondaryData,
   secondaryLabel,
   secondaryColor = 'var(--series-2)',
 }: TimeSeriesChartProps) {
-  const [showTable, setShowTable] = useState(false);
   const reducedMotion = useReducedMotion();
   // Dense series (daily history): no entry animation and no per-point dots; every point is still drawn.
   const dense = data.length > DENSE_POINTS;
@@ -135,55 +132,12 @@ export function TimeSeriesChart({
         <h3 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
           {title}
         </h3>
-        <div className="flex items-center gap-1">
-          {onChartTypeChange && (
-            <ChartTypeToggle lang={lang} value={chartType} onChange={onChartTypeChange} />
-          )}
-          <button
-            type="button"
-            onClick={() => setShowTable((v) => !v)}
-            aria-pressed={showTable}
-            className="ui-control ui-press inline-flex min-h-11 items-center gap-1 rounded border px-2 py-1 text-xs sm:min-h-8"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-          >
-            <TableIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            {tr(lang, showTable ? 'action.chartView' : 'action.tableView')}
-          </button>
-        </div>
       </div>
 
-      {data.length === 0 || (!showTable && allMissing) ? (
+      {data.length === 0 || allMissing ? (
         <p className="py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
           {data.length === 0 ? tr(lang, 'chart.noData') : tr(lang, 'value.unavailable')}
         </p>
-      ) : showTable ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs tabular-nums">
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-muted)' }}>
-                <th className="py-2 pr-4">{tr(lang, 'table.period')}</th>
-                <th className="py-2 pr-4">{tr(lang, 'table.value')}</th>
-                <th className="py-2">{tr(lang, 'table.status')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((row) => (
-                <tr key={row.key} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td className="py-1.5 pr-4">{row.label}</td>
-                  <td className="py-1.5 pr-4 font-medium">
-                    {row.value === null
-                      ? tr(lang, 'value.unavailable')
-                      : formatNumber(lang, row.value)}
-                  </td>
-                  <td className="py-1.5" style={{ color: 'var(--text-muted)' }}>
-                    {row.state === 'partial' ? '◐ ' : ''}
-                    {tr(lang, `status.${row.metricStatus}`)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       ) : (
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -245,6 +199,18 @@ export function TimeSeriesChart({
           </ResponsiveContainer>
         </div>
       )}
+      <ChartDataAccess
+        lang={lang}
+        summary={chartSummary(lang, data.length, data[0]?.label, data[data.length - 1]?.label)}
+      >
+        <PointsTable
+          lang={lang}
+          data={data}
+          secondaryData={secondaryData}
+          primaryLabel={primaryLabel}
+          secondaryLabel={secondaryLabel}
+        />
+      </ChartDataAccess>
     </section>
   );
 }

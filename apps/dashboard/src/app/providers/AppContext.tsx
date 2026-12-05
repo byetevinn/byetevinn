@@ -68,7 +68,7 @@ const DEFAULTS: UrlFilterState = {
   // Monthly cells never fit inside a 30-day window: the default must show data, not an empty chart.
   range: 'history',
   granularity: 'month',
-  chart: 'bar',
+  chart: 'line',
   compare: 'none',
   ya: '',
   yb: '',

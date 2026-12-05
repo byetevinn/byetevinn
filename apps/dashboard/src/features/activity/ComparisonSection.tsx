@@ -11,14 +11,13 @@ interface Props {
   multi: MultiModel;
   chart: ChartPref;
   theme: 'light' | 'dark';
-  onChartTypeChange: (next: ChartPref) => void;
 }
 
 /**
  * A/B with one or several metrics. Separate: one chart per metric. Grouped: the individual series of
  * one scale family together (A solid, B dashed). Every metric keeps its own totals panel; nothing is summed.
  */
-export function ComparisonSection({ lang, multi, chart, theme, onChartTypeChange }: Props) {
+export function ComparisonSection({ lang, multi, chart, theme }: Props) {
   return (
     <div className="space-y-4">
       <GroupNote lang={lang} mode={multi.mode} unavailable={multi.unavailable} />
@@ -47,7 +46,6 @@ export function ComparisonSection({ lang, multi, chart, theme, onChartTypeChange
               chartType={chart}
               labelA={outcome.a.label}
               labelB={outcome.b.label}
-              onChartTypeChange={onChartTypeChange}
             />
             {g.items.map((s) => (
               <ComparisonPanel
