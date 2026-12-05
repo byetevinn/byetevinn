@@ -1,5 +1,6 @@
 import { HelpTip } from '../../shared/ui/HelpTip.js';
 import type { PublicDataset } from '@byetevinn/contracts';
+import { LanguageIcon } from './LanguageIcon.js';
 import { formatNumber, tr, type Lang } from '../../shared/i18n/i18n.js';
 
 interface LanguagesPageProps {
@@ -58,7 +59,10 @@ export function LanguagesPage({ dataset, lang }: LanguagesPageProps) {
                 {list.map((item, idx) => (
                   <li key={item.language} className="space-y-1">
                     <div className="flex justify-between">
-                      <span className="font-medium">{item.language}</span>
+                      <span className="inline-flex items-center gap-2 font-medium">
+                        <LanguageIcon name={item.language} />
+                        {item.language}
+                      </span>
                       <span className="font-semibold">{formatNumber(lang, item.percent, 1)}%</span>
                     </div>
                     <div

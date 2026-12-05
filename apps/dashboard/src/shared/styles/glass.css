@@ -183,3 +183,15 @@ body::before {
     box-shadow: none;
   }
 }
+
+/* Neutral chip behind authentic language logos: dark marks stay legible in dark theme. */
+:root,
+[data-theme='dark'] {
+  --logo-bg: rgba(255, 255, 255, 0.92);
+  --logo-ring: rgba(255, 255, 255, 0.18);
+}
+
+[data-theme='light'] {
+  --logo-bg: #ffffff;
+  --logo-ring: var(--border);
+}

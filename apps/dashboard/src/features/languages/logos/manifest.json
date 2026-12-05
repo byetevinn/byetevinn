@@ -1,0 +1,536 @@
+{
+  "source": "https://github.com/devicons/devicon",
+  "version": "v2.18.0",
+  "license": "MIT (Devicon, © 2015 konpa)",
+  "notes": "Original coloured variants copied unmodified. Logos are trademarks of their respective owners; Devicon is a third-party reproduction, not an official asset of each language.",
+  "entries": [
+    {
+      "id": "typescript",
+      "name": "TypeScript",
+      "aliases": ["ts"],
+      "file": "typescript.svg",
+      "source": "devicon/typescript/typescript-original.svg",
+      "sha256": "dedf94c96bf3fa869765daa67552d1b615592d1cee209f911cf64cbd3448726c"
+    },
+    {
+      "id": "javascript",
+      "name": "JavaScript",
+      "aliases": ["js", "node"],
+      "file": "javascript.svg",
+      "source": "devicon/javascript/javascript-original.svg",
+      "sha256": "5589af12bc012052ca51bb989ad86890b4404ffdcaf3ea670f720aafc22a15de"
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "aliases": ["py", "python3"],
+      "file": "python.svg",
+      "source": "devicon/python/python-original.svg",
+      "sha256": "71493b4a732f0532b3a03a7a95da3ee11a65766367c8303b901ffbe7bf91a3a2"
+    },
+    {
+      "id": "css",
+      "name": "CSS",
+      "aliases": [],
+      "file": "css.svg",
+      "source": "devicon/css3/css3-original.svg",
+      "sha256": "e4287489b5556b0aaeff19815083262bd6d10dc118302ff280432547abf83f60"
+    },
+    {
+      "id": "html",
+      "name": "HTML",
+      "aliases": ["xhtml"],
+      "file": "html.svg",
+      "source": "devicon/html5/html5-original.svg",
+      "sha256": "9639bdcc13e2133de152d2eaec1eea106b173a6ea7e9fb86451e6c3e0a45bec6"
+    },
+    {
+      "id": "bash",
+      "name": "Bash",
+      "aliases": [],
+      "file": "bash.svg",
+      "source": "devicon/bash/bash-original.svg",
+      "sha256": "8e9b1f859331c8d11571e77b1371c5d7ac7e380abfcd2f31160ed81dc37de403"
+    },
+    {
+      "id": "powershell",
+      "name": "PowerShell",
+      "aliases": ["posh", "pwsh"],
+      "file": "powershell.svg",
+      "source": "devicon/powershell/powershell-original.svg",
+      "sha256": "f72bc9843ff04005045b659f1ce960d03ddf7707fe02cb5d3dee373914a6d750"
+    },
+    {
+      "id": "go",
+      "name": "Go",
+      "aliases": ["golang"],
+      "file": "go.svg",
+      "source": "devicon/go/go-original.svg",
+      "sha256": "2d4558b96d3ec71d0d922a62668cb2ea5a5d83ed7d4caf6b0479b3266f795a2f"
+    },
+    {
+      "id": "rust",
+      "name": "Rust",
+      "aliases": [],
+      "file": "rust.svg",
+      "source": "devicon/rust/rust-original.svg",
+      "sha256": "16c6c6a98e990944fc5e1cc64cc8fc7b8be3a662ec4ee7951b7995d2e52f5e12"
+    },
+    {
+      "id": "java",
+      "name": "Java",
+      "aliases": [],
+      "file": "java.svg",
+      "source": "devicon/java/java-original.svg",
+      "sha256": "5e6ff61ea3db5086ffd293409f1e5d903ed09c863c7e1d0923801590e06b9adb"
+    },
+    {
+      "id": "kotlin",
+      "name": "Kotlin",
+      "aliases": [],
+      "file": "kotlin.svg",
+      "source": "devicon/kotlin/kotlin-original.svg",
+      "sha256": "5053c2e1288582d1ac2cfc1e807eabb7f6059b1aa2f7d04e5cf00063682a2cbe"
+    },
+    {
+      "id": "swift",
+      "name": "Swift",
+      "aliases": [],
+      "file": "swift.svg",
+      "source": "devicon/swift/swift-original.svg",
+      "sha256": "530c9dc594627862f2df295048cf160f38b6429093adc3bad3964747c127e924"
+    },
+    {
+      "id": "c",
+      "name": "C",
+      "aliases": [],
+      "file": "c.svg",
+      "source": "devicon/c/c-original.svg",
+      "sha256": "8cce48da91084256f15653e02bfd7046ccb34489d030cb1aa34dee766daad6b7"
+    },
+    {
+      "id": "cpp",
+      "name": "C++",
+      "aliases": ["cpp"],
+      "file": "cpp.svg",
+      "source": "devicon/cplusplus/cplusplus-original.svg",
+      "sha256": "7ff8253551235e3a6b002a7c2bd6e3190d85113a64fcb40f2254473caeb025d4"
+    },
+    {
+      "id": "csharp",
+      "name": "C#",
+      "aliases": ["cs", "csharp"],
+      "file": "csharp.svg",
+      "source": "devicon/csharp/csharp-original.svg",
+      "sha256": "ed346290c281ab0143dfff1b24bd645fb46e2518c88cba4135385e31dd62b2e7"
+    },
+    {
+      "id": "ruby",
+      "name": "Ruby",
+      "aliases": ["rb"],
+      "file": "ruby.svg",
+      "source": "devicon/ruby/ruby-original.svg",
+      "sha256": "7604a1e2d75feb377d3f1a3a8b5b8913a26c3e2451f3792958a084d893ed8d7a"
+    },
+    {
+      "id": "php",
+      "name": "PHP",
+      "aliases": [],
+      "file": "php.svg",
+      "source": "devicon/php/php-original.svg",
+      "sha256": "e111a2310eea247e8091065ed748e21886582a3e44d8dc2c2bbf3b413b1d88be"
+    },
+    {
+      "id": "dart",
+      "name": "Dart",
+      "aliases": [],
+      "file": "dart.svg",
+      "source": "devicon/dart/dart-original.svg",
+      "sha256": "1eb1b3cb7d5fbcc36649a600cdf6e696aed3e5c616530e82ecb4ac472ff09f15"
+    },
+    {
+      "id": "scala",
+      "name": "Scala",
+      "aliases": [],
+      "file": "scala.svg",
+      "source": "devicon/scala/scala-original.svg",
+      "sha256": "c8492ea308d1aa32f93a018da4dbdd8b7f124fcee56cf90726ddc22e8250450f"
+    },
+    {
+      "id": "elixir",
+      "name": "Elixir",
+      "aliases": [],
+      "file": "elixir.svg",
+      "source": "devicon/elixir/elixir-original.svg",
+      "sha256": "8710ad49e53ec4a2a4efc82381cc8c8bff5c630e4ad82801d186759228d867ab"
+    },
+    {
+      "id": "erlang",
+      "name": "Erlang",
+      "aliases": [],
+      "file": "erlang.svg",
+      "source": "devicon/erlang/erlang-original.svg",
+      "sha256": "797c5817b315ab10601dff048103c9a714684a1975872d7941168a81fe98e689"
+    },
+    {
+      "id": "haskell",
+      "name": "Haskell",
+      "aliases": [],
+      "file": "haskell.svg",
+      "source": "devicon/haskell/haskell-original.svg",
+      "sha256": "e9e7c29f55ded6534742ddfd2d0588070a9eaf30ff9345002dc516667604a17d"
+    },
+    {
+      "id": "lua",
+      "name": "Lua",
+      "aliases": [],
+      "file": "lua.svg",
+      "source": "devicon/lua/lua-original.svg",
+      "sha256": "7bd82efe74ca5dc3741b8cdcf6c373c96123c638e79c42d0806b15c47e2fccb8"
+    },
+    {
+      "id": "perl",
+      "name": "Perl",
+      "aliases": [],
+      "file": "perl.svg",
+      "source": "devicon/perl/perl-original.svg",
+      "sha256": "f8a971d9205a6aeaa2c191423749b6933fa3f6ba8fa16f6ff764c772de14a45e"
+    },
+    {
+      "id": "r",
+      "name": "R",
+      "aliases": [],
+      "file": "r.svg",
+      "source": "devicon/r/r-original.svg",
+      "sha256": "9d135e1a56f58f89203afc9253f1db91901e19522f92dfc10575e3312336e61b"
+    },
+    {
+      "id": "julia",
+      "name": "Julia",
+      "aliases": [],
+      "file": "julia.svg",
+      "source": "devicon/julia/julia-original.svg",
+      "sha256": "cffa439d631afaef182d1b2f3dcd2579dc62627613da1bb5d530f80100f661ef"
+    },
+    {
+      "id": "clojure",
+      "name": "Clojure",
+      "aliases": [],
+      "file": "clojure.svg",
+      "source": "devicon/clojure/clojure-original.svg",
+      "sha256": "41b59680440aefd9812783356e81bb62d5966683fc74018c57e4f2907a79c7f9"
+    },
+    {
+      "id": "groovy",
+      "name": "Groovy",
+      "aliases": [],
+      "file": "groovy.svg",
+      "source": "devicon/groovy/groovy-original.svg",
+      "sha256": "e818b5a4cafd79c2057b4d3b7d99ac8301096f4f5decb9f1eb5e8b14826bcf99"
+    },
+    {
+      "id": "vim-script",
+      "name": "Vim Script",
+      "aliases": ["vim", "viml", "vimscript", "nvim"],
+      "file": "vim-script.svg",
+      "source": "devicon/vim/vim-original.svg",
+      "sha256": "88c35ac4965cd38d22e5e42b43707478a97f0d3cd174069be4e4d63fa53b3022"
+    },
+    {
+      "id": "dockerfile",
+      "name": "Dockerfile",
+      "aliases": ["docker"],
+      "file": "dockerfile.svg",
+      "source": "devicon/docker/docker-original.svg",
+      "sha256": "6d762b03f0815f114ac87e3caa3e3463c5c6ef1d39f4f5493f8ddddff7aa380b"
+    },
+    {
+      "id": "cmake",
+      "name": "CMake",
+      "aliases": [],
+      "file": "cmake.svg",
+      "source": "devicon/cmake/cmake-original.svg",
+      "sha256": "c3a8a666d1ceaa0ab92e8d267c3e03e56a62a73c84a6722c92b23e79886f99b4"
+    },
+    {
+      "id": "gradle",
+      "name": "Gradle",
+      "aliases": [],
+      "file": "gradle.svg",
+      "source": "devicon/gradle/gradle-original.svg",
+      "sha256": "2caf72625f88b8062f38ee4bed0193f5fe910b6ec73951e239584d55c1bde55a"
+    },
+    {
+      "id": "scss",
+      "name": "SCSS",
+      "aliases": ["sass"],
+      "file": "scss.svg",
+      "source": "devicon/sass/sass-original.svg",
+      "sha256": "ee856859c4ad8a5e803569a6503d1b18ff0da7347323be45b3609f631cb668e0"
+    },
+    {
+      "id": "postcss",
+      "name": "PostCSS",
+      "aliases": [],
+      "file": "postcss.svg",
+      "source": "devicon/postcss/postcss-original.svg",
+      "sha256": "b70c710419a8c96d591dc438be6c750b8912d663ff95fb5ecf21d528ce22c187"
+    },
+    {
+      "id": "stylus",
+      "name": "Stylus",
+      "aliases": [],
+      "file": "stylus.svg",
+      "source": "devicon/stylus/stylus-original.svg",
+      "sha256": "ca89aad62c63fa49d023785d504f208983b4ffffb30053233d5f75c9c775b3bd"
+    },
+    {
+      "id": "svelte",
+      "name": "Svelte",
+      "aliases": [],
+      "file": "svelte.svg",
+      "source": "devicon/svelte/svelte-original.svg",
+      "sha256": "1941fe737cb55f6a88bf919d43131d3e346a1d2a0117bcf319f6638cf21f69f8"
+    },
+    {
+      "id": "astro",
+      "name": "Astro",
+      "aliases": [],
+      "file": "astro.svg",
+      "source": "devicon/astro/astro-original.svg",
+      "sha256": "f48e027603ad5d9823b86bd94fb77a499b0fae27e91649d5f9290fc9c92cecae"
+    },
+    {
+      "id": "markdown",
+      "name": "Markdown",
+      "aliases": ["md", "pandoc"],
+      "file": "markdown.svg",
+      "source": "devicon/markdown/markdown-original.svg",
+      "sha256": "9d0c0aeff8d36500dd4023a50bf9bfd7152541402eab1ae8fcd7b86cdcb91853"
+    },
+    {
+      "id": "json",
+      "name": "JSON",
+      "aliases": [],
+      "file": "json.svg",
+      "source": "devicon/json/json-original.svg",
+      "sha256": "f36df74e684c6142c837c192f99f3d1c399d3dd523ec74ef579b831f5b970867"
+    },
+    {
+      "id": "yaml",
+      "name": "YAML",
+      "aliases": ["yml"],
+      "file": "yaml.svg",
+      "source": "devicon/yaml/yaml-original.svg",
+      "sha256": "b9a889290432056309947baf847d39499d5ec234bc4f627a7117591a66437d91"
+    },
+    {
+      "id": "toml",
+      "name": "TOML",
+      "aliases": [],
+      "file": "toml.svg",
+      "source": "devicon/toml/toml-original.svg",
+      "sha256": "037cb2174d5d28a2428743ce218bf49d2d442613e22b4eed91ad59c4ddde3cdb"
+    },
+    {
+      "id": "xml",
+      "name": "XML",
+      "aliases": [],
+      "file": "xml.svg",
+      "source": "devicon/xml/xml-original.svg",
+      "sha256": "0edaba97b87a3eff6153b480c71081db68ad170f54e21de2da0b4b89ff4d1bdf"
+    },
+    {
+      "id": "jupyter-notebook",
+      "name": "Jupyter Notebook",
+      "aliases": ["ipython notebook", "jupyter"],
+      "file": "jupyter-notebook.svg",
+      "source": "devicon/jupyter/jupyter-original.svg",
+      "sha256": "f71d5807d9c209b254d876f71236ef7c15427f42a86ad5854b26395b86f88814"
+    },
+    {
+      "id": "nix",
+      "name": "Nix",
+      "aliases": ["nixos"],
+      "file": "nix.svg",
+      "source": "devicon/nixos/nixos-original.svg",
+      "sha256": "6f379e79871241374bd4333ce7ccd780271b784132d7db59585a6fc28e239148"
+    },
+    {
+      "id": "ocaml",
+      "name": "OCaml",
+      "aliases": [],
+      "file": "ocaml.svg",
+      "source": "devicon/ocaml/ocaml-original.svg",
+      "sha256": "e60bb5790342d80dbb99bd9444666f79dcf22e43ba9e379b28a05e351fb9c81f"
+    },
+    {
+      "id": "fsharp",
+      "name": "F#",
+      "aliases": ["fsharp"],
+      "file": "fsharp.svg",
+      "source": "devicon/fsharp/fsharp-original.svg",
+      "sha256": "d496519a821dafb3d95f2d0dd9fa5af05b6e42fce832ef5faa00c31d93a66a58"
+    },
+    {
+      "id": "zig",
+      "name": "Zig",
+      "aliases": [],
+      "file": "zig.svg",
+      "source": "devicon/zig/zig-original.svg",
+      "sha256": "efec6c0cb9a27d519e0a34ede020ada0c7cba2f34895d21b2b7cca1d2308b5b0"
+    },
+    {
+      "id": "nim",
+      "name": "Nim",
+      "aliases": [],
+      "file": "nim.svg",
+      "source": "devicon/nim/nim-original.svg",
+      "sha256": "c878049032885e8c221aed0d8af204931d312d3088b884474ce7786eb8a180bb"
+    },
+    {
+      "id": "crystal",
+      "name": "Crystal",
+      "aliases": [],
+      "file": "crystal.svg",
+      "source": "devicon/crystal/crystal-original.svg",
+      "sha256": "0a3d00c3b8ad57574224649e21f50a17bb0e359d2d273c4a49f7c5c2c50b45ad"
+    },
+    {
+      "id": "elm",
+      "name": "Elm",
+      "aliases": [],
+      "file": "elm.svg",
+      "source": "devicon/elm/elm-original.svg",
+      "sha256": "9f72f296ca3d6d03d4393ef6b38b664797c4fd321fabf07c1754513ac5ea2bdc"
+    },
+    {
+      "id": "coffeescript",
+      "name": "CoffeeScript",
+      "aliases": ["coffee"],
+      "file": "coffeescript.svg",
+      "source": "devicon/coffeescript/coffeescript-original.svg",
+      "sha256": "ce4bf8d4fe6e4c236510b1456a37a0952b38120643c4e8d6313670bf513dc0d8"
+    },
+    {
+      "id": "solidity",
+      "name": "Solidity",
+      "aliases": [],
+      "file": "solidity.svg",
+      "source": "devicon/solidity/solidity-original.svg",
+      "sha256": "d17a000e2a4d29fe181cca14fd5ca24bbe3a529f05af0e9a4ee1b8ad5966d959"
+    },
+    {
+      "id": "hcl",
+      "name": "HCL",
+      "aliases": ["terraform"],
+      "file": "hcl.svg",
+      "source": "devicon/terraform/terraform-original.svg",
+      "sha256": "0be6427291ae47f057b75f9010dffd6f58a40f0c83c43606ff68851cef1621dc"
+    },
+    {
+      "id": "tex",
+      "name": "TeX",
+      "aliases": ["latex"],
+      "file": "tex.svg",
+      "source": "devicon/latex/latex-original.svg",
+      "sha256": "95a355c5cfcde05317304ce9e770bf532fd45c203e9dc11e4b5a83c4e228ab6a"
+    },
+    {
+      "id": "fortran",
+      "name": "Fortran",
+      "aliases": [],
+      "file": "fortran.svg",
+      "source": "devicon/fortran/fortran-original.svg",
+      "sha256": "9d70fbcc51bb16ed0dda5d0cc59e976c0b8fbbd156c3551fb60020ff243172ea"
+    },
+    {
+      "id": "matlab",
+      "name": "MATLAB",
+      "aliases": [],
+      "file": "matlab.svg",
+      "source": "devicon/matlab/matlab-original.svg",
+      "sha256": "03f162fa2d349019b1fad920206b27246e5f5b48e6f7c15fb890fc3e8d3c82e0"
+    },
+    {
+      "id": "pug",
+      "name": "Pug",
+      "aliases": ["jade"],
+      "file": "pug.svg",
+      "source": "devicon/pug/pug-original.svg",
+      "sha256": "c5b2b63da61e3ef53fd8cc837bc3f318e14e28def495dd6bc1dfb6dac93c7723"
+    },
+    {
+      "id": "handlebars",
+      "name": "Handlebars",
+      "aliases": ["hbs", "htmlbars"],
+      "file": "handlebars.svg",
+      "source": "devicon/handlebars/handlebars-original.svg",
+      "sha256": "bea10d5fa13f81cbd8e2db36c23ab814c7a1a140b919a82d37a548882cc2d402"
+    },
+    {
+      "id": "gleam",
+      "name": "Gleam",
+      "aliases": [],
+      "file": "gleam.svg",
+      "source": "devicon/gleam/gleam-original.svg",
+      "sha256": "93cbec0b378af256fde2524244ca5ef40f3bb7c650d1992844d0e74a26b74e0f"
+    },
+    {
+      "id": "racket",
+      "name": "Racket",
+      "aliases": [],
+      "file": "racket.svg",
+      "source": "devicon/racket/racket-original.svg",
+      "sha256": "0f83d094d41c8e5c4191eec479d996f4140ec255a82bbbabfd92a8ece741431f"
+    },
+    {
+      "id": "prolog",
+      "name": "Prolog",
+      "aliases": [],
+      "file": "prolog.svg",
+      "source": "devicon/prolog/prolog-original.svg",
+      "sha256": "d85b60877f1d34f01aebc6025b612aaa7f41f8d3c65b1b44fe48880bd2e2b5fc"
+    },
+    {
+      "id": "cobol",
+      "name": "COBOL",
+      "aliases": [],
+      "file": "cobol.svg",
+      "source": "devicon/cobol/cobol-original.svg",
+      "sha256": "98dd49c32959becdf5420235a8b3e5c8d1178a24f0d04451aa2dd38b4f3d3c9c"
+    },
+    {
+      "id": "apl",
+      "name": "APL",
+      "aliases": [],
+      "file": "apl.svg",
+      "source": "devicon/apl/apl-original.svg",
+      "sha256": "afd7a107510e5d10cbc15587cbef5f19a8d5bbd3232a3354ebc0051e11664a3e"
+    },
+    {
+      "id": "haxe",
+      "name": "Haxe",
+      "aliases": [],
+      "file": "haxe.svg",
+      "source": "devicon/haxe/haxe-original.svg",
+      "sha256": "0e18b49ea4370ebaa1a7f9204717b942ec51583993377a0485e5b010841c10e3"
+    },
+    {
+      "id": "webassembly",
+      "name": "WebAssembly",
+      "aliases": ["wasm", "wat"],
+      "file": "webassembly.svg",
+      "source": "devicon/wasm/wasm-original.svg",
+      "sha256": "c08ba90af97cc980bd3c5c9dc36c723e69f64617ca280a28b3b66e318e8b00c7"
+    },
+    {
+      "id": "ansible",
+      "name": "Ansible",
+      "aliases": [],
+      "file": "ansible.svg",
+      "source": "devicon/ansible/ansible-original.svg",
+      "sha256": "6e318caf2d49685f921a72231816106859e0bf93e440a70d0445a3f7f030fc9f"
+    }
+  ]
+}
