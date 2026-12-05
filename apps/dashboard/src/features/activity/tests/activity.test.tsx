@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import '../../../../tests/helpers/setup.js';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { syntheticFixtures } from '@byetevinn/contracts/fixtures';
 import { parseUrlState, serializeUrlState } from '../../../app/providers/AppContext.js';
 import { ActivityPage } from '../ActivityPage.js';
+
+afterEach(cleanup);
 
 describe('URL state & ActivityPage', () => {
   it('parses and serializes valid URL params with safe defaults', () => {
@@ -61,6 +63,7 @@ describe('URL state & ActivityPage', () => {
     const d = structuredClone(syntheticFixtures()['full']!);
     const filters = parseUrlState('?area=activity&range=year&year=2026');
     render(<ActivityPage dataset={d} filters={filters} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Period details/ }));
     expect(screen.getAllByText(/Requested period/)[0]).toBeTruthy();
     expect(screen.getAllByText(/Coverage/)[0]).toBeTruthy();
   });

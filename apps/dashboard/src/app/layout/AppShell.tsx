@@ -11,6 +11,8 @@ interface AppShellProps {
   onRefresh: () => void;
   refreshing?: boolean;
   refreshNote?: string | null;
+  /** Compact global synchronization status, shown right next to refresh. */
+  status?: ReactNode;
 }
 
 const AREAS: readonly AreaId[] = [
@@ -27,6 +29,7 @@ export function AppShell({
   onRefresh,
   refreshing = false,
   refreshNote = null,
+  status = null,
 }: AppShellProps) {
   const { filters, updateFilters, theme, setTheme } = useApp();
   const { lang, area } = filters;
@@ -86,6 +89,7 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
+            {status}
             <button
               type="button"
               onClick={onRefresh}

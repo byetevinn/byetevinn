@@ -8,6 +8,8 @@ interface MetricCardProps {
   id: MetricId;
   value: MetricValue | undefined;
   subtitle?: string | undefined;
+  /** The selector already says "period in progress" once for the whole scope: no per-card badge. */
+  sharedOpen?: boolean;
 }
 
 const BADGE_LABEL: Record<string, string> = {
@@ -30,16 +32,21 @@ const BADGE_SYMBOL: Record<string, string> = {
   future: '◌',
 };
 
-export function MetricCard({ lang, id, value, subtitle }: MetricCardProps) {
+export function MetricCard({ lang, id, value, subtitle, sharedOpen = false }: MetricCardProps) {
   const formatted = formatMetricValue(lang, id, value);
   const statusKey = BADGE_LABEL[formatted.kind] ?? 'status.unavailable';
   const symbol = BADGE_SYMBOL[formatted.kind] ?? '—';
 
   const statusText = tr(lang, statusKey);
-  const showSubtitle =
-    subtitle !== undefined &&
-    subtitle !== '' &&
-    !(formatted.kind === 'partial' && subtitle === statusText);
+  const showSubtitle = subtitle !== undefined && subtitle !== '';
+  // Routine states (observed, zero shown as "0", shared open period) are not repeated per card; only
+  // individual exceptions keep their badge: n/a, suppressed, future and a partial that is not the open period.
+  const partial = formatted.kind === 'partial' || formatted.kind === 'incomplete';
+  const showBadge =
+    formatted.kind === 'unavailable' ||
+    formatted.kind === 'suppressed' ||
+    formatted.kind === 'future' ||
+    (partial && !sharedOpen);
 
   return (
     <article
@@ -64,22 +71,24 @@ export function MetricCard({ lang, id, value, subtitle }: MetricCardProps) {
           {formatted.text}
         </p>
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
-        <span
-          className="inline-flex shrink-0 items-center gap-1 font-medium"
-          style={{
-            color:
-              formatted.kind === 'partial'
-                ? 'var(--warning)'
-                : formatted.kind === 'observed'
-                  ? 'var(--accent)'
-                  : 'var(--text-muted)',
-          }}
-          title={statusText}
-        >
-          <span aria-hidden="true">{symbol}</span>
-          <span>{statusText}</span>
-        </span>
+      <div className="mt-3 flex min-h-4 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+        {showBadge && (
+          <span
+            className="inline-flex shrink-0 items-center gap-1 font-medium"
+            style={{
+              color:
+                formatted.kind === 'partial'
+                  ? 'var(--warning)'
+                  : formatted.kind === 'observed'
+                    ? 'var(--accent)'
+                    : 'var(--text-muted)',
+            }}
+            title={statusText}
+          >
+            <span aria-hidden="true">{symbol}</span>
+            <span>{statusText}</span>
+          </span>
+        )}
         {showSubtitle && (
           <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
             {subtitle}
