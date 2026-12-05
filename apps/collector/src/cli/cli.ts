@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Transport } from '@byetevinn/github-client';
-import { checkStateSerializationPolicy, createNodeFs } from '@byetevinn/storage';
+import { checkStateSerializationPolicy, createNodeFs, openStateFs } from '@byetevinn/storage';
 import { parseCli, USAGE, UsageError, type CliArgs } from './args.js';
 import { createFileAnchor } from '../publication/anchor.js';
 import { buildOpsRecord } from '../pipeline/ops-record.js';
@@ -56,10 +56,11 @@ export async function buildConfig(
   if ('blocked' in seal) return { blocked: seal.blocked };
   // A real, persisting run without the key would leave a snapshot no publisher can verify.
   if (!a.fixtures && !a.dryRun && seal.key === undefined) return { blocked: 'seal-key-missing' };
-  const fs = createNodeFs(a.stateDir);
-  // Fail-closed F49 gate: POSIX rename lacks cross-key atomic fencing; require explicit runner serialization.
+  const fs = openStateFs(a.stateDir, env);
+  // Fail-closed F49 gate: adapters without atomicCrossKeyFencing require explicit runner serialization.
   const policy = checkStateSerializationPolicy(fs, env, { persisting: !a.fixtures && !a.dryRun });
   if (!policy.allowed) {
+    await fs.close?.();
     return { blocked: policy.reason ?? 'fencing-requires-serialized-runner' };
   }
   const sealKey = seal.key === undefined ? {} : { sealKey: seal.key };
@@ -84,9 +85,13 @@ export async function buildConfig(
         ...(a.days && { reconcileDays: a.days }),
       },
     });
-    if (!live.config) return { blocked: live.blocked ?? 'blocked' };
+    if (!live.config) {
+      await fs.close?.();
+      return { blocked: live.blocked ?? 'blocked' };
+    }
     return { ...withContinuity(live.config, a), ...sealKey };
   }
+  await fs.close?.();
   const sources = [
     { id: 'sim:1', kinds: ['commits', 'prs', 'issues', 'reviews'] as const },
     { id: 'sim:2', kinds: ['commits', 'prs'] as const },
@@ -145,24 +150,28 @@ export async function main(
       return 3;
     }
     const started = Date.now();
-    report = await runPipeline(cfg);
-    const durationMs = Date.now() - started;
-    if (parsed.out && report.publish?.written) {
-      const data = await cfg.fs.read('published/approved.json');
-      if (data !== null) {
-        await mkdir(dirname(parsed.out), { recursive: true });
-        await writeFile(parsed.out, data);
+    try {
+      report = await runPipeline(cfg);
+      const durationMs = Date.now() - started;
+      if (parsed.out && report.publish?.written) {
+        const data = await cfg.fs.read('published/approved.json');
+        if (data !== null) {
+          await mkdir(dirname(parsed.out), { recursive: true });
+          await writeFile(parsed.out, data);
+        }
       }
+      const runId = /^[A-Za-z0-9_-]{1,40}$/.test(env['GITHUB_RUN_ID'] ?? '')
+        ? (env['GITHUB_RUN_ID'] as string)
+        : 'local';
+      console.log(
+        parsed.json
+          ? JSON.stringify({ ...report, ops: buildOpsRecord(report, runId, durationMs) })
+          : formatReport(report),
+      );
+      return report.exitCode;
+    } finally {
+      await cfg.fs.close?.();
     }
-    const runId = /^[A-Za-z0-9_-]{1,40}$/.test(env['GITHUB_RUN_ID'] ?? '')
-      ? (env['GITHUB_RUN_ID'] as string)
-      : 'local';
-    console.log(
-      parsed.json
-        ? JSON.stringify({ ...report, ops: buildOpsRecord(report, runId, durationMs) })
-        : formatReport(report),
-    );
-    return report.exitCode;
   } catch (e) {
     if (e instanceof UsageError) {
       console.error(`${e.message === 'help' ? '' : `usage error: ${e.message}\n`}${USAGE}`);

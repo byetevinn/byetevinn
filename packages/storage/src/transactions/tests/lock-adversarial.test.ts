@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createBackup, restoreBackup } from '../../maintenance/backup.js';
 import { createNodeFs } from '../../filesystem/fs.js';
 import { createMemoryObjectStore, createRemoteFs } from '../../filesystem/remote.js';
+import { createSqliteFs } from '../../filesystem/sqlite.js';
 import {
   acquireLock,
   assertAtomicCrossKeyFencing,
@@ -183,5 +184,39 @@ describe('F49 adversarial interleavings (real filesystem, controlled lease clock
     const res = await store.put('state/x.json', 'v2-from-A', { ifVersion: cur?.version ?? null });
     expect(res).toBe('conflict');
     expect(await raw.read('state/x.json')).toBe('v2-from-B');
+  });
+
+  it('SQLite BEGIN IMMEDIATE fencing blocks stale writer even after precommit passes', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'byetevinn-adv-'));
+    const dbPath = join(dir, 'state.sqlite');
+    let t = 1_000_000;
+    const gate = deferred();
+    const reached = deferred();
+    let paused = false;
+    const aRaw = createSqliteFs(dbPath, {
+      afterPrecommit: async (op, path) => {
+        if (op === 'writeAtomic' && path === 'state/x.json' && !paused) {
+          paused = true;
+          reached.go();
+          await gate.wait;
+        }
+      },
+    });
+    expect(hasAtomicCrossKeyFencing(aRaw)).toBe(true);
+    const bRaw = createSqliteFs(dbPath);
+    try {
+      const a = await acquireLock(aRaw, 'a', () => t);
+      const aWrite = fenceFs(aRaw, a).writeAtomic('state/x.json', 'from-A');
+      await reached.wait; // A already passed async precommit and is frozen right before BEGIN IMMEDIATE
+      t += LEASE_TTL_MS + MIN;
+      const b = await acquireLock(bRaw, 'b', () => t);
+      await fenceFs(bRaw, b).writeAtomic('state/x.json', 'from-B');
+      gate.go();
+      await expect(aWrite).rejects.toThrow(/LOCK_LOST/);
+      expect(await bRaw.read('state/x.json')).toBe('from-B');
+    } finally {
+      await aRaw.close?.();
+      await bRaw.close?.();
+    }
   });
 });

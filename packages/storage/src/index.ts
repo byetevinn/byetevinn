@@ -9,6 +9,12 @@ export { ymOf } from './persistence/partitions.js';
 export type { Delta } from './persistence/partitions.js';
 export { commitFiles, recover, sha256, type TxnFiles } from './transactions/txn.js';
 export { createRemoteFs, createMemoryObjectStore, type ObjectStore } from './filesystem/remote.js';
+export { createSqliteFs } from './filesystem/sqlite.js';
+export {
+  migrateNodeStateToSqlite,
+  openStateFs,
+  type MigrationReport,
+} from './maintenance/sqlite-migrate.js';
 export {
   LEASE_TTL_MS,
   assertAtomicCrossKeyFencing,

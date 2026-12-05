@@ -7,6 +7,7 @@
 - [0005 — CI x execução privilegiada](0005-ci-e-execucao-privilegiada.md)
 - [0006 — Frequências e fallback](0006-frequencias-e-fallback.md)
 - [0007 — Procedência, publicação consistente e retenção](0007-procedencia-publicacao-e-retencao.md)
+- [0008 — SQLite transacional para estado privado local (F49)](0008-sqlite-transacional-estado-privado.md)
 
 Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar novas (Zod, Octokit, React, Vite, Tailwind, Recharts, i18next, Playwright conforme as issues correspondentes).
 
@@ -22,7 +23,7 @@ Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar
 | jscpd 5.4.3 (dev, raiz) | gate de duplicação ≤ 3% (`check:duplication`) | Detecção entre workspaces em uma execução; sem serviço externo, credenciais ou custo (`docs/quality/duplication.md`) |
 | eslint, prettier, husky, @commitlint/* | qualidade e commits | Governança (#2, #6) |
 | `node:fs`, `node:crypto` | persistência local (`packages/storage`) | Biblioteca padrão; sem dependência nova |
-| `node:sqlite` | **apenas** benchmark (`scripts/bench`) | Sem dependência; SQLite não adotado (ADR 0003) |
+| `node:sqlite` | persistência local transacional (`packages/storage`, ADR 0008) e benchmark | Biblioteca padrão em Node 22/24; sem dependência externa |
 | react, react-dom, vite | aplicação estática (`apps/dashboard`) | Stack obrigatória da Wave 03 (#24) |
 | tailwindcss, lucide-react, recharts | UI, ícones e gráficos (`apps/dashboard`) | Stack obrigatória da Wave 03 (#24–#27) |
 | i18next, react-i18next | internacionalização EN/PT-BR no frontend | Stack obrigatória da Wave 03 (#24) |
