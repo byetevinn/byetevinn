@@ -10,7 +10,6 @@ import {
 import {
   canCollect,
   diffInventory,
-  discoverInventory,
   effectiveDisclosure,
   type Baseline,
   type InventoryEntry,
@@ -31,6 +30,13 @@ import { issuesCollector } from './issues.js';
 import { repositoryLanguages } from './languages.js';
 import { officialCollector } from './official.js';
 import { prCollectors } from './prs.js';
+import {
+  authFingerprint,
+  loadPersistedEtagStore,
+  resolveInventory,
+  savePersistedEtagStore,
+  skipIdleSyncCommits,
+} from './runtime-cache.js';
 
 /** Maintainer-owned authorization, kept in PRIVATE state (`authorization.json`); never created by the tool. */
 export const AuthorizationFileSchema = z
@@ -111,14 +117,32 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   if (!o.client && !token) return { config: null, blocked: 'token-missing', suspended: 0 };
   // One meter for everything that talks to the API with this credential: transport level, retries included.
   const budget = createBudget({ rest: o.base.budget, graphql: o.base.budget });
+  const authHash = authFingerprint(auth);
+  const etagStore = o.client
+    ? undefined
+    : await loadPersistedEtagStore(o.fs, o.base.methodologyVersion, authHash);
   const client =
     o.client ??
     createGithubClient({
       transport: budgetedTransport(o.transport ?? createOctokitTransport(token), budget),
+      ...(etagStore && { etagStore }),
     });
   let inventory: InventoryEntry[];
   try {
-    inventory = await discoverInventory(client);
+    inventory = await resolveInventory(
+      o.fs,
+      client,
+      o.now(),
+      authHash,
+      auth.login,
+      auth.collect,
+      auth.baselines,
+      {
+        dryRun: o.base.dryRun,
+        forceRefresh: o.base.mode === 'reconcile',
+        allowCache: auth.purpose === 'local-only',
+      },
+    );
   } catch {
     return { config: null, blocked: 'inventory-failed', suspended: 0 };
   }
@@ -188,9 +212,14 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       .map((k) => byKey.get(k)?.fullName)
       .filter((x): x is string => Boolean(x)),
   );
+  const baseCommits = commitsCollector(client, ctx, { gitFallback, branches: auth.branches });
+  const commits =
+    o.base.mode === 'sync'
+      ? skipIdleSyncCommits(baseCommits, (id) => byKey.get(id)?.pushedAt)
+      : baseCommits;
   const collectors: Collector[] = [
     officialCollector(client, auth.login),
-    scope('repo:', commitsCollector(client, ctx, { gitFallback, branches: auth.branches })),
+    scope('repo:', commits),
     scope('repo:', prs),
     scope('repo:', reviews),
     scope('repo:', issuesCollector(client, ctx)),
@@ -248,6 +277,12 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     ...(disclose.has(accountKey) && { activityScope: 'account-activity' as const }),
     concurrency: o.base.budget > 4 ? 4 : 1,
     languagesProvider: () => repositoryLanguages(client, ctx, repoKeys(disclose), today),
+    telemetry: () => client.telemetry(),
+    ...(!o.base.dryRun &&
+      etagStore && {
+        onFinish: () =>
+          savePersistedEtagStore(o.fs, etagStore, o.base.methodologyVersion, authHash),
+      }),
   } as PipelineConfig;
   return {
     config,

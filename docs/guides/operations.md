@@ -44,6 +44,17 @@ Sem adaptador de repositório privado (apenas o contrato `StateFs`); Actions Cac
 - Orçamento esgotado, falha de coletor ou lacuna resultam em saída 2 e checkpoint retomável; nenhum backfill com lacunas é dado como completo.
 - Backup e retenção: `createBackup`/`restoreBackup` (verificados por hash) e `applyRetention` (remove partições mensais antigas e registra `retainedFrom`) são operações do pacote `storage`, executadas sob demanda; não há retenção automática. Backups ficam em `backups/` dentro do estado privado.
 
+## Eficiência de API, caches e cotas
+
+- **Telemetria por recurso (`--json`)**: `RunReport.telemetry` separa `core` (REST), `search` (Search API) e `graphql` (pontos e chamadas), além de `retries`, `notModified` (`304`) e `bytes` — apenas contagens agregadas, sem identificadores privados.
+- **Rate limit e `403`**: secondary rate limit (`403` com indicador ou `Retry-After`) aplica backoff com fallback mínimo de `60s`; `403` de permissão falha sem retry.
+- **Caches segregados e revogáveis**:
+  - `inventory/cache.json`: TTL de `6h` em modo `local-only` (em `public`, revalida a cada execução para detectar mudanças de visibilidade e credenciais imediatamente), com `affiliation=owner` quando não há repositórios não próprios em `collect`; invalidado imediatamente em mudanças de `authorization.json` ou em `reconcile`.
+  - `cache/etags.json`: armazenamento limitado (até `500` entradas FIFO) para respostas REST compatíveis (`/user/repos`, `/commits/{sha}`, `/languages`), segregado por fingerprint de `authorization.json` e `methodologyVersion`. Respostas `304 Not Modified` não consomem cota primária REST.
+  - Linguagens: cache próprio com TTL de `6h` (`languages-cache.ts`).
+- **Poda segura de commits ociosos**: em `sync`, `github-commits` ignora repositórios cujo `pushedAt` é estritamente anterior a `window.from - 5m` (que já inclui o overlap de `24h`), preservando `backfill` e `reconcile` completos.
+- **Cadências de 5/10/15 min**: devem ser dimensionadas pelas projeções por recurso (`core/h <= 5.000`, `graphql/h <= 5.000` pontos, `search/min <= 30`), mantendo reserva operacional para outros agentes/usuários.
+
 ## Armazenamento remoto (preparado, não ativado)
 
 `packages/storage` define o contrato `ObjectStore` (get/put condicional/delete/list) e o adaptador `createRemoteFs`, que mapeia o estado privado para qualquer backend com escrita condicional (por exemplo, um repositório privado). Foi validado apenas com um backend em memória com semântica de compare-and-swap (commit, reabertura, escritor único, recuperação após queda em cada passo). **Nenhum repositório privado foi criado** e nenhum backend real está implementado: isso exige autorização, credenciais e a Wave 04. Actions Cache/artefatos expirantes não são fonte permanente.
