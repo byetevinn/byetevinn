@@ -1,8 +1,11 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { StateFs } from '@byetevinn/storage';
+import { withStateLock } from '@byetevinn/storage';
 import { z } from 'zod';
 
 export const SIGNAL_MAX_AGE_MS = 15 * 60 * 1000;
 export const DISPATCH_COOLDOWN_MS = 15 * 60 * 1000;
+export const SEEN_SIGNALS_PATH = 'signals/seen.json';
 
 export const OpaqueSignalSchema = z
   .object({
@@ -47,19 +50,30 @@ export type SignalVerifyResult =
   | { ok: true; signal: OpaqueSignal }
   | {
       ok: false;
-      reason: 'invalid' | 'expired' | 'future' | 'replay' | 'bad-hmac' | 'missing-hmac';
+      reason:
+        | 'invalid'
+        | 'expired'
+        | 'future'
+        | 'replay'
+        | 'bad-hmac'
+        | 'missing-hmac'
+        | 'missing-secret';
     };
 
-/** Verifies origin, freshness, anti-replay deduplication, and optional HMAC on an opaque signal. */
+/** Verifies origin, freshness, anti-replay deduplication, and optional/required HMAC on an opaque signal. */
 export function verifyOpaqueSignal(
   raw: unknown,
   opts: {
     now?: () => number;
     seenIds: Set<string>;
     secret?: string;
+    requireHmac?: boolean;
     maxAgeMs?: number;
   },
 ): SignalVerifyResult {
+  if (opts.requireHmac && (!opts.secret || opts.secret.length < 16)) {
+    return { ok: false, reason: 'missing-secret' };
+  }
   const parsed = OpaqueSignalSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, reason: 'invalid' };
   const s = parsed.data;
@@ -70,7 +84,7 @@ export function verifyOpaqueSignal(
   if (nowMs - issuedMs > maxAge) return { ok: false, reason: 'expired' };
   if (opts.seenIds.has(s.signalId)) return { ok: false, reason: 'replay' };
 
-  if (opts.secret) {
+  if (opts.secret || opts.requireHmac) {
     if (!s.hmac) return { ok: false, reason: 'missing-hmac' };
     const expected = signPayload(
       {
@@ -80,7 +94,7 @@ export function verifyOpaqueSignal(
         issuedAt: s.issuedAt,
         nonce: s.nonce,
       },
-      opts.secret,
+      opts.secret!,
     );
     const a = Buffer.from(s.hmac, 'hex');
     const b = Buffer.from(expected, 'hex');
@@ -91,34 +105,91 @@ export function verifyOpaqueSignal(
   return { ok: true, signal: s };
 }
 
-export interface PublicProbeDecision {
-  dispatch: boolean;
-  reason: 'not-modified' | 'cooldown' | 'probe-failed' | 'changed';
+/** Verifies an opaque signal and durably persists its ID under the F49 state lock for anti-replay. */
+export async function consumeOpaqueSignal(
+  fs: StateFs,
+  raw: unknown,
+  opts: {
+    now?: () => number;
+    secret?: string;
+    requireHmac?: boolean;
+    maxAgeMs?: number;
+    owner?: string;
+  } = {},
+): Promise<SignalVerifyResult> {
+  const now = opts.now ?? Date.now;
+  const nowMs = now();
+  const maxAge = opts.maxAgeMs ?? SIGNAL_MAX_AGE_MS;
+
+  return withStateLock(fs, opts.owner ?? 'signal-verify', now, async (fenced) => {
+    const rawSeen = await fenced.read(SEEN_SIGNALS_PATH);
+    let entries: Array<{ id: string; expiresAt: number }> = [];
+    if (rawSeen !== null) {
+      try {
+        const parsed = JSON.parse(rawSeen) as Array<{ id: string; expiresAt: number }>;
+        if (Array.isArray(parsed)) entries = parsed.filter((e) => e.expiresAt > nowMs);
+      } catch {
+        entries = [];
+      }
+    }
+    const seenIds = new Set(entries.map((e) => e.id));
+    const res = verifyOpaqueSignal(raw, {
+      now,
+      seenIds,
+      ...(opts.secret !== undefined && { secret: opts.secret }),
+      ...(opts.requireHmac !== undefined && { requireHmac: opts.requireHmac }),
+      maxAgeMs: maxAge,
+    });
+    if (!res.ok) return res;
+    entries.push({ id: res.signal.signalId, expiresAt: nowMs + maxAge });
+    await fenced.writeAtomic(SEEN_SIGNALS_PATH, JSON.stringify(entries));
+    return res;
+  });
 }
 
-/** Decides whether a public ETag probe should trigger a conditional private sync. */
+export interface PublicProbeDecision {
+  dispatch: boolean;
+  pendingDispatch: boolean;
+  reason:
+    'not-modified' | 'cooldown' | 'probe-failed' | 'changed' | 'pending-retry' | 'self-publication';
+}
+
+/** Decides whether a public ETag probe should trigger a conditional private sync without dropping pending changes. */
 export function evaluatePublicProbe(input: {
   httpStatus: number;
   previousEtag: string | null;
+  lastDispatchedEtag?: string | null;
+  pendingDispatch?: boolean;
   nextEtag: string | null;
   lastDispatchAtMs: number | null;
   nowMs: number;
   cooldownMs?: number;
+  selfPublicationOnly?: boolean;
 }): PublicProbeDecision {
-  if (input.httpStatus === 304) return { dispatch: false, reason: 'not-modified' };
-  if (input.httpStatus < 200 || input.httpStatus >= 300) {
-    return { dispatch: false, reason: 'probe-failed' };
+  const prevPending = input.pendingDispatch === true;
+  if (input.httpStatus < 200 || (input.httpStatus >= 300 && input.httpStatus !== 304)) {
+    return { dispatch: false, pendingDispatch: prevPending, reason: 'probe-failed' };
   }
-  if (
-    input.previousEtag !== null &&
-    input.nextEtag !== null &&
-    input.previousEtag === input.nextEtag
-  ) {
-    return { dispatch: false, reason: 'not-modified' };
+  if (input.selfPublicationOnly && !prevPending) {
+    return { dispatch: false, pendingDispatch: false, reason: 'self-publication' };
+  }
+
+  let pending = prevPending;
+  let reason: PublicProbeDecision['reason'] = prevPending ? 'pending-retry' : 'not-modified';
+  if (input.httpStatus !== 304) {
+    const baselineEtag =
+      input.lastDispatchedEtag !== undefined ? input.lastDispatchedEtag : input.previousEtag;
+    if (baselineEtag === null || input.nextEtag === null || baselineEtag !== input.nextEtag) {
+      pending = true;
+      reason = 'changed';
+    }
+  }
+  if (!pending) {
+    return { dispatch: false, pendingDispatch: false, reason: 'not-modified' };
   }
   const cooldown = input.cooldownMs ?? DISPATCH_COOLDOWN_MS;
   if (input.lastDispatchAtMs !== null && input.nowMs - input.lastDispatchAtMs < cooldown) {
-    return { dispatch: false, reason: 'cooldown' };
+    return { dispatch: false, pendingDispatch: true, reason: 'cooldown' };
   }
-  return { dispatch: true, reason: 'changed' };
+  return { dispatch: true, pendingDispatch: true, reason };
 }

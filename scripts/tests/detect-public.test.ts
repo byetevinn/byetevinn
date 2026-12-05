@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { runPublicDetect } from '../ops/detect-public.js';
+import { confirmPublicDispatch, runPublicDetect } from '../ops/detect-public.js';
 
 describe('runPublicDetect', () => {
-  it('returns no-op on 304 and dispatches an opaque signed signal on 200 change', async () => {
+  it('persists pending changes across cooldown/304/failed POST and ignores self-publication on generated', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bv-detect-'));
     try {
       const cacheFile = join(dir, 'probe.json');
@@ -13,18 +13,23 @@ describe('runPublicDetect', () => {
       const now = () => nowMs;
       const secret = 'test-signal-secret-0123456789abcdef';
 
+      // 1. Initial change: dispatches, and delivery is confirmed
       const first = await runPublicDetect({
         login: 'byetevinn',
         cacheFile,
         now,
         signalSecret: secret,
-        fetchImpl: async () => new Response('[]', { status: 200, headers: { etag: '"etag-1"' } }),
+        fetchImpl: async () =>
+          new Response('[{"type":"PushEvent","payload":{"ref":"refs/heads/main"}}]', {
+            status: 200,
+            headers: { etag: '"etag-1"' },
+          }),
       });
       expect(first.dispatch).toBe(true);
       expect(first.reason).toBe('changed');
-      expect(first.signal?.origin).toBe('public-detector');
-      expect(first.signal?.hmac).toMatch(/^[0-9a-f]{64}$/);
+      confirmPublicDispatch(cacheFile, nowMs);
 
+      // 2. 304 Not Modified -> no-op
       nowMs += 5 * 60 * 1000;
       const second = await runPublicDetect({
         login: 'byetevinn',
@@ -38,20 +43,64 @@ describe('runPublicDetect', () => {
         },
       });
       expect(second.dispatch).toBe(false);
+      expect(second.pendingDispatch).toBe(false);
       expect(second.reason).toBe('not-modified');
-      expect(second.signal).toBeUndefined();
 
-      // Within 15-min cooldown, even a 200 ETag change is held back to protect private quota
+      // 3. New activity during cooldown -> held back, pendingDispatch=true persisted
       nowMs += 2 * 60 * 1000;
       const throttled = await runPublicDetect({
         login: 'byetevinn',
         cacheFile,
         now,
         signalSecret: secret,
-        fetchImpl: async () => new Response('[]', { status: 200, headers: { etag: '"etag-2"' } }),
+        fetchImpl: async () =>
+          new Response('[{"type":"PullRequestEvent"}]', {
+            status: 200,
+            headers: { etag: '"etag-2"' },
+          }),
       });
       expect(throttled.dispatch).toBe(false);
+      expect(throttled.pendingDispatch).toBe(true);
       expect(throttled.reason).toBe('cooldown');
+
+      // 4. After cooldown, GitHub returns 304 for etag-2 -> pending change is NOT lost
+      nowMs += 15 * 60 * 1000;
+      const retry = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile,
+        now,
+        signalSecret: secret,
+        fetchImpl: async () => new Response(null, { status: 304, headers: { etag: '"etag-2"' } }),
+      });
+      expect(retry.dispatch).toBe(true);
+      expect(retry.reason).toBe('pending-retry');
+      // Simulate failed POST: confirmPublicDispatch NOT called -> next run still retries
+      nowMs += 5 * 60 * 1000;
+      const afterFailedPost = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile,
+        now,
+        signalSecret: secret,
+        fetchImpl: async () => new Response(null, { status: 304, headers: { etag: '"etag-2"' } }),
+      });
+      expect(afterFailedPost.dispatch).toBe(true);
+      confirmPublicDispatch(cacheFile, nowMs);
+
+      // 5. Self-publication push to refs/heads/generated does not trigger a loop
+      nowMs += 20 * 60 * 1000;
+      const selfPub = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile,
+        now,
+        signalSecret: secret,
+        fetchImpl: async () =>
+          new Response('[{"type":"PushEvent","payload":{"ref":"refs/heads/generated"}}]', {
+            status: 200,
+            headers: { etag: '"etag-3"' },
+          }),
+      });
+      expect(selfPub.dispatch).toBe(false);
+      expect(selfPub.reason).toBe('self-publication');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -55,6 +55,24 @@ export function checkWorkflow(name: string, text: string, active: boolean): stri
   if (active && (usesSecrets || /^\s*schedule\s*:/m.test(text)))
     bad('scheduled or secret-using workflows must stay in ops/workflows until authorized');
   if (/echo\s+.*\$\{\{\s*secrets\./.test(text)) bad('secret printed to the log');
+  if (name.endsWith('/detect-public.yml')) {
+    if (/vars\.BYETEVINN_STATE_REPO/.test(text))
+      bad('private state locator must be in secrets.BYETEVINN_STATE_REPO, never vars');
+    if (
+      /(SOURCE_READ_TOKEN|STATE_REPO_TOKEN|PUBLISH_TOKEN|PUBLICATION_SEAL_KEY|BYETEVINN_AUTHORIZATION_JSON)/.test(
+        text,
+      )
+    )
+      bad('public detector must not reference private read, state, or publish secrets');
+  }
+  if (name.endsWith('/private-collect-publish.yml')) {
+    if (!/github\.event\.repository\.private\s*==\s*true/.test(text))
+      bad('private receptor must enforce github.event.repository.private == true');
+    if (!/verify-signal\.ts.*--require-hmac/.test(text))
+      bad('private receptor must verify opaque dispatch signals with --require-hmac');
+    if (/2-57\/5/.test(text))
+      bad('private receptor must not run an unconditional 5-minute schedule');
+  }
   return problems;
 }
 

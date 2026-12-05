@@ -1,0 +1,195 @@
+name: private-collect-publish
+
+# TEMPLATE DE PRODUÇÃO PARA O REPOSITÓRIO PRIVADO AUXILIAR (.github/workflows/collect-publish.yml).
+# Nunca copiar para o repositório público. Só executa em repositório privado (`private == true`),
+# com `BYETEVINN_AUTOMATION_ENABLED == 'true'` e ambiente protegido `production`.
+on:
+  repository_dispatch:
+    types: [metrics-public-signal]
+  schedule:
+    # Verificação privada leve complementar (60 min) para atividade exclusivamente privada.
+    - cron: '17 * * * *'
+    # Reconciliação diária (24 h).
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Modo de execução'
+        type: choice
+        options: [sync, reconcile, backfill]
+        default: sync
+      dry_run:
+        description: 'Simular: não grava estado nem publica'
+        type: boolean
+        default: true
+      budget:
+        description: 'Orçamento de requisições (1-5000)'
+        type: number
+        default: 500
+      from_date:
+        description: 'Início da janela (backfill, AAAA-MM-DD)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: byetevinn-private-state
+  cancel-in-progress: false
+
+jobs:
+  collect-publish:
+    name: private-collect-publish
+    if: vars.BYETEVINN_AUTOMATION_ENABLED == 'true' && github.event.repository.private == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      MODE_INPUT: ${{ github.event_name == 'schedule' && (github.event.schedule == '17 3 * * *' && 'reconcile' || 'sync') || (github.event_name == 'repository_dispatch' && 'sync' || inputs.mode) }}
+      DRY_RUN_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+      BUDGET_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.budget || '500' }}
+      FROM_INPUT: ${{ inputs.from_date }}
+      EVENT_NAME: ${{ github.event_name }}
+      EVENT_ACTOR: ${{ github.actor }}
+      CODE_REF: ${{ vars.BYETEVINN_CODE_SHA || 'main' }}
+    steps:
+      - name: Validar entradas e origem confiável
+        run: |
+          case "$MODE_INPUT" in sync|reconcile|backfill) ;; *) echo "modo inválido"; exit 64;; esac
+          case "$DRY_RUN_INPUT" in true|false) ;; *) echo "dry_run inválido"; exit 64;; esac
+          [[ "$BUDGET_INPUT" =~ ^[0-9]{1,4}$ ]] && [ "$BUDGET_INPUT" -ge 1 ] && [ "$BUDGET_INPUT" -le 5000 ] || { echo "orçamento inválido"; exit 64; }
+          [[ "$CODE_REF" =~ ^([0-9a-f]{40}|main)$ ]] || { echo "BYETEVINN_CODE_SHA inválido"; exit 64; }
+          if [ "$MODE_INPUT" = backfill ]; then
+            [[ "$FROM_INPUT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "backfill exige from_date"; exit 64; }
+          fi
+          if [ "$EVENT_NAME" = repository_dispatch ] && [ "$EVENT_ACTOR" != "byetevinn" ]; then
+            echo "actor não autorizado para dispatch"; exit 3
+          fi
+
+      # Estado privado (repositório atual, default branch).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .private-state
+          persist-credentials: true
+
+      # Código confiável do repositório público fixado por commit SHA ou main (nunca PR não confiável).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: byetevinn/byetevinn
+          ref: ${{ env.CODE_REF }}
+          path: .code
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: .code/pnpm-lock.yaml
+      - working-directory: .code
+        run: pnpm install --frozen-lockfile --ignore-scripts && pnpm build
+
+      # Fail-closed em repository_dispatch: HMAC obrigatório + anti-replay durável em state.sqlite.
+      - name: Verificar sinal opaco e anti-replay (HMAC obrigatório)
+        if: env.EVENT_NAME == 'repository_dispatch'
+        working-directory: .code
+        env:
+          PUBLIC_SIGNAL_SECRET: ${{ secrets.PUBLIC_SIGNAL_SECRET }}
+          BYETEVINN_SIGNAL_PAYLOAD: ${{ toJson(github.event.client_payload) }}
+        run: pnpm exec tsx scripts/ops/verify-signal.ts --state-dir ../.private-state --require-hmac
+
+      - name: Coletar
+        id: collect
+        working-directory: .code
+        env:
+          GITHUB_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
+          BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
+          BYETEVINN_AUTHORIZATION_JSON: ${{ secrets.BYETEVINN_AUTHORIZATION_JSON }}
+          BYETEVINN_STATE_SERIALIZED: '1'
+        run: |
+          args=(--state-dir ../.private-state --budget "$BUDGET_INPUT" --anchor-file ../.private-state/anchor/publication.json)
+          [ "$DRY_RUN_INPUT" = true ] && args+=(--dry-run)
+          [ "$MODE_INPUT" = backfill ] && args+=(--from "$FROM_INPUT")
+          set +e
+          pnpm "metrics:$MODE_INPUT" "${args[@]}"
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Persistir estado privado (CAS na ref, sem WAL/SHM/auth/seal)
+        if: always() && env.DRY_RUN_INPUT == 'false' && steps.collect.outputs.code != ''
+        working-directory: .private-state
+        run: |
+          git config user.name "byetevinn-state"
+          git config user.email "byetevinn-state@users.noreply.github.com"
+          git add -A -- . ':(exclude)lock' ':(exclude)*.sqlite-wal' ':(exclude)*.sqlite-shm' ':(exclude)authorization.json' ':(exclude)seal.key'
+          git diff --cached --quiet || { git commit -m "chore(state): atualizar estado privado" && git push; }
+
+      - name: Preparar branch generated
+        if: env.DRY_RUN_INPUT == 'false' && contains(fromJSON('["0","2","3"]'), steps.collect.outputs.code)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: byetevinn/byetevinn
+          ref: generated
+          token: ${{ secrets.PUBLISH_TOKEN }}
+          path: .generated
+          persist-credentials: true
+
+      - name: Registrar intenção de publicação
+        id: intent
+        if: env.DRY_RUN_INPUT == 'false' && contains(fromJSON('["0","2","3"]'), steps.collect.outputs.code)
+        working-directory: .code
+        env:
+          BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
+          BYETEVINN_PUBLISH_ENABLED: '1'
+          BYETEVINN_PUBLIC_REPO: byetevinn/byetevinn
+          BYETEVINN_STATE_SERIALIZED: '1'
+        run: pnpm publish:run --state ../.private-state --repo ../.generated --phase begin
+
+      - name: Persistir intenção (escrita antecipada)
+        if: env.DRY_RUN_INPUT == 'false' && steps.intent.outcome == 'success'
+        working-directory: .private-state
+        run: |
+          git config user.name "byetevinn-state"
+          git config user.email "byetevinn-state@users.noreply.github.com"
+          git add -A -- . ':(exclude)lock' ':(exclude)*.sqlite-wal' ':(exclude)*.sqlite-shm' ':(exclude)authorization.json' ':(exclude)seal.key'
+          git diff --cached --quiet || { git commit -m "chore(state): registrar intenção de publicação" && git push; }
+
+      - name: Publicar snapshot aprovado
+        id: publish
+        if: env.DRY_RUN_INPUT == 'false' && steps.intent.outcome == 'success'
+        working-directory: .code
+        env:
+          BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
+          BYETEVINN_PUBLISH_ENABLED: '1'
+          BYETEVINN_PUBLIC_REPO: byetevinn/byetevinn
+          BYETEVINN_STATE_SERIALIZED: '1'
+        run: |
+          set +e
+          pnpm publish:run --state ../.private-state --repo ../.generated --phase push
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Persistir divulgação confirmada
+        if: always() && env.DRY_RUN_INPUT == 'false' && steps.publish.outcome != 'skipped'
+        working-directory: .private-state
+        run: |
+          git config user.name "byetevinn-state"
+          git config user.email "byetevinn-state@users.noreply.github.com"
+          git add -A -- . ':(exclude)lock' ':(exclude)*.sqlite-wal' ':(exclude)*.sqlite-shm' ':(exclude)authorization.json' ':(exclude)seal.key'
+          git diff --cached --quiet || { git commit -m "chore(state): registrar divulgação" && git push; }
+
+      - name: Resultado real da execução
+        if: always()
+        env:
+          COLLECT_CODE: ${{ steps.collect.outputs.code }}
+          PUBLISH_CODE: ${{ steps.publish.outputs.code }}
+        run: |
+          [ "${PUBLISH_CODE:-0}" = 0 ] || { echo "falha de publicação (código $PUBLISH_CODE)"; exit 1; }
+          case "${COLLECT_CODE:-}" in
+            0) echo "coleta completa" ;;
+            2) echo "::warning::coleta parcial: estado persistido, não tratar como completa" ;;
+            *) echo "coleta falhou ou bloqueada (código ${COLLECT_CODE:-ausente})"; exit 1 ;;
+          esac
