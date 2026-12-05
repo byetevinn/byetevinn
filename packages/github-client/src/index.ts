@@ -18,7 +18,12 @@ export {
 } from './pagination/search.js';
 export { splitTimeRange, type TimeRange } from './pagination/search-range.js';
 export { createOctokitTransport } from './transport/octokit-transport.js';
-export { createMemoryEtagStore, type EtagStore } from './requests/etag.js';
+export {
+  createMemoryEtagStore,
+  type EtagEntry,
+  type EtagStore,
+  type MemoryEtagStoreOptions,
+} from './requests/etag.js';
 export type {
   Transport,
   TransportRequest,

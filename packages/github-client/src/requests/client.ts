@@ -60,7 +60,6 @@ const num = (v: string | undefined): number | undefined =>
 export function createGithubClient(options: ClientOptions): GithubClient {
   const tel = createTelemetry();
   const limit = createLimiter(options.maxConcurrency ?? 4);
-  const store = options.etagStore ?? createMemoryEtagStore();
   const retry = options.retry ?? DEFAULT_RETRY;
   const env: RetryEnv = {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -68,6 +67,7 @@ export function createGithubClient(options: ClientOptions): GithubClient {
     now: Date.now,
     ...options.env,
   };
+  const store = options.etagStore ?? createMemoryEtagStore([], { now: env.now });
 
   async function attempt(
     req: TransportRequest,
@@ -154,6 +154,7 @@ export function createGithubClient(options: ClientOptions): GithubClient {
         tel.value.byResource[resourceOf(url, res.headers)].notModified++;
         const fromCache = schema.safeParse(cached.data);
         if (!fromCache.success) {
+          store.delete?.(key);
           throw new GithubError('invalid-response', 304, 'Unexpected cached response shape');
         }
         return { data: fromCache.data, headers: res.headers, notModified: true };
@@ -162,7 +163,7 @@ export function createGithubClient(options: ClientOptions): GithubClient {
       if (!parsed.success)
         throw new GithubError('invalid-response', res.status, 'Unexpected response shape');
       const etag = res.headers['etag'];
-      if (etag) store.set(key, { etag, data: res.data });
+      if (etag) store.set(key, { etag, data: parsed.data });
       return { data: parsed.data, headers: res.headers, notModified: false };
     },
     async graphql(query, variables, schema, opts) {

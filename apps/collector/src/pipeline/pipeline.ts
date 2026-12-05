@@ -85,8 +85,8 @@ export interface PipelineConfig {
   concurrency?: number;
   /** Optional API telemetry provider attached to RunReport. */
   telemetry?: () => Telemetry;
-  /** Optional cleanup/flush hook invoked after collection and publication. */
-  onFinish?: () => Promise<void> | void;
+  /** Optional cleanup/flush hook invoked after collection and publication under the held state lock. */
+  onFinish?: (fs: StateFs) => Promise<void> | void;
 }
 
 export interface PipelinePhases {
@@ -268,7 +268,7 @@ async function execute(
     block = `publication-blocked:${e instanceof PublishStateError ? 'state' : 'privacy'}:${code}`;
   }
   const publishMs = Math.round(performance.now() - tPub);
-  if (cfg.onFinish) await cfg.onFinish();
+  if (cfg.onFinish) await cfg.onFinish(fs);
   const { byCollector, codes } = summarizeOutcomes(
     outcomes,
     languagesFailed ? [languagesStatus] : [],

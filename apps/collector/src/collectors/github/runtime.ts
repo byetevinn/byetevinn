@@ -120,36 +120,23 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   const authHash = authFingerprint(auth);
   const etagStore = o.client
     ? undefined
-    : await loadPersistedEtagStore(o.fs, o.base.methodologyVersion, authHash);
+    : await loadPersistedEtagStore(o.fs, o.base.methodologyVersion, authHash, auth.purpose, o.now);
   const client =
     o.client ??
     createGithubClient({
       transport: budgetedTransport(o.transport ?? createOctokitTransport(token), budget),
+      env: { now: o.now },
       ...(etagStore && { etagStore }),
     });
   let inventory: InventoryEntry[];
   try {
-    inventory = await resolveInventory(
-      o.fs,
-      client,
-      o.now(),
-      authHash,
-      auth.login,
-      auth.collect,
-      auth.baselines,
-      {
-        dryRun: o.base.dryRun,
-        forceRefresh: o.base.mode === 'reconcile',
-        allowCache: auth.purpose === 'local-only',
-      },
-    );
+    inventory = await resolveInventory(client, auth.login, auth.collect, auth.baselines);
   } catch {
     return { config: null, blocked: 'inventory-failed', suspended: 0 };
   }
   const prevRaw = await o.fs.read(INVENTORY);
   const prev = prevRaw ? (JSON.parse(prevRaw) as InventoryEntry[]) : [];
   const diff = diffInventory(prev, inventory);
-  if (!o.base.dryRun) await o.fs.writeAtomic(INVENTORY, JSON.stringify(inventory));
 
   const allow = {
     collect: new Set(auth.collect),
@@ -278,11 +265,20 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     concurrency: o.base.budget > 4 ? 4 : 1,
     languagesProvider: () => repositoryLanguages(client, ctx, repoKeys(disclose), today),
     telemetry: () => client.telemetry(),
-    ...(!o.base.dryRun &&
-      etagStore && {
-        onFinish: () =>
-          savePersistedEtagStore(o.fs, etagStore, o.base.methodologyVersion, authHash),
-      }),
+    ...(!o.base.dryRun && {
+      onFinish: async (fencedFs) => {
+        await fencedFs.writeAtomic(INVENTORY, JSON.stringify(inventory));
+        if (etagStore) {
+          await savePersistedEtagStore(
+            fencedFs,
+            etagStore,
+            o.base.methodologyVersion,
+            authHash,
+            auth.purpose,
+          );
+        }
+      },
+    }),
   } as PipelineConfig;
   return {
     config,
