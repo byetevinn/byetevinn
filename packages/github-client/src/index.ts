@@ -24,5 +24,7 @@ export type {
   TransportRequest,
   TransportResponse,
   Telemetry,
+  ResourceKind,
+  ResourceTelemetry,
 } from './transport/types.js';
 export { createBudget, budgetedTransport, type Budget } from './requests/budget.js';

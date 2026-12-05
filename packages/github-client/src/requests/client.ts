@@ -3,7 +3,7 @@ import { createMemoryEtagStore, etagKey, type EtagStore } from './etag.js';
 import { GithubError, toGithubError } from '../diagnostics/errors.js';
 import { createLimiter } from './limiter.js';
 import { DEFAULT_RETRY, withRetry, type RetryEnv, type RetryOptions } from './retry.js';
-import { createTelemetry } from '../diagnostics/telemetry.js';
+import { createTelemetry, resourceOf } from '../diagnostics/telemetry.js';
 import type {
   Telemetry,
   Transport,
@@ -67,7 +67,6 @@ export function createGithubClient(options: ClientOptions): GithubClient {
     random: Math.random,
     now: Date.now,
     ...options.env,
-    onRetry: () => void tel.value.retries++,
   };
 
   async function attempt(
@@ -78,16 +77,33 @@ export function createGithubClient(options: ClientOptions): GithubClient {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 30_000);
     const merged = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const started = env.now();
+    const resKind = resourceOf(req.url);
     tel.value.requests++;
+    tel.value.byResource[resKind].requests++;
     try {
       const res = await options.transport({ ...req, signal: merged });
+      const actualKind = resourceOf(req.url, res.headers);
+      const rTel = tel.value.byResource[actualKind];
       const remaining = num(res.headers['x-ratelimit-remaining']);
-      if (remaining !== undefined) tel.value.rateRemaining = remaining;
-      if (res.status >= 400) throw toGithubError(res.status, res.headers);
+      const limitVal = num(res.headers['x-ratelimit-limit']);
+      const resetVal = num(res.headers['x-ratelimit-reset']);
+      if (remaining !== undefined) {
+        tel.value.rateRemaining = remaining;
+        rTel.remaining = remaining;
+      }
+      if (limitVal !== undefined) rTel.limit = limitVal;
+      if (resetVal !== undefined) rTel.resetEpochSec = resetVal;
+      const cl = num(res.headers['content-length']);
+      if (cl !== undefined) tel.value.bytes += cl;
+      else if (res.status !== 304 && res.data !== null && res.data !== undefined) {
+        tel.value.bytes += Buffer.byteLength(JSON.stringify(res.data));
+      }
+      if (res.status >= 400) throw toGithubError(res.status, res.headers, res.data);
       verify?.(res);
       return res;
     } catch (e) {
       tel.value.failures++;
+      tel.value.byResource[resKind].failures++;
       if (e instanceof GithubError) throw e;
       if (signal?.aborted) throw new GithubError('aborted', null, 'GitHub request aborted');
       if (timeout.aborted) throw new GithubError('timeout', null, 'GitHub request timed out');
@@ -106,7 +122,13 @@ export function createGithubClient(options: ClientOptions): GithubClient {
       withRetry(
         () => attempt(req, signal, verify),
         retry,
-        env,
+        {
+          ...env,
+          onRetry: () => {
+            tel.value.retries++;
+            tel.value.byResource[resourceOf(req.url)].retries++;
+          },
+        },
         (e) => e.hints,
         signal,
       ),
@@ -129,6 +151,7 @@ export function createGithubClient(options: ClientOptions): GithubClient {
       );
       if (res.status === 304 && cached) {
         tel.value.notModified++;
+        tel.value.byResource[resourceOf(url, res.headers)].notModified++;
         const fromCache = schema.safeParse(cached.data);
         if (!fromCache.success) {
           throw new GithubError('invalid-response', 304, 'Unexpected cached response shape');

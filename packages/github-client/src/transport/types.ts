@@ -18,6 +18,18 @@ export interface TransportResponse {
 /** Single injectable seam: real Octokit adapter in production, deterministic fakes in tests. */
 export type Transport = (req: TransportRequest) => Promise<TransportResponse>;
 
+export type ResourceKind = 'core' | 'search' | 'graphql';
+
+export interface ResourceTelemetry {
+  requests: number;
+  retries: number;
+  failures: number;
+  notModified: number;
+  limit: number | null;
+  remaining: number | null;
+  resetEpochSec: number | null;
+}
+
 export interface Telemetry {
   requests: number;
   retries: number;
@@ -26,4 +38,6 @@ export interface Telemetry {
   durationMs: number;
   graphqlCost: number;
   rateRemaining: number | null;
+  bytes: number;
+  byResource: Record<ResourceKind, ResourceTelemetry>;
 }

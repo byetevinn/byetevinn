@@ -14,6 +14,7 @@ const InventoryRepo = z.object({
     .partial()
     .optional(),
   owner: z.object({ type: z.string(), login: z.string() }),
+  pushed_at: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 
 /** PRIVATE inventory entry (names included): lives only in private state, never published. */
@@ -28,6 +29,8 @@ export interface InventoryEntry {
   disabled: boolean;
   /** Effective permission of the credential on this repository (`unknown` when the API did not say). */
   permission: 'admin' | 'write' | 'read' | 'none' | 'unknown';
+  /** Last push timestamp reported by GitHub (optional; used for incremental sync gating). */
+  pushedAt?: string | null;
 }
 
 export function permissionOf(
@@ -50,11 +53,14 @@ export const canCollect = (e: InventoryEntry): boolean =>
   e.permission !== 'none' && (e.permission !== 'unknown' || !e.private);
 
 /** Paginated, deduplicated and deterministically ordered inventory of accessible repositories. */
-export async function discoverInventory(client: GithubClient): Promise<InventoryEntry[]> {
+export async function discoverInventory(
+  client: GithubClient,
+  opts: { affiliation?: string } = {},
+): Promise<InventoryEntry[]> {
   const repos = await paginate(
     client,
     '/user/repos',
-    { affiliation: 'owner,collaborator,organization_member' },
+    { affiliation: opts.affiliation ?? 'owner,collaborator,organization_member' },
     InventoryRepo,
   );
   const unique = new Map<string, InventoryEntry>();
@@ -69,6 +75,9 @@ export async function discoverInventory(client: GithubClient): Promise<Inventory
       archived: r.archived,
       disabled: r.disabled ?? false,
       permission: permissionOf(r.permissions),
+      ...(r.pushed_at !== undefined && {
+        pushedAt: r.pushed_at ? new Date(r.pushed_at).toISOString() : null,
+      }),
     });
   }
   return [...unique.values()].sort((a, b) => a.key.localeCompare(b.key));
