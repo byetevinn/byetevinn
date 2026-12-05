@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest';
+import { createMemoryFs } from '@byetevinn/storage';
+import {
+  commit,
+  detail,
+  fakeGithub,
+  type FakeState,
+} from '../../../../tests/helpers/fake-github.js';
+import { runPipeline } from '../../../pipeline/pipeline.js';
+import { buildLiveConfig } from '../runtime.js';
+
+const NOW = Date.parse('2026-03-10T12:00:00Z');
+
+function baseWorld(): FakeState {
+  return {
+    calls: [],
+    official: [],
+    repos: [
+      {
+        id: 1,
+        full: 'me/public-app',
+        private: false,
+        languages: { TypeScript: 100 },
+        commits: [commit('c1', { date: '2026-03-05T10:00:00Z' })],
+        details: { c1: detail([['src/index.ts', 20, 4]]) },
+      },
+      {
+        id: 2,
+        full: 'acme/third-party-private',
+        private: true,
+        languages: { TypeScript: 100 },
+        commits: [commit('t1', { date: '2026-03-06T10:00:00Z' })],
+        details: { t1: detail([['secret.ts', 50, 10]]) },
+      },
+      {
+        id: 4,
+        full: 'me/own-private-vault',
+        private: true,
+        languages: { TypeScript: 100 },
+        commits: [commit('p1', { date: '2026-03-07T10:00:00Z' })],
+        details: { p1: detail([['vault.ts', 30, 5]]) },
+      },
+      {
+        id: 5,
+        full: 'me/unlisted-private',
+        private: true,
+        languages: { TypeScript: 100 },
+        commits: [commit('u1', { date: '2026-03-08T10:00:00Z' })],
+        details: { u1: detail([['unlisted.ts', 40, 2]]) },
+      },
+    ],
+  };
+}
+
+describe('authorized own private aggregates in public mode', () => {
+  it('blocks private repos by default, allows only allowlisted own privates when opted-in, and forces dailyGranularity false', async () => {
+    const fs = createMemoryFs();
+    const w = baseWorld();
+    const baselines = {
+      'repo:1': { private: false, ownerLogin: 'me' },
+      'repo:2': { private: true, ownerLogin: 'acme' },
+      'repo:4': { private: true, ownerLogin: 'me' },
+    };
+
+    // Conservative default: discloseOwnPrivateAggregates=false excludes repo:4
+    fs.files.set(
+      'authorization.json',
+      JSON.stringify({
+        login: 'me',
+        authorized: true,
+        collect: ['repo:1', 'repo:2', 'repo:4'],
+        disclose: ['repo:1', 'repo:2', 'repo:4'],
+        baselines,
+        purpose: 'public',
+        dailyGranularity: true,
+        officialAggregate: 'withheld',
+      }),
+    );
+    const def = await buildLiveConfig({
+      fs,
+      env: { GITHUB_TOKEN: 't' },
+      now: () => NOW,
+      transport: fakeGithub(w),
+      base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
+    });
+    expect(def.config!.authorization.disclose.has('repo:1')).toBe(true);
+    expect(def.config!.authorization.disclose.has('repo:4')).toBe(false);
+    expect(def.config!.authorization.disclose.has('repo:2')).toBe(false);
+    expect(def.config!.dailyGranularity).toBe(true);
+
+    // Explicit opt-in: includes repo:4 (own private), excludes repo:2 (third party) and repo:5 (unlisted),
+    // forces dailyGranularity=false, sets dataScope='private-aggregates', leaks zero identifiers
+    fs.files.set(
+      'authorization.json',
+      JSON.stringify({
+        login: 'me',
+        authorized: true,
+        collect: ['repo:1', 'repo:2', 'repo:4', 'repo:5'],
+        disclose: ['repo:1', 'repo:2', 'repo:4', 'repo:5'],
+        baselines,
+        purpose: 'public',
+        discloseOwnPrivateAggregates: true,
+        dailyGranularity: true,
+        officialAggregate: 'withheld',
+      }),
+    );
+    const opt = await buildLiveConfig({
+      fs,
+      env: { GITHUB_TOKEN: 't' },
+      now: () => NOW,
+      transport: fakeGithub(w),
+      base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
+    });
+    expect(opt.config!.authorization.disclose.has('repo:1')).toBe(true);
+    expect(opt.config!.authorization.disclose.has('repo:4')).toBe(true);
+    expect(opt.config!.authorization.disclose.has('repo:2')).toBe(false);
+    expect(opt.config!.authorization.disclose.has('repo:5')).toBe(false);
+    expect(opt.config!.dailyGranularity).toBe(false);
+    expect(opt.config!.publicOrigin).toBe(false);
+    expect(opt.config!.localOnly).toBeUndefined();
+
+    const res = await runPipeline({
+      ...opt.config!,
+      bootstrap: true,
+      initialDays: 20,
+      policy: { minCount: 2 },
+    });
+    expect(res.exitCode).toBe(0);
+    const approvedRaw = fs.files.get('published/approved.json')!;
+    const approved = JSON.parse(approvedRaw);
+    expect(approved.dataScope).toBe('private-aggregates');
+    expect(approved.granularity.day).toBe('unavailable');
+    expect(approvedRaw).not.toContain('own-private-vault');
+    expect(approvedRaw).not.toContain('third-party-private');
+    expect(approvedRaw).not.toContain('unlisted-private');
+    expect(approvedRaw).not.toContain('repo:4');
+  });
+
+  it('suspends disclosure when a private repo owner changes (revocation)', async () => {
+    const fs = createMemoryFs();
+    const w = baseWorld();
+    w.repos[2] = { ...w.repos[2]!, full: 'org/own-private-vault' };
+    fs.files.set(
+      'authorization.json',
+      JSON.stringify({
+        login: 'me',
+        authorized: true,
+        collect: ['repo:1', 'repo:4'],
+        disclose: ['repo:1', 'repo:4'],
+        baselines: {
+          'repo:1': { private: false, ownerLogin: 'me' },
+          'repo:4': { private: true, ownerLogin: 'me' },
+        },
+        purpose: 'public',
+        discloseOwnPrivateAggregates: true,
+        dailyGranularity: false,
+        officialAggregate: 'withheld',
+      }),
+    );
+    const res = await buildLiveConfig({
+      fs,
+      env: { GITHUB_TOKEN: 't' },
+      now: () => NOW,
+      transport: fakeGithub(w),
+      base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
+    });
+    expect(res.suspended).toBe(1);
+    expect(res.config!.authorization.disclose.has('repo:4')).toBe(false);
+  });
+});

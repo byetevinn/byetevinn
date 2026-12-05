@@ -1,4 +1,6 @@
-import { z } from 'zod';
+import type { z } from 'zod';
+import { AuthorizationFileSchema, filterDisclosedRepos } from './runtime-auth.js';
+export { AuthorizationFileSchema } from './runtime-auth.js';
 import {
   budgetedTransport,
   createBudget,
@@ -39,40 +41,7 @@ import {
   skipIdleSyncCommits,
 } from './runtime-cache.js';
 
-/** Maintainer-owned authorization, kept in PRIVATE state (`authorization.json`); never created by the tool. */
-export const AuthorizationFileSchema = z
-  .object({
-    login: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/),
-    emails: z.array(z.string()).default([]),
-    excludedLogins: z.array(z.string()).default([]),
-    /** Explicit maintainer authorization for aggregated disclosure. */
-    authorized: z.boolean(),
-    collect: z.array(z.string()),
-    disclose: z.array(z.string()),
-    /** Facts each disclosure was authorized under (visibility, owner). */
-    baselines: z.record(
-      z.string(),
-      z.object({ private: z.boolean(), ownerLogin: z.string() }).strict(),
-    ),
-    /** Optional authorized local clones (absolute paths) used as the diff fallback; never published. */
-    gitPaths: z.record(z.string(), z.string()).default({}),
-    /** Daily cells are published only if requested here AND every disclosed source is public. */
-    dailyGranularity: z.boolean().default(false),
-    /**
-     * The official contribution calendar is an aggregate that may include sources the credential can
-     * see but that were never individually authorized, and the API cannot delimit its origin. It is
-     * therefore NEVER disclosed because `official:<login>` is allowlisted: the maintainer must also
-     * acknowledge that limitation here. Default: withheld.
-     */
-    officialAggregate: z.enum(['withheld', 'acknowledged']).default('withheld'),
-    /** Extra authorized branches read besides the default one. */
-    branches: z.array(z.string().regex(/^[A-Za-z0-9._\/-]{1,100}$/)).default([]),
-    /** Purpose isolation: `public` never discloses private repos; `local-only` is non-publishable. */
-    purpose: z.enum(['public', 'local-only']).default('public'),
-    /** Account-first Search coverage (commits/PRs/issues/reviews across accessible org/private repos); strictly local-only. */
-    accountActivity: z.boolean().default(false),
-  })
-  .strict();
+/** Maintainer-owned authorization, kept in PRIVATE state (`authorization.json`). */
 
 export interface LiveOptions {
   fs: StateFs;
@@ -155,16 +124,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     inventory,
     baselines,
   );
-  // Purpose isolation: `public` only discloses public repos; `local-only` only discloses own repos.
-  const disclose = new Set(
-    [...rawDisclose].filter((k) => {
-      const e = byKey.get(k);
-      if (!e) return false;
-      if (auth.purpose === 'public')
-        return e.private === false && baselines.get(k)?.private === false;
-      return e.ownerLogin === auth.login;
-    }),
-  );
+  const disclose = filterDisclosedRepos(rawDisclose, byKey, baselines, auth);
   if (allow.disclose.has(official) && auth.officialAggregate === 'acknowledged')
     disclose.add(official);
   const accountKey = `account:${auth.login}`;
@@ -243,6 +203,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       : []),
   ];
   const today = spDay(new Date(o.now()).toISOString());
+  const hasPrivateDisclosed = [...disclose].some((k) => byKey.get(k)?.private === true);
   const config: PipelineConfig = {
     ...o.base,
     fs: o.fs,
@@ -251,7 +212,8 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     sources,
     authorization: { collect, disclose },
     sharedBudget: budget,
-    dailyGranularity: auth.dailyGranularity,
+    dailyGranularity:
+      auth.purpose === 'public' && hasPrivateDisclosed ? false : auth.dailyGranularity,
     // Public only when every disclosed repository is public and the (possibly private-including)
     // official calendar is not disclosed.
     publicOrigin:
