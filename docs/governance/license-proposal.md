@@ -1,4 +1,8 @@
-# Proposta de licença (aguardando decisão do mantenedor)
+# Licença: MIT aprovada (05/12/2026)
+
+> **Decisão do mantenedor registrada (roadmap #1, `maintainer-decisions-20261205`): MIT, Copyright (c) 2026 Stevan Padilha, somente código licenciável, respeitando terceiros.** O arquivo `LICENSE` foi criado; escopo e exclusões em `docs/governance/third-party-assets.md`. O texto abaixo é o histórico da proposta.
+
+## Proposta original (aguardando decisão do mantenedor)
 
 Nenhum arquivo `LICENSE` foi adicionado: a escolha de licença é decisão exclusiva e irreversível na prática do mantenedor (`#9`, label `needs:maintainer`).
 

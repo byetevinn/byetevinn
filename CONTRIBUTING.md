@@ -36,3 +36,7 @@ Projeto mantido por uma pessoa, em regime de melhor esforço, com agentes automa
 ## Divulgação de métricas
 
 O dashboard e os READMEs publicam apenas agregados autorizados. Métricas de atividade não medem qualidade nem esforço humano. Fontes privadas só entram com autorização explícita de coleta e de divulgação (`docs/security/privacy.md`).
+
+## Licença
+
+O código e a documentação originais são licenciados sob [MIT](LICENSE). Marcas, logotipos de terceiros, dependências e dados não são licenciados por esse arquivo; veja [ativos de terceiros](docs/governance/third-party-assets.md). Ao contribuir, você concorda que sua contribuição seja licenciada sob a MIT.
