@@ -103,7 +103,8 @@ const INVENTORY = 'inventory/latest.json';
 
 /** Builds the live configuration or explains (without secrets) why it is blocked. */
 export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
-  const raw = await o.fs.read('authorization.json');
+  const envAuth = o.env['BYETEVINN_AUTHORIZATION_JSON']?.trim();
+  const raw = envAuth ? envAuth : await o.fs.read('authorization.json');
   if (raw === null) return { config: null, blocked: 'authorization-file-missing', suspended: 0 };
   let auth: z.infer<typeof AuthorizationFileSchema>;
   try {
