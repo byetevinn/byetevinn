@@ -1,0 +1,62 @@
+name: deploy-pages
+
+# TEMPLATE DESATIVADO (ver collect-publish.yml). Publica apenas o dashboard ESTÁTICO; os dados vêm da
+# branch `generated` em tempo de execução, então uma sincronização de métricas não exige novo deploy.
+# Só roda com BYETEVINN_PAGES_ENABLED=true (ativação do Pages é decisão do mantenedor, #31).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/dashboard/**'
+      - 'packages/contracts/**'
+      - 'packages/i18n/**'
+      - 'packages/design/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: vars.BYETEVINN_PAGES_ENABLED == 'true' && github.repository == 'byetevinn/byetevinn'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm check
+      # Build de PRODUÇÃO: sem fixtures. VITE_PREVIEW_FIXTURE nunca é definido aqui.
+      - name: Build estático
+        env:
+          VITE_BASE_PATH: /byetevinn/
+          VITE_DATA_BASE_URL: https://raw.githubusercontent.com/byetevinn/byetevinn/generated/
+        run: pnpm --filter @byetevinn/dashboard build
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: apps/dashboard/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

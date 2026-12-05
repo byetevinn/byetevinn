@@ -1,10 +1,12 @@
 name: private-collect-publish
 
 # TEMPLATE DE PRODUÇÃO PARA O REPOSITÓRIO PRIVADO AUXILIAR (.github/workflows/collect-publish.yml).
-# Nunca copiar para o repositório público. Só executa em repositório privado (`private == true`):
-# - Em produção (schedule/dispatch/escrita real): exige `BYETEVINN_AUTOMATION_ENABLED == 'true'`.
-# - Em ensaio manual seguro (`workflow_dispatch` com `dry_run: true` na `main` por `byetevinn`):
-#   executa mesmo com `BYETEVINN_AUTOMATION_ENABLED != 'true'`, sem gravar estado nem publicar.
+# Nunca copiar para o repositório público. Compatível com GitHub Free (usa Repository Actions Secrets
+# no repo privado, compensando ausência de Environments pagos com ref/actor/SHA imutável):
+# - Só roda em repositório privado (`private == true`) na default branch (`refs/heads/main`).
+# - Ensaio seguro (`workflow_dispatch` com `dry_run: true` por `byetevinn`): liberado com flags false.
+# - Publicação manual controlada (`workflow_dispatch` com `dry_run: false` por `byetevinn`): exige `BYETEVINN_MANUAL_PUBLISH_ENABLED == 'true'`.
+# - Recorrência (`schedule` / `repository_dispatch`): exige `BYETEVINN_AUTOMATION_ENABLED == 'true'`.
 on:
   repository_dispatch:
     types: [metrics-public-signal]
@@ -44,13 +46,16 @@ jobs:
   collect-publish:
     name: private-collect-publish
     if: >
-      github.event.repository.private == true && (
-        vars.BYETEVINN_AUTOMATION_ENABLED == 'true' ||
-        (github.event_name == 'workflow_dispatch' && inputs.dry_run == true && github.ref == 'refs/heads/main' && github.actor == 'byetevinn')
+      github.event.repository.private == true &&
+      github.ref == 'refs/heads/main' && (
+        (github.event_name == 'schedule' && vars.BYETEVINN_AUTOMATION_ENABLED == 'true') ||
+        (github.event_name == 'repository_dispatch' && github.actor == 'byetevinn' && vars.BYETEVINN_AUTOMATION_ENABLED == 'true') ||
+        (github.event_name == 'workflow_dispatch' && github.actor == 'byetevinn' && (
+          inputs.dry_run == true || vars.BYETEVINN_MANUAL_PUBLISH_ENABLED == 'true'
+        ))
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: production
     env:
       MODE_INPUT: ${{ github.event_name == 'schedule' && (github.event.schedule == '17 3 * * *' && 'reconcile' || 'sync') || (github.event_name == 'repository_dispatch' && 'sync' || inputs.mode) }}
       DRY_RUN_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
@@ -60,13 +65,19 @@ jobs:
       EVENT_ACTOR: ${{ github.actor }}
       CODE_REF: ${{ vars.BYETEVINN_CODE_SHA }}
       AUTOMATION_ENABLED: ${{ vars.BYETEVINN_AUTOMATION_ENABLED }}
+      MANUAL_PUBLISH_ENABLED: ${{ vars.BYETEVINN_MANUAL_PUBLISH_ENABLED }}
     steps:
       - name: Validar entradas, SHA imutável e origem confiável
         run: |
           case "$MODE_INPUT" in sync|reconcile|backfill) ;; *) echo "modo inválido"; exit 64;; esac
           case "$DRY_RUN_INPUT" in true|false) ;; *) echo "dry_run inválido"; exit 64;; esac
-          if [ "$DRY_RUN_INPUT" = false ] && [ "$AUTOMATION_ENABLED" != true ]; then
-            echo "execução real bloqueada sem BYETEVINN_AUTOMATION_ENABLED=true"; exit 3
+          if [ "$DRY_RUN_INPUT" = false ]; then
+            if [ "$EVENT_NAME" = workflow_dispatch ] && [ "$MANUAL_PUBLISH_ENABLED" != true ]; then
+              echo "publicação manual bloqueada sem BYETEVINN_MANUAL_PUBLISH_ENABLED=true"; exit 3
+            fi
+            if [ "$EVENT_NAME" != workflow_dispatch ] && [ "$AUTOMATION_ENABLED" != true ]; then
+              echo "execução recorrente bloqueada sem BYETEVINN_AUTOMATION_ENABLED=true"; exit 3
+            fi
           fi
           [[ "$BUDGET_INPUT" =~ ^[0-9]{1,4}$ ]] && [ "$BUDGET_INPUT" -ge 1 ] && [ "$BUDGET_INPUT" -le 5000 ] || { echo "orçamento inválido"; exit 64; }
           [[ "$CODE_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "BYETEVINN_CODE_SHA deve ser um SHA imutável de 40 hex"; exit 64; }
@@ -126,11 +137,17 @@ jobs:
           code=$?
           set -e
           written=$(node -e "try{const r=JSON.parse(process.argv[1]);console.log(r.publish?.written?'true':'false')}catch{console.log('false')}" "$out" 2>/dev/null || echo "false")
+          pending_json=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir ../.private-state 2>/dev/null || echo '{"pending":false}')
+          pending=$(node -e "try{console.log(JSON.parse(process.argv[1]).pending?'true':'false')}catch{console.log('false')}" "$pending_json" 2>/dev/null || echo "false")
+          needs_publish=false
+          if [ "$written" = true ] || [ "$code" = 3 ] || [ "$pending" = true ]; then
+            needs_publish=true
+          fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "publish_written=$written" >> "$GITHUB_OUTPUT"
+          echo "needs_publish=$needs_publish" >> "$GITHUB_OUTPUT"
 
       - name: Persistir estado privado (CAS na ref, sem WAL/SHM/auth/seal)
-        if: always() && env.DRY_RUN_INPUT == 'false' && env.AUTOMATION_ENABLED == 'true' && steps.collect.outputs.code != ''
+        if: always() && env.DRY_RUN_INPUT == 'false' && ((env.EVENT_NAME == 'workflow_dispatch' && env.MANUAL_PUBLISH_ENABLED == 'true') || (env.EVENT_NAME != 'workflow_dispatch' && env.AUTOMATION_ENABLED == 'true')) && steps.collect.outputs.code != ''
         working-directory: .private-state
         run: |
           git config user.name "byetevinn-state"
@@ -138,8 +155,8 @@ jobs:
           git add -A -- . ':(exclude)lock' ':(exclude)*.sqlite-wal' ':(exclude)*.sqlite-shm' ':(exclude)authorization.json' ':(exclude)seal.key'
           git diff --cached --quiet || { git commit -m "chore(state): atualizar estado privado" && git push; }
 
-      - name: Preparar branch generated (somente quando há mudança publicada ou invalidação)
-        if: env.DRY_RUN_INPUT == 'false' && env.AUTOMATION_ENABLED == 'true' && (steps.collect.outputs.publish_written == 'true' || steps.collect.outputs.code == '3')
+      - name: Preparar branch generated (somente quando há mudança, pendência ou invalidação)
+        if: env.DRY_RUN_INPUT == 'false' && ((env.EVENT_NAME == 'workflow_dispatch' && env.MANUAL_PUBLISH_ENABLED == 'true') || (env.EVENT_NAME != 'workflow_dispatch' && env.AUTOMATION_ENABLED == 'true')) && steps.collect.outputs.needs_publish == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: byetevinn/byetevinn
@@ -150,7 +167,7 @@ jobs:
 
       - name: Registrar intenção de publicação
         id: intent
-        if: env.DRY_RUN_INPUT == 'false' && env.AUTOMATION_ENABLED == 'true' && (steps.collect.outputs.publish_written == 'true' || steps.collect.outputs.code == '3')
+        if: env.DRY_RUN_INPUT == 'false' && ((env.EVENT_NAME == 'workflow_dispatch' && env.MANUAL_PUBLISH_ENABLED == 'true') || (env.EVENT_NAME != 'workflow_dispatch' && env.AUTOMATION_ENABLED == 'true')) && steps.collect.outputs.needs_publish == 'true'
         working-directory: .code
         env:
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
@@ -160,7 +177,7 @@ jobs:
         run: pnpm publish:run --state ../.private-state --repo ../.generated --phase begin
 
       - name: Persistir intenção (escrita antecipada)
-        if: env.DRY_RUN_INPUT == 'false' && env.AUTOMATION_ENABLED == 'true' && steps.intent.outcome == 'success'
+        if: env.DRY_RUN_INPUT == 'false' && ((env.EVENT_NAME == 'workflow_dispatch' && env.MANUAL_PUBLISH_ENABLED == 'true') || (env.EVENT_NAME != 'workflow_dispatch' && env.AUTOMATION_ENABLED == 'true')) && steps.intent.outcome == 'success'
         working-directory: .private-state
         run: |
           git config user.name "byetevinn-state"
@@ -170,7 +187,7 @@ jobs:
 
       - name: Publicar snapshot aprovado
         id: publish
-        if: env.DRY_RUN_INPUT == 'false' && env.AUTOMATION_ENABLED == 'true' && steps.intent.outcome == 'success'
+        if: env.DRY_RUN_INPUT == 'false' && ((env.EVENT_NAME == 'workflow_dispatch' && env.MANUAL_PUBLISH_ENABLED == 'true') || (env.EVENT_NAME != 'workflow_dispatch' && env.AUTOMATION_ENABLED == 'true')) && steps.intent.outcome == 'success'
         working-directory: .code
         env:
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
@@ -185,7 +202,7 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - name: Persistir divulgação confirmada
-        if: always() && env.DRY_RUN_INPUT == 'false' && env.AUTOMATION_ENABLED == 'true' && steps.publish.outcome != 'skipped'
+        if: always() && env.DRY_RUN_INPUT == 'false' && ((env.EVENT_NAME == 'workflow_dispatch' && env.MANUAL_PUBLISH_ENABLED == 'true') || (env.EVENT_NAME != 'workflow_dispatch' && env.AUTOMATION_ENABLED == 'true')) && steps.publish.outcome != 'skipped'
         working-directory: .private-state
         run: |
           git config user.name "byetevinn-state"

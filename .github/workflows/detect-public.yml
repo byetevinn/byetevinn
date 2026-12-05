@@ -1,0 +1,78 @@
+name: detect-public
+
+# TEMPLATE DESATIVADO (docs/guides/operations.md).
+# Detector público de 5 min (grátis em repo público): observa EXCLUSIVAMENTE sinais públicos
+# (GET /users/<login>/events/public com ETag, sem credenciais privadas e sem dados privados).
+# Usa actions/cache/restore + actions/cache/save com always() para preservar pendingDispatch
+# mesmo quando o POST de dispatch falhar. 2xx confirma recebimento do dispatch (não processamento).
+on:
+  schedule:
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: byetevinn-public-detect
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: detect-public
+    if: vars.BYETEVINN_DETECT_ENABLED == 'true' && github.repository == 'byetevinn/byetevinn' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    environment: public-detector
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .cache/public-probe.json
+          key: public-probe-${{ github.run_id }}
+          restore-keys: public-probe-
+      - name: Detectar atividade pública (ETag)
+        id: probe
+        env:
+          BYETEVINN_SIGNAL_SECRET: ${{ secrets.PUBLIC_SIGNAL_SECRET }}
+        run: |
+          [ -n "$BYETEVINN_SIGNAL_SECRET" ] || { echo "PUBLIC_SIGNAL_SECRET ausente"; exit 1; }
+          out=$(pnpm exec tsx scripts/ops/detect-public.ts --login byetevinn --cache .cache/public-probe.json)
+          dispatch=$(node -e "const d=JSON.parse(process.argv[1]); console.log(d.dispatch ? 'true' : 'false');" "$out")
+          reason=$(node -e "const d=JSON.parse(process.argv[1]); console.log(d.reason);" "$out")
+          echo "dispatch=$dispatch" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          if [ "$dispatch" = "true" ]; then
+            node -e "const d=JSON.parse(process.argv[1]); console.log(JSON.stringify({event_type:'metrics-public-signal',client_payload:d.signal}));" "$out" > .cache/dispatch-payload.json
+          fi
+          echo "probe: dispatch=$dispatch reason=$reason"
+      - name: Disparar sinal opaco para estado privado e confirmar recebimento (2xx)
+        if: steps.probe.outputs.dispatch == 'true'
+        env:
+          DISPATCH_TOKEN: ${{ secrets.STATE_DISPATCH_TOKEN }}
+          STATE_REPO: ${{ secrets.BYETEVINN_STATE_REPO }}
+        run: |
+          [ -n "$STATE_REPO" ] || { echo "BYETEVINN_STATE_REPO ausente"; exit 1; }
+          [ -n "$DISPATCH_TOKEN" ] || { echo "STATE_DISPATCH_TOKEN ausente"; exit 1; }
+          curl -sfS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $DISPATCH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${STATE_REPO}/dispatches" \
+            -d @.cache/dispatch-payload.json
+          rm -f .cache/dispatch-payload.json
+          pnpm exec tsx scripts/ops/detect-public.ts --confirm --cache .cache/public-probe.json
+      - name: Persistir cache público (inclusive em falha de POST)
+        if: always() && hashFiles('.cache/public-probe.json') != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .cache/public-probe.json
+          key: public-probe-${{ github.run_id }}
