@@ -41,6 +41,8 @@ export interface Collector {
   kind: SourceId;
   /** Event kinds this collector owns (reconciliation only removes within these). */
   kinds: readonly EventKind[];
+  /** Optional source-id filter (e.g. `repo:` vs `account:`) when multiple collectors share a `SourceId`. */
+  appliesTo?: (sourceId: string) => boolean;
   collect(req: CollectRequest): Promise<CollectResult>;
 }
 
