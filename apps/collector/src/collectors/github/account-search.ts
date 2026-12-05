@@ -180,18 +180,22 @@ export async function stepSearchWindow<T>(opts: SearchPageOpts<T>): Promise<Coll
   if (slice.page * PER_PAGE < ceiling && data.items.length > 0) {
     stack.push({ ...slice, page: slice.page + 1 });
   }
-  if (
-    headers['x-ratelimit-remaining'] !== undefined &&
-    Number(headers['x-ratelimit-remaining']) <= 2 &&
-    headers['x-ratelimit-reset'] !== undefined
-  ) {
-    const waitMs = Math.min(
-      65_000,
-      Math.max(0, Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000),
-    );
-    await sleepAbortable(waitMs, opts.signal);
-  } else if (headers['x-ratelimit-limit'] === '30') {
-    await sleepAbortable(3100, opts.signal);
+  if (stack.length > 0) {
+    if (
+      headers['x-ratelimit-remaining'] !== undefined &&
+      Number(headers['x-ratelimit-remaining']) <= 2 &&
+      headers['x-ratelimit-reset'] !== undefined
+    ) {
+      const waitMs = Math.min(
+        65_000,
+        Math.max(0, Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000),
+      );
+      await sleepAbortable(waitMs, opts.signal);
+    } else if (headers['x-ratelimit-limit'] === '30') {
+      const rem = Number(headers['x-ratelimit-remaining']);
+      const delayMs = Number.isFinite(rem) && rem > 10 ? 250 : 3100;
+      await sleepAbortable(delayMs, opts.signal);
+    }
   }
   return { events: out.events, remove: [], gaps, cursor: packSearchCursor(stack) };
 }

@@ -19,48 +19,48 @@ const QUERY = `query($owner: String!, $name: String!, $after: String) {
   }
 }`;
 
-const Actor = z.object({ login: z.string() }).nullable();
-const PageInfo = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() });
-const ReviewNode = z.object({
+export const PageInfoSchema = z.object({
+  hasNextPage: z.boolean(),
+  endCursor: z.string().nullable(),
+});
+export const ActorSchema = z.object({ login: z.string() }).nullable();
+export const ReviewNodeSchema = z.object({
   databaseId: z.number(),
   submittedAt: z.iso.datetime().nullable(),
   state: z.string().optional(),
-  author: Actor,
+  author: ActorSchema,
+});
+export const PrConnectionSchema = z.object({
+  pageInfo: PageInfoSchema,
+  nodes: z.array(
+    z.object({
+      id: z.string().optional(),
+      databaseId: z.number(),
+      createdAt: z.iso.datetime(),
+      updatedAt: z.iso.datetime(),
+      mergedAt: z.iso.datetime().nullable(),
+      closedAt: z.iso.datetime().nullable(),
+      author: ActorSchema,
+      mergedBy: ActorSchema,
+      reviews: z.object({
+        totalCount: z.number(),
+        pageInfo: PageInfoSchema.default({ hasNextPage: false, endCursor: null }),
+        nodes: z.array(ReviewNodeSchema),
+      }),
+      timelineItems: z
+        .object({
+          totalCount: z.number().optional(),
+          pageInfo: PageInfoSchema.default({ hasNextPage: false, endCursor: null }),
+          nodes: z.array(
+            z.object({ id: z.string(), createdAt: z.iso.datetime(), actor: ActorSchema }),
+          ),
+        })
+        .default({ pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }),
+    }),
+  ),
 });
 const Schema = z.object({
-  repository: z
-    .object({
-      pullRequests: z.object({
-        pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
-        nodes: z.array(
-          z.object({
-            id: z.string().optional(),
-            databaseId: z.number(),
-            createdAt: z.iso.datetime(),
-            updatedAt: z.iso.datetime(),
-            mergedAt: z.iso.datetime().nullable(),
-            closedAt: z.iso.datetime().nullable(),
-            author: Actor,
-            mergedBy: Actor,
-            reviews: z.object({
-              totalCount: z.number(),
-              pageInfo: PageInfo.default({ hasNextPage: false, endCursor: null }),
-              nodes: z.array(ReviewNode),
-            }),
-            timelineItems: z
-              .object({
-                totalCount: z.number().optional(),
-                pageInfo: PageInfo.default({ hasNextPage: false, endCursor: null }),
-                nodes: z.array(
-                  z.object({ id: z.string(), createdAt: z.iso.datetime(), actor: Actor }),
-                ),
-              })
-              .default({ pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }),
-          }),
-        ),
-      }),
-    })
-    .nullable(),
+  repository: z.object({ pullRequests: PrConnectionSchema }).nullable(),
 });
 
 type Page = {
@@ -69,6 +69,15 @@ type Page = {
   gaps: Gap[];
   cursor: string | null;
 };
+
+export interface PrCollectorOptions {
+  batch?: {
+    getPrs(
+      sourceId: string,
+      signal?: AbortSignal,
+    ): Promise<{ pullRequests: z.infer<typeof PrConnectionSchema> } | null | undefined>;
+  };
+}
 
 /**
  * PRs (created, merged by author, merged by me, closed unmerged) and reviews come from the same
@@ -79,6 +88,7 @@ type Page = {
 export function prCollectors(
   client: GithubClient,
   ctx: GithubRuntimeContext,
+  opts: PrCollectorOptions = {},
 ): [Collector, Collector] {
   const memo = new Map<string, Promise<Page>>();
   const fetchPage = (req: CollectRequest): Promise<Page> => {
@@ -93,12 +103,19 @@ export function prCollectors(
           ...empty,
           gaps: [{ from: req.window.from, to: req.window.to, reason: 'source-unresolved' }],
         };
-      const data = await client.graphql(
-        QUERY,
-        { owner: name[0], name: name[1], after: req.cursor },
-        Schema,
-        { signal: req.signal },
-      );
+      const pre =
+        req.cursor === null && opts.batch
+          ? await opts.batch.getPrs(req.sourceId, req.signal)
+          : undefined;
+      const data =
+        pre !== undefined
+          ? { repository: pre }
+          : await client.graphql(
+              QUERY,
+              { owner: name[0], name: name[1], after: req.cursor },
+              Schema,
+              { signal: req.signal },
+            );
       if (data.repository === null)
         return {
           ...empty,
@@ -129,7 +146,7 @@ export function prCollectors(
             PR_REVIEWS_MORE,
             n.id ?? String(n.databaseId),
             n.reviews.pageInfo,
-            ReviewNode,
+            ReviewNodeSchema,
             'reviews',
             req.signal,
           );

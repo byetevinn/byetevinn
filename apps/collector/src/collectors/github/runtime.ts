@@ -30,6 +30,7 @@ import { issuesCollector } from './issues.js';
 import { repositoryLanguages } from './languages.js';
 import { officialCollector } from './official.js';
 import { prCollectors } from './prs.js';
+import { createRepoSyncBatch } from './repo-sync-batch.js';
 import {
   authFingerprint,
   loadPersistedEtagStore,
@@ -189,7 +190,9 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   };
   const gitPaths = new Map(Object.entries(auth.gitPaths).filter(([id]) => collect.has(id)));
   const gitFallback = createGitFallback({ repoPath: (id) => gitPaths.get(id) });
-  const [prs, reviews] = prCollectors(client, ctx);
+  const batch =
+    o.base.mode === 'sync' ? createRepoSyncBatch(client, ctx, repoKeys(collect)) : undefined;
+  const [prs, reviews] = prCollectors(client, ctx, batch ? { batch } : {});
   const scope = (prefix: string, c: Collector): Collector => ({
     ...c,
     appliesTo: (id) => id.startsWith(prefix),
@@ -209,7 +212,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     scope('repo:', commits),
     scope('repo:', prs),
     scope('repo:', reviews),
-    scope('repo:', issuesCollector(client, ctx)),
+    scope('repo:', issuesCollector(client, ctx, batch ? { batch } : {})),
     ...(collect.has(accountKey)
       ? [
           scope('account:', accountCommitsCollector(client, { login: auth.login, who })),

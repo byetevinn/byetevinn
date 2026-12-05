@@ -27,31 +27,37 @@ const Item = z.object({
   createdAt: z.iso.datetime(),
   actor: Actor,
 });
-const Schema = z.object({
-  repository: z
-    .object({
-      issues: z.object({
-        pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
-        nodes: z.array(
-          z.object({
-            id: z.string().optional(),
-            databaseId: z.number(),
-            createdAt: z.iso.datetime(),
-            updatedAt: z.iso.datetime(),
-            author: Actor,
-            timelineItems: z.object({
-              totalCount: z.number(),
-              pageInfo: z
-                .object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() })
-                .default({ hasNextPage: false, endCursor: null }),
-              nodes: z.array(Item),
-            }),
-          }),
-        ),
+export const IssueConnectionSchema = z.object({
+  pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
+  nodes: z.array(
+    z.object({
+      id: z.string().optional(),
+      databaseId: z.number(),
+      createdAt: z.iso.datetime(),
+      updatedAt: z.iso.datetime(),
+      author: Actor,
+      timelineItems: z.object({
+        totalCount: z.number(),
+        pageInfo: z
+          .object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() })
+          .default({ hasNextPage: false, endCursor: null }),
+        nodes: z.array(Item),
       }),
-    })
-    .nullable(),
+    }),
+  ),
 });
+const Schema = z.object({
+  repository: z.object({ issues: IssueConnectionSchema }).nullable(),
+});
+
+export interface IssueCollectorOptions {
+  batch?: {
+    getIssues(
+      sourceId: string,
+      signal?: AbortSignal,
+    ): Promise<{ issues: z.infer<typeof IssueConnectionSchema> } | null | undefined>;
+  };
+}
 
 /**
  * Issues (never PRs) with the closing/reopening actor taken from the timeline, so authorship and
@@ -59,7 +65,11 @@ const Schema = z.object({
  * used). The metric counts closing events (an issue closed and reopened twice yields two). A
  * timeline longer than 100 items is reported as a gap.
  */
-export function issuesCollector(client: GithubClient, ctx: GithubRuntimeContext): Collector {
+export function issuesCollector(
+  client: GithubClient,
+  ctx: GithubRuntimeContext,
+  opts: IssueCollectorOptions = {},
+): Collector {
   return {
     name: 'github-issues',
     kind: 'issues',
@@ -73,12 +83,19 @@ export function issuesCollector(client: GithubClient, ctx: GithubRuntimeContext)
           cursor: null,
           gaps: [{ from: req.window.from, to: req.window.to, reason: 'source-unresolved' }],
         };
-      const data = await client.graphql(
-        QUERY,
-        { owner: name[0], name: name[1], after: req.cursor },
-        Schema,
-        { signal: req.signal },
-      );
+      const pre =
+        req.cursor === null && opts.batch
+          ? await opts.batch.getIssues(req.sourceId, req.signal)
+          : undefined;
+      const data =
+        pre !== undefined
+          ? { repository: pre }
+          : await client.graphql(
+              QUERY,
+              { owner: name[0], name: name[1], after: req.cursor },
+              Schema,
+              { signal: req.signal },
+            );
       if (data.repository === null)
         return {
           events: [],
