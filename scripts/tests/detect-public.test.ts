@@ -120,7 +120,7 @@ describe('runPublicDetect', () => {
       expect(capped.pendingDispatch).toBe(true);
       expect(capped.reason).toBe('daily-cap');
 
-      // Next UTC day resets daily counter and dispatches pending change
+      // Next UTC day resets daily counter and dispatches pending change; failed POST does NOT increment daily count
       nowMs = Date.parse('2026-12-06T00:05:00Z');
       const nextDay = await runPublicDetect({
         login: 'byetevinn',
@@ -132,6 +132,29 @@ describe('runPublicDetect', () => {
       });
       expect(nextDay.dispatch).toBe(true);
       expect(nextDay.reason).toBe('pending-retry');
+      // Without confirmPublicDispatch (e.g. failed POST), dispatchesToday stays 0 so a 2nd retry is not blocked by daily cap
+      nowMs += 5 * 60 * 1000;
+      const retryAfterFailedPost = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile,
+        now,
+        signalSecret: secret,
+        maxDispatchesPerDay: 1,
+        fetchImpl: async () => new Response(null, { status: 304, headers: { etag: '"etag-4"' } }),
+      });
+      expect(retryAfterFailedPost.dispatch).toBe(true);
+      expect(retryAfterFailedPost.reason).toBe('pending-retry');
+
+      // Cache miss (missing file) starts safely without crashing
+      const coldMiss = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile: join(dir, 'missing-cache.json'),
+        now,
+        signalSecret: secret,
+        fetchImpl: async () => new Response(null, { status: 304 }),
+      });
+      expect(coldMiss.dispatch).toBe(false);
+      expect(coldMiss.reason).toBe('not-modified');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
