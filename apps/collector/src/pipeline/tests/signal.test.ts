@@ -112,5 +112,20 @@ describe('opaque detector signal', () => {
         nowMs,
       }),
     ).toEqual({ dispatch: false, pendingDispatch: true, reason: 'probe-failed' });
+
+    // Daily cap preserves pendingDispatch=true so signals coalesce without loss
+    expect(
+      evaluatePublicProbe({
+        httpStatus: 200,
+        previousEtag: '"abc"',
+        lastDispatchedEtag: '"abc"',
+        pendingDispatch: false,
+        nextEtag: '"xyz"',
+        lastDispatchAtMs: nowMs - 20 * 60 * 1000,
+        nowMs,
+        dispatchesToday: 12,
+        maxDispatchesPerDay: 12,
+      }),
+    ).toEqual({ dispatch: false, pendingDispatch: true, reason: 'daily-cap' });
   });
 });

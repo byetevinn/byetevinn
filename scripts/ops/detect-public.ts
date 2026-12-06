@@ -12,6 +12,8 @@ export interface ProbeCache {
   lastDispatchedEtag: string | null;
   lastDispatchAtMs: number | null;
   pendingDispatch: boolean;
+  dispatchWindowDate: string | null;
+  dispatchesToday: number;
 }
 
 export interface DetectResult {
@@ -27,7 +29,14 @@ const EMPTY_CACHE: ProbeCache = {
   lastDispatchedEtag: null,
   lastDispatchAtMs: null,
   pendingDispatch: false,
+  dispatchWindowDate: null,
+  dispatchesToday: 0,
 };
+
+const utcDateKey = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+
+const effectiveDailyCount = (c: ProbeCache, nowMs: number): number =>
+  c.dispatchWindowDate === utcDateKey(nowMs) ? c.dispatchesToday : 0;
 
 function readCache(path: string): ProbeCache {
   if (!existsSync(path)) return { ...EMPTY_CACHE };
@@ -38,6 +47,11 @@ function readCache(path: string): ProbeCache {
       lastDispatchedEtag: typeof p.lastDispatchedEtag === 'string' ? p.lastDispatchedEtag : null,
       lastDispatchAtMs: typeof p.lastDispatchAtMs === 'number' ? p.lastDispatchAtMs : null,
       pendingDispatch: p.pendingDispatch === true,
+      dispatchWindowDate: typeof p.dispatchWindowDate === 'string' ? p.dispatchWindowDate : null,
+      dispatchesToday:
+        typeof p.dispatchesToday === 'number' && Number.isFinite(p.dispatchesToday)
+          ? Math.max(0, Math.floor(p.dispatchesToday))
+          : 0,
     };
   } catch {
     return { ...EMPTY_CACHE };
@@ -67,6 +81,8 @@ export function confirmPublicDispatch(cacheFile: string, nowMs = Date.now()): vo
     lastDispatchedEtag: prev.etag,
     lastDispatchAtMs: nowMs,
     pendingDispatch: false,
+    dispatchWindowDate: utcDateKey(nowMs),
+    dispatchesToday: effectiveDailyCount(prev, nowMs) + 1,
   });
 }
 
@@ -79,6 +95,7 @@ export async function runPublicDetect(opts: {
   cacheFile: string;
   now?: () => number;
   signalSecret?: string;
+  maxDispatchesPerDay?: number;
   fetchImpl?: typeof fetch;
 }): Promise<DetectResult> {
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(opts.login)) {
@@ -109,6 +126,10 @@ export async function runPublicDetect(opts: {
     nextEtag,
     lastDispatchAtMs: prev.lastDispatchAtMs,
     nowMs,
+    dispatchesToday: effectiveDailyCount(prev, nowMs),
+    ...(opts.maxDispatchesPerDay !== undefined && {
+      maxDispatchesPerDay: opts.maxDispatchesPerDay,
+    }),
     selfPublicationOnly,
   });
 
@@ -119,6 +140,8 @@ export async function runPublicDetect(opts: {
     lastDispatchedEtag: prev.lastDispatchedEtag,
     lastDispatchAtMs: prev.lastDispatchAtMs,
     pendingDispatch: decision.pendingDispatch,
+    dispatchWindowDate: prev.dispatchWindowDate,
+    dispatchesToday: prev.dispatchesToday,
   });
 
   if (decision.dispatch) {
