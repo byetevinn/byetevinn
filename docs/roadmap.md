@@ -4,10 +4,10 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 
 ## Progresso formal (Roadmap v2)
 
-- **Progresso ponderado atual**: **78,28%** (**173 / 221 SP** Fibonacci; **29/37** entregas formalmente aceitas; **48 SP** restantes).
+- **Progresso ponderado atual**: **87,78%** (**194 / 221 SP** Fibonacci; **32/37** entregas formalmente aceitas; **27 SP** restantes).
 - **Baseline histórica v1 (preservada para referência)**: **48,00%** (14/32). Metodologia v1 por frentes preservada apenas como referência histórica.
 - **Estrutura verificada**: **40** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **39** sub-issues diretas de #1 e **93** relações `blocked_by` acíclicas.
-- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **2** · Done: **31** · In review: **5** · Backlog: **2**.
+- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **2** · Done: **34** · In review: **2** · Backlog: **2**.
 
 ## Visão por onda
 
@@ -16,50 +16,50 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 | Wave 01 |        8 |       8 |          36 |              36 |
 | Wave 02 |       10 |      10 |          71 |              71 |
 | Wave 03 |       13 |      10 |          74 |              58 |
-| Wave 04 |        4 |       1 |          29 |               8 |
+| Wave 04 |        4 |       4 |          29 |              29 |
 | Wave 05 |        2 |       0 |          11 |               0 |
 
 ## Entregas ponderadas (37 itens no denominador)
 
-| Issue | Onda | Tipo    | Prioridade |  SP | Status nativo                  | PRs / Notas                                                            | Dependências (`blocked_by`)                                                                           |
-| ----: | :--: | ------- | :--------: | --: | ------------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-|    #2 | W01  | Task    |     P0     |   5 | Done                           | —                                                                      | —                                                                                                     |
-|    #3 | W01  | Task    |     P0     |   5 | Done                           | —                                                                      | #2, #7                                                                                                |
-|    #4 | W01  | Task    |     P1     |   3 | Done                           | —                                                                      | #2                                                                                                    |
-|    #5 | W01  | Task    |     P1     |   3 | Done                           | —                                                                      | #4                                                                                                    |
-|    #6 | W01  | Task    |     P1     |   5 | Done                           | —                                                                      | #5                                                                                                    |
-|    #7 | W01  | Task    |     P0     |   5 | Done (`needs:maintainer`)      | —                                                                      | #2, #4                                                                                                |
-|    #8 | W01  | Feature |     P0     |   8 | Done                           | —                                                                      | #4, #5                                                                                                |
-|    #9 | W01  | Task    |     P1     |   2 | Done                           | #145                                                                   | #2                                                                                                    |
-|   #10 | W02  | Feature |     P0     |   8 | Done                           | —                                                                      | #6                                                                                                    |
-|   #11 | W02  | Feature |     P0     |   5 | Done                           | —                                                                      | #8, #10                                                                                               |
-|   #12 | W02  | Feature |     P0     |   8 | Done                           | —                                                                      | #11                                                                                                   |
-|   #13 | W02  | Feature |     P0     |   8 | Done                           | —                                                                      | #11                                                                                                   |
-|   #14 | W02  | Feature |     P0     |   8 | Done                           | —                                                                      | #12                                                                                                   |
-|   #15 | W02  | Feature |     P0     |   8 | Done                           | —                                                                      | #8, #11                                                                                               |
-|   #16 | W02  | Feature |     P0     |   8 | Done                           | —                                                                      | #12, #13, #15                                                                                         |
-|   #17 | W02  | Feature |     P1     |   5 | Done                           | —                                                                      | #7, #14, #16                                                                                          |
-|   #18 | W02  | Feature |     P1     |   5 | Done                           | —                                                                      | #13, #16                                                                                              |
-|   #19 | W02  | Feature |     P0     |   8 | Done                           | —                                                                      | #8, #17, #18                                                                                          |
-|   #20 | W03  | Task    |     P1     |   3 | Done                           | #157                                                                   | #2                                                                                                    |
-|   #21 | W03  | Feature |     P1     |   5 | Done                           | #158                                                                   | #131, #133                                                                                            |
-|   #22 | W03  | Feature |     P1     |   8 | Done                           | —                                                                      | #21, #133                                                                                             |
-|   #23 | W03  | Feature |     P1     |   3 | In review                      | —                                                                      | #20, #22, #31                                                                                         |
-|   #24 | W03  | Feature |     P1     |   3 | Done                           | —                                                                      | #5, #6                                                                                                |
-|   #25 | W03  | Feature |     P1     |   5 | Done                           | —                                                                      | #132, #133, #134                                                                                      |
-|   #26 | W03  | Feature |     P1     |   8 | Done                           | #139, #146, #148, #151                                                 | #132, #133, #134                                                                                      |
-|   #27 | W03  | Feature |     P1     |   5 | Done                           | —                                                                      | #132, #133, #134                                                                                      |
-|   #28 | W03  | Feature |     P1     |   5 | In review                      | —                                                                      | #31, #131, #132                                                                                       |
-|   #29 | W04  | Feature |     P0     |   8 | In review (`needs:maintainer`) | —                                                                      | #7, #15, #19                                                                                          |
-|   #30 | W04  | Feature |     P0     |   8 | In review (`needs:maintainer`) | —                                                                      | #8, #19, #29                                                                                          |
-|   #31 | W04  | Feature |     P1     |   5 | In review (`needs:maintainer`) | —                                                                      | #6, #24, #30                                                                                          |
-|   #32 | W05  | Task    |     P0     |   8 | Backlog                        | —                                                                      | #3, #9, #17, #19, #20, #21, #22, #23, #25, #26, #27, #28, #29, #30, #31, #131, #132, #133, #134, #162 |
-|   #33 | W05  | Task    |     P1     |   3 | Backlog                        | —                                                                      | #32                                                                                                   |
-|  #131 | W03  | Feature |     P1     |   8 | Done                           | #125, #126, #129, #138, #139, #143, #146, #148, #149, #154, #156, #160 | #24                                                                                                   |
-|  #132 | W03  | Feature |     P1     |   8 | Done                           | #130, #143, #146, #148, #151, #153                                     | #16, #24                                                                                              |
-|  #133 | W03  | Feature |     P1     |   5 | Done                           | #127, #135, #139, #147, #152, #155                                     | #24                                                                                                   |
-|  #134 | W04  | Feature |     P0     |   8 | Done                           | #128, #141, #142, #150, #159, #161                                     | #8, #15                                                                                               |
-|  #162 | W03  | Feature |     P1     |   8 | In progress                    | —                                                                      | #26, #28, #134                                                                                        |
+| Issue | Onda | Tipo    | Prioridade |  SP | Status nativo             | PRs / Notas                                                            | Dependências (`blocked_by`)                                                                           |
+| ----: | :--: | ------- | :--------: | --: | ------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+|    #2 | W01  | Task    |     P0     |   5 | Done                      | —                                                                      | —                                                                                                     |
+|    #3 | W01  | Task    |     P0     |   5 | Done                      | —                                                                      | #2, #7                                                                                                |
+|    #4 | W01  | Task    |     P1     |   3 | Done                      | —                                                                      | #2                                                                                                    |
+|    #5 | W01  | Task    |     P1     |   3 | Done                      | —                                                                      | #4                                                                                                    |
+|    #6 | W01  | Task    |     P1     |   5 | Done                      | —                                                                      | #5                                                                                                    |
+|    #7 | W01  | Task    |     P0     |   5 | Done (`needs:maintainer`) | —                                                                      | #2, #4                                                                                                |
+|    #8 | W01  | Feature |     P0     |   8 | Done                      | —                                                                      | #4, #5                                                                                                |
+|    #9 | W01  | Task    |     P1     |   2 | Done                      | #145                                                                   | #2                                                                                                    |
+|   #10 | W02  | Feature |     P0     |   8 | Done                      | —                                                                      | #6                                                                                                    |
+|   #11 | W02  | Feature |     P0     |   5 | Done                      | —                                                                      | #8, #10                                                                                               |
+|   #12 | W02  | Feature |     P0     |   8 | Done                      | —                                                                      | #11                                                                                                   |
+|   #13 | W02  | Feature |     P0     |   8 | Done                      | —                                                                      | #11                                                                                                   |
+|   #14 | W02  | Feature |     P0     |   8 | Done                      | —                                                                      | #12                                                                                                   |
+|   #15 | W02  | Feature |     P0     |   8 | Done                      | —                                                                      | #8, #11                                                                                               |
+|   #16 | W02  | Feature |     P0     |   8 | Done                      | —                                                                      | #12, #13, #15                                                                                         |
+|   #17 | W02  | Feature |     P1     |   5 | Done                      | —                                                                      | #7, #14, #16                                                                                          |
+|   #18 | W02  | Feature |     P1     |   5 | Done                      | —                                                                      | #13, #16                                                                                              |
+|   #19 | W02  | Feature |     P0     |   8 | Done                      | —                                                                      | #8, #17, #18                                                                                          |
+|   #20 | W03  | Task    |     P1     |   3 | Done                      | #157                                                                   | #2                                                                                                    |
+|   #21 | W03  | Feature |     P1     |   5 | Done                      | #158                                                                   | #131, #133                                                                                            |
+|   #22 | W03  | Feature |     P1     |   8 | Done                      | —                                                                      | #21, #133                                                                                             |
+|   #23 | W03  | Feature |     P1     |   3 | In review                 | —                                                                      | #20, #22, #31                                                                                         |
+|   #24 | W03  | Feature |     P1     |   3 | Done                      | —                                                                      | #5, #6                                                                                                |
+|   #25 | W03  | Feature |     P1     |   5 | Done                      | —                                                                      | #132, #133, #134                                                                                      |
+|   #26 | W03  | Feature |     P1     |   8 | Done                      | #139, #146, #148, #151                                                 | #132, #133, #134                                                                                      |
+|   #27 | W03  | Feature |     P1     |   5 | Done                      | —                                                                      | #132, #133, #134                                                                                      |
+|   #28 | W03  | Feature |     P1     |   5 | In review                 | —                                                                      | #31, #131, #132                                                                                       |
+|   #29 | W04  | Feature |     P0     |   8 | Done (`needs:maintainer`) | —                                                                      | #7, #15, #19                                                                                          |
+|   #30 | W04  | Feature |     P0     |   8 | Done (`needs:maintainer`) | —                                                                      | #8, #19, #29                                                                                          |
+|   #31 | W04  | Feature |     P1     |   5 | Done (`needs:maintainer`) | —                                                                      | #6, #24, #30                                                                                          |
+|   #32 | W05  | Task    |     P0     |   8 | Backlog                   | —                                                                      | #3, #9, #17, #19, #20, #21, #22, #23, #25, #26, #27, #28, #29, #30, #31, #131, #132, #133, #134, #162 |
+|   #33 | W05  | Task    |     P1     |   3 | Backlog                   | —                                                                      | #32                                                                                                   |
+|  #131 | W03  | Feature |     P1     |   8 | Done                      | #125, #126, #129, #138, #139, #143, #146, #148, #149, #154, #156, #160 | #24                                                                                                   |
+|  #132 | W03  | Feature |     P1     |   8 | Done                      | #130, #143, #146, #148, #151, #153                                     | #16, #24                                                                                              |
+|  #133 | W03  | Feature |     P1     |   5 | Done                      | #127, #135, #139, #147, #152, #155                                     | #24                                                                                                   |
+|  #134 | W04  | Feature |     P0     |   8 | Done                      | #128, #141, #142, #150, #159, #161                                     | #8, #15                                                                                               |
+|  #162 | W03  | Feature |     P1     |   8 | In progress               | —                                                                      | #26, #28, #134                                                                                        |
 
 ### Itens fora do denominador
 
@@ -93,7 +93,7 @@ flowchart LR
 
 ## Burnup / Burndown e alterações de escopo
 
-Última observação em **2026-12-06**: **221 SP** totais, **173 SP** concluídos, **48 SP** restantes. Com apenas 5 ponto observado, não há série histórica de tendência nem curva ideal/prazo aprovado.
+Última observação em **2026-12-06**: **221 SP** totais, **194 SP** concluídos, **27 SP** restantes. Com apenas 6 ponto observado, não há série histórica de tendência nem curva ideal/prazo aprovado.
 
 - ![Roadmap Burnup](governance/roadmap-burnup.svg)
 - ![Roadmap Burndown](governance/roadmap-burndown.svg)
@@ -105,6 +105,7 @@ flowchart LR
 | 2026-12-05 |      221 |          147 |          74 |    25/37 | Marco automático reconciliado: 147/221 SP (25/37 entregas).                                                                                                                                                                              |
 | 2026-12-05 |      221 |          165 |          56 |    28/37 | Marco automático reconciliado: 165/221 SP (28/37 entregas).                                                                                                                                                                              |
 | 2026-12-06 |      221 |          173 |          48 |    29/37 | Marco automático reconciliado: 173/221 SP (29/37 entregas).                                                                                                                                                                              |
+| 2026-12-06 |      221 |          194 |          27 |    32/37 | Marco automático reconciliado: 194/221 SP (32/37 entregas).                                                                                                                                                                              |
 
 ### Histórico de escopo
 
