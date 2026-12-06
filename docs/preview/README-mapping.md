@@ -1,32 +1,20 @@
-# Mapeamento de staging dos quatro READMEs (Issue #23)
+# Mapeamento dos quatro READMEs (Issue #23)
 
-Os quatro documentos bilíngues da Wave 03 foram preparados em `docs/preview/` para preservar o perfil público atual (`README.md`) enquanto a publicação definitiva aguarda:
+Os quatro documentos bilíngues foram **promovidos** à raiz em 06/12/2026, após a publicação real da branch `generated` e do GitHub Pages (#22, #29–#31), com conteúdo profissional aprovado em #20 (LinkedIn omitido até confirmação da URL).
 
-1. ~~Confirmação profissional de cargos, competências e links institucionais (#20)~~ — aprovada em 05/12/2026; LinkedIn omitido até o mantenedor confirmar a URL.
-2. Coleta e publicação de métricas reais na branch `generated` (Wave 04).
-3. Configuração do GitHub Pages para o dashboard (Wave 04).
+| Documento                   | Idioma | Dashboard vinculado                                 |
+| --------------------------- | ------ | --------------------------------------------------- |
+| `README.md`                 | EN     | `https://byetevinn.github.io/byetevinn/?lang=en`    |
+| `README.pt-BR.md`           | PT-BR  | `https://byetevinn.github.io/byetevinn/?lang=pt-BR` |
+| `analytics/README.md`       | EN     | `…/?area=activity&lang=en`                          |
+| `analytics/README.pt-BR.md` | PT-BR  | `…/?area=activity&lang=pt-BR`                       |
 
-| Arquivo de staging (Wave 03)                             | Destino definitivo (Wave 04/05) |
-| -------------------------------------------------------- | ------------------------------- |
-| [`README.md`](README.md)                                 | `README.md` (raiz)              |
-| [`README.pt-BR.md`](README.pt-BR.md)                     | `README.pt-BR.md` (raiz)        |
-| [`analytics/README.md`](analytics/README.md)             | `analytics/README.md`           |
-| [`analytics/README.pt-BR.md`](analytics/README.pt-BR.md) | `analytics/README.pt-BR.md`     |
+- Os 24 SVGs são servidos de `https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/` (`<picture>`, claro/escuro; `banner-static` para movimento reduzido, pois `prefers-reduced-motion` dentro do SVG não vale quando carregado como `<img>`).
+- O dashboard liga de volta ao perfil e ao analytics no idioma da interface (rodapé).
+- Escopo exibido: agregados públicos dos repositórios públicos do próprio autor; atividade privada não é publicada; indisponível nunca vira zero.
 
-Para gerar os assets SVG de preview localmente antes da inspeção:
+Para gerar SVGs sintéticos localmente (apenas desenvolvimento; nunca versionados): `pnpm render --preview` (saída em `generated/preview/svg/`, ignorada pelo Git).
 
-```bash
-pnpm render --preview
-```
+## Prévia visual histórica (`preview/design-review`)
 
-(A saída padrão é `generated/preview/svg/`, exatamente o caminho referenciado pelos READMEs de preview; o diretório `generated/` é ignorado pelo Git. Os SVGs de preview não são versionados na `main` para evitar confusão com métricas reais.)
-
-## Prévia visual isolada no GitHub (`preview/design-review`)
-
-Para revisar os quatro READMEs com os 24 SVGs sintéticos renderizados diretamente no GitHub (sem alterar o `README.md` raiz nem criar a branch `generated` definitiva):
-
-- Branch: `preview/design-review`
-- [Profile (EN)](https://github.com/byetevinn/byetevinn/blob/preview/design-review/README.md)
-- [Perfil (PT-BR)](https://github.com/byetevinn/byetevinn/blob/preview/design-review/README.pt-BR.md)
-- [Engineering Analytics (EN)](https://github.com/byetevinn/byetevinn/blob/preview/design-review/analytics/README.md)
-- [Engineering Analytics (PT-BR)](https://github.com/byetevinn/byetevinn/blob/preview/design-review/analytics/README.pt-BR.md)
+A branch `preview/design-review` guardou a revisão sintética anterior à publicação real e não representa dados de produção.

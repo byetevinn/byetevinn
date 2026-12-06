@@ -1,27 +1,74 @@
-<h1 align="center">Olá 👋, Eu sou o Stevan</h1>
-<h3 align="center">Sou um desenvolvedor Full-Stack apaixonado por tecnologia e computação 👨‍💻</h3>
+<div align="right">
+  <strong>English</strong> · <a href="README.pt-BR.md">Português (BR)</a> · <a href="analytics/README.md">Engineering Analytics</a>
+</div>
 
-- 🐶 Esse projeto visa resolver o problema de muitos animais abandonados nas ruas, que acabam trazendo problemas sanitários, acidentes, dentre outros [AuqMia](https://github.com/auqmia/auqmia)
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/banner-static.en.dark.svg" />
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/banner-static.en.light.svg" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/banner.en.dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/banner.en.light.svg" />
+  <img alt="Build. Ship. Repeat. Connected systems banner" src="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/banner-static.en.dark.svg" width="100%" />
+</picture>
 
-- 🐱 Projeto desenvolvido com a finalidade de conectar pessoas com médicos especialistas em diversos tipos de animais, desde os domésticos como os silvestres [ZooMed](https://github.com/ZooMedProject/zooMed)
+# Stevan Padilha (`byetevinn`)
 
-- 🌱 Atualmente estou aprendendo **Python e Django**
+**Software Engineer & Tech Entrepreneur**
 
-- 💬 Me pergunte sobre **JavaScript, TypeScript, React, NodeJs, Express, SQL, PostgreSQL, Docker**
+Building resilient software architectures, full-stack products, geospatial platforms, and applied AI engineering workflows.
 
-- 📫 Você me acha através do e-mail **stevan14padilha@gmail.com**
+## Current Work
 
-- 💾 <a href="https://portfolio-stevan.vercel.app/" >Meu Portfólio</a>
+- **Co-Founder** at **HIGGN**
+- **Software Development** at **Added Today**
 
-<h3 align="left">Connect with me:</h3>
-<p align="left">
-<a href="https://www.linkedin.com/in/stevansantos" target="blank"><img align="center" src="https://raw.githubusercontent.com/rahuldkjain/github-profile-readme-generator/master/src/images/icons/Social/linked-in-alt.svg" alt="https://www.linkedin.com/in/stevansantos/" height="30" width="40" /></a>
-<a href="https://instagram.com/byetevinn" target="blank"><img align="center" src="https://raw.githubusercontent.com/rahuldkjain/github-profile-readme-generator/master/src/images/icons/Social/instagram.svg" alt="byetevinn" height="30" width="40" /></a>
-</p>
+## Focus Areas
 
-<h3 align="left">Languages and Tools:</h3>
-<p align="left"> <a href="https://babeljs.io/" target="_blank" rel="noreferrer"> <img src="https://www.vectorlogo.zone/logos/babeljs/babeljs-icon.svg" alt="babel" width="40" height="40"/> </a> <a href="https://www.w3schools.com/css/" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/css3/css3-original-wordmark.svg" alt="css3" width="40" height="40"/> </a> <a href="https://www.djangoproject.com/" target="_blank" rel="noreferrer"> <img src="https://cdn.worldvectorlogo.com/logos/django.svg" alt="django" width="40" height="40"/> </a> <a href="https://www.docker.com/" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/docker/docker-original-wordmark.svg" alt="docker" width="40" height="40"/> </a> <a href="https://expressjs.com" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/express/express-original-wordmark.svg" alt="express" width="40" height="40"/> </a> <a href="https://www.figma.com/" target="_blank" rel="noreferrer"> <img src="https://www.vectorlogo.zone/logos/figma/figma-icon.svg" alt="figma" width="40" height="40"/> </a> <a href="https://git-scm.com/" target="_blank" rel="noreferrer"> <img src="https://www.vectorlogo.zone/logos/git-scm/git-scm-icon.svg" alt="git" width="40" height="40"/> </a> <a href="https://www.w3.org/html/" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/html5/html5-original-wordmark.svg" alt="html5" width="40" height="40"/> </a> <a href="https://jestjs.io" target="_blank" rel="noreferrer"> <img src="https://www.vectorlogo.zone/logos/jestjsio/jestjsio-icon.svg" alt="jest" width="40" height="40"/> </a> <a href="https://www.linux.org/" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/linux/linux-original.svg" alt="linux" width="40" height="40"/> </a> <a href="https://nodejs.org" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/nodejs/nodejs-original-wordmark.svg" alt="nodejs" width="40" height="40"/> </a> <a href="https://www.postgresql.org" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/postgresql/postgresql-original-wordmark.svg" alt="postgresql" width="40" height="40"/> </a> <a href="https://www.python.org" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/python/python-original.svg" alt="python" width="40" height="40"/> </a> <a href="https://reactjs.org/" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/react/react-original-wordmark.svg" alt="react" width="40" height="40"/> </a> <a href="https://www.typescriptlang.org/" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/typescript/typescript-original.svg" alt="typescript" width="40" height="40"/> </a> </p>
+- Software Engineering & Software Architecture
+- Full-Stack Development
+- Applied AI Engineering (multi-agent orchestration, context engineering, agentic workflows)
+- GIS & Geoprocessing
+- DevOps & Automation
 
-<p><img align="left" src="https://github-readme-stats.vercel.app/api/top-langs?username=byetevinn&show_icons=true&theme=dracula&locale=en&layout=compact" alt="byetevinn" /></p>
+## Audited Stack
 
-<p>&nbsp;<img align="center" src="https://github-readme-stats.vercel.app/api?username=byetevinn&show_icons=true&theme=dracula&locale=en" alt="byetevinn" /></p>
+- **Languages:** TypeScript, JavaScript, Python, SQL
+- **Frontend:** React, Vite, HTML, CSS, Tailwind CSS
+- **Backend:** Node.js, Express, Django
+- **Data:** PostgreSQL, JSON
+- **Engineering:** Vitest, Jest, Zod, ESLint, Prettier
+- **DevOps:** Docker, Linux, Git, GitHub Actions
+- **GIS & AI Engineering:** Geoprocessing workflows, multi-agent orchestration, context engineering
+
+## Engineering Analytics
+
+Compact 30-day overview, monthly PR evolution, and synchronization status (rendered from approved public aggregates of the author's own public repositories; private activity is not published and unavailable data is shown as such, never as zero):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/overview.en.dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/overview.en.light.svg" />
+  <img alt="Engineering activity indicators for the last 30 days" src="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/overview.en.dark.svg" />
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/monthly.en.dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/monthly.en.light.svg" />
+  <img alt="Bar chart of pull requests created and merged per month" src="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/monthly.en.dark.svg" />
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/status.en.dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/status.en.light.svg" />
+  <img alt="Synchronization status" src="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/status.en.dark.svg" />
+</picture>
+
+- [Detailed Engineering Analytics](analytics/README.md) · [Analytics em Português](analytics/README.pt-BR.md)
+- [Interactive Dashboard](https://byetevinn.github.io/byetevinn/?lang=en)
+
+## Open Source — SH Toolkit
+
+- **[`byetevinn/shtoolkit`](https://github.com/byetevinn/shtoolkit)** (`@byetevinn/shtoolkit`)
+- File-tree inspection, content extraction, token estimation, and context utilities for development and Git workflows.
+
+## Links
+
+- GitHub: [github.com/byetevinn](https://github.com/byetevinn)

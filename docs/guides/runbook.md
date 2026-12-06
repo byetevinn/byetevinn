@@ -71,7 +71,7 @@ Copie `ops/workflows/deploy-pages.yml`, habilite Pages (fonte: GitHub Actions) e
 
 ## 7. Promoção dos READMEs [mantenedor]
 
-Revise e confirme o conteúdo profissional (`docs/design/profile-content.md`); só então promova `docs/preview/README*.md` para `README.md`, `README.pt-BR.md` e `analytics/`. Não crie links definitivos para o Pages antes de ele estar publicado.
+Revise e confirme o conteúdo profissional (`docs/design/profile-content.md`); a promoção dos quatro READMEs à raiz já foi feita (ver `docs/preview/README-mapping.md`); mantenha os links do Pages e os SVGs da `generated` consistentes por idioma.
 
 ## 8. Validação real (pendências)
 

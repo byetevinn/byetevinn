@@ -121,6 +121,7 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'cal.suppressed': 'Suppressed',
     'cal.future': 'Future',
     'footer.profile': 'GitHub profile README',
+    'footer.analytics': 'Engineering analytics report',
     'footer.note': 'Public aggregates only · UTC stored, America/Sao_Paulo displayed',
   },
   'pt-BR': {
@@ -236,6 +237,7 @@ export const DASHBOARD_KEYS: Record<Lang, Record<string, string>> = {
     'cal.suppressed': 'Suprimido',
     'cal.future': 'Futuro',
     'footer.profile': 'README do perfil no GitHub',
+    'footer.analytics': 'Relatório de analytics de engenharia',
     'footer.note': 'Apenas agregados públicos · UTC armazenado, America/Sao_Paulo exibido',
   },
 };

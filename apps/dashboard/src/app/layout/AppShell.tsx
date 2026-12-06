@@ -5,6 +5,7 @@ import { tr } from '../../shared/i18n/i18n.js';
 import { LanguageMenu } from '../../shared/ui/LanguageMenu.js';
 import { ThemeSegmented } from '../../shared/ui/ThemeSegmented.js';
 import { useHeaderScrollPadding } from './useHeaderScrollPadding.js';
+import { profileLinks } from './profile-links.js';
 
 interface AppShellProps {
   children: ReactNode;
@@ -33,6 +34,7 @@ export function AppShell({
 }: AppShellProps) {
   const { filters, updateFilters, theme, setTheme } = useApp();
   const { lang, area } = filters;
+  const links = profileLinks(lang);
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -220,15 +222,23 @@ export function AppShell({
       >
         <div className="ui-container">
           <p>{tr(lang, 'footer.note')}</p>
-          <p className="mt-1">
-            <a
-              href="https://github.com/byetevinn/byetevinn#readme"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center underline sm:min-h-8"
-              hrefLang={lang === 'pt-BR' ? 'pt-BR' : 'en'}
-            >
-              {tr(lang, 'footer.profile')}
-            </a>
+          <p className="mt-1 flex flex-wrap items-center justify-center gap-x-4">
+            {(
+              [
+                [links.profile, 'footer.profile'],
+                [links.analytics, 'footer.analytics'],
+              ] as const
+            ).map(([href, key]) => (
+              <a
+                key={key}
+                href={href}
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center underline sm:min-h-8"
+                hrefLang={lang === 'pt-BR' ? 'pt-BR' : 'en'}
+              >
+                {tr(lang, key)}
+              </a>
+            ))}
           </p>
         </div>
       </footer>
