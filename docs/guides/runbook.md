@@ -63,7 +63,7 @@ Recuperação (a próxima execução decide pelo conteúdo remoto, sem interven�
 4. **Primeira publicação manual controlada** (sem ligar cron): defina `BYETEVINN_MANUAL_PUBLISH_ENABLED=true` no privado e rode `workflow_dispatch` com `dry_run=false`.
 5. **Somente após validar** publicação, `generated` e Pages: defina `BYETEVINN_AUTOMATION_ENABLED=true` no privado e, no repositório público (`environment: public-detector` com `BYETEVINN_STATE_REPO` como Secret, `STATE_DISPATCH_TOKEN`, `PUBLIC_SIGNAL_SECRET`), habilite `BYETEVINN_DETECT_ENABLED=true`.
 
-Frequências: detector público `2-57/5 * * * *` (5 min, **melhor esforço** em `ubuntu-slim`), verificação privada complementar `23 * * * *` (60 min), reconciliação diária `17 3 * * *`, backfill só manual (janela e orçamento explícitos; retomável por checkpoints). Atualizações de código no privado exigem atualizar `BYETEVINN_CODE_SHA` para o novo SHA validado na `main`.
+Frequências: detector público `2-57/5 * * * *` (5 min, **melhor esforço** em `ubuntu-slim`), verificação privada complementar `23 */6 * * *` (6 h, considerando arredondamento de 2 min/job na franquia Free), reconciliação diária `17 3 * * *`, backfill só manual (janela e orçamento explícitos; retomável por checkpoints). Atualizações de código no privado exigem atualizar `BYETEVINN_CODE_SHA` para o novo SHA validado na `main`.
 
 ## 6. Pages [mantenedor]
 

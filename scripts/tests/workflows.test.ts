@@ -106,7 +106,7 @@ describe('check-workflows', () => {
     expect(
       checkWorkflow(
         'ops/workflows/private-collect-publish.yml',
-        priv.replace('23 * * * *', '2-57/5 * * * *'),
+        priv.replace('23 */6 * * *', '2-57/5 * * * *'),
         false,
       ).join('\n'),
     ).toMatch(/5-minute schedule/);
