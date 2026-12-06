@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 export const SIGNAL_MAX_AGE_MS = 15 * 60 * 1000;
 export const DISPATCH_COOLDOWN_MS = 15 * 60 * 1000;
+export const MAX_DISPATCHES_PER_DAY = 12;
 export const SEEN_SIGNALS_PATH = 'signals/seen.json';
 
 export const OpaqueSignalSchema = z
@@ -151,7 +152,13 @@ export interface PublicProbeDecision {
   dispatch: boolean;
   pendingDispatch: boolean;
   reason:
-    'not-modified' | 'cooldown' | 'probe-failed' | 'changed' | 'pending-retry' | 'self-publication';
+    | 'not-modified'
+    | 'cooldown'
+    | 'daily-cap'
+    | 'probe-failed'
+    | 'changed'
+    | 'pending-retry'
+    | 'self-publication';
 }
 
 /** Decides whether a public ETag probe should trigger a conditional private sync without dropping pending changes. */
@@ -164,6 +171,8 @@ export function evaluatePublicProbe(input: {
   lastDispatchAtMs: number | null;
   nowMs: number;
   cooldownMs?: number;
+  dispatchesToday?: number;
+  maxDispatchesPerDay?: number;
   selfPublicationOnly?: boolean;
 }): PublicProbeDecision {
   const prevPending = input.pendingDispatch === true;
@@ -190,6 +199,10 @@ export function evaluatePublicProbe(input: {
   const cooldown = input.cooldownMs ?? DISPATCH_COOLDOWN_MS;
   if (input.lastDispatchAtMs !== null && input.nowMs - input.lastDispatchAtMs < cooldown) {
     return { dispatch: false, pendingDispatch: true, reason: 'cooldown' };
+  }
+  const maxPerDay = input.maxDispatchesPerDay ?? MAX_DISPATCHES_PER_DAY;
+  if ((input.dispatchesToday ?? 0) >= maxPerDay) {
+    return { dispatch: false, pendingDispatch: true, reason: 'daily-cap' };
   }
   return { dispatch: true, pendingDispatch: true, reason };
 }

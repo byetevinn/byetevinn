@@ -101,6 +101,37 @@ describe('runPublicDetect', () => {
       });
       expect(selfPub.dispatch).toBe(false);
       expect(selfPub.reason).toBe('self-publication');
+
+      // 6. Daily cap (2 dispatches already confirmed today) holds back change with pendingDispatch=true, then releases on next UTC day
+      nowMs += 20 * 60 * 1000;
+      const capped = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile,
+        now,
+        signalSecret: secret,
+        maxDispatchesPerDay: 2,
+        fetchImpl: async () =>
+          new Response('[{"type":"PushEvent","payload":{"ref":"refs/heads/main"}}]', {
+            status: 200,
+            headers: { etag: '"etag-4"' },
+          }),
+      });
+      expect(capped.dispatch).toBe(false);
+      expect(capped.pendingDispatch).toBe(true);
+      expect(capped.reason).toBe('daily-cap');
+
+      // Next UTC day resets daily counter and dispatches pending change
+      nowMs = Date.parse('2026-12-06T00:05:00Z');
+      const nextDay = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile,
+        now,
+        signalSecret: secret,
+        maxDispatchesPerDay: 2,
+        fetchImpl: async () => new Response(null, { status: 304, headers: { etag: '"etag-4"' } }),
+      });
+      expect(nextDay.dispatch).toBe(true);
+      expect(nextDay.reason).toBe('pending-retry');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
