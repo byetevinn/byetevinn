@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Baseline, InventoryEntry } from '@byetevinn/collection';
+import { canCollect, type Baseline, type InventoryEntry } from '@byetevinn/collection';
 
 /** Maintainer-owned authorization, kept in PRIVATE state (`authorization.json`); never created by the tool. */
 export const AuthorizationFileSchema = z
@@ -56,10 +56,11 @@ export function areAllDisclosedReposOwnedByLogin(
     repos.every((k) => {
       const e = byKey.get(k);
       const b = auth.baselines[k];
+      if (!e || !b) return false;
+      const collectionAuthorized =
+        collect.has(k) || ((e.fork || e.disabled || !canCollect(e)) && auth.collect.includes(k));
       return (
-        collect.has(k) &&
-        e !== undefined &&
-        b !== undefined &&
+        collectionAuthorized &&
         e.ownerLogin === auth.login &&
         b.ownerLogin === auth.login &&
         b.private === e.private &&

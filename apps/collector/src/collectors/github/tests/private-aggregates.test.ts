@@ -171,4 +171,84 @@ describe('authorized own private aggregates in public mode', () => {
     expect(res.suspended).toBe(1);
     expect(res.config!.authorization.disclose.has('repo:4')).toBe(false);
   });
+
+  it('keeps ownCountsAuthorized=true when disclosed own fork is excluded from runtime collect', async () => {
+    const fs = createMemoryFs();
+    const w = baseWorld();
+    w.repos.push({
+      id: 5,
+      full: 'me/own-fork',
+      private: false,
+      fork: true,
+      languages: { TypeScript: 100 },
+      commits: [],
+      details: {},
+    });
+    fs.files.set(
+      'authorization.json',
+      JSON.stringify({
+        login: 'me',
+        authorized: true,
+        collect: ['repo:1', 'repo:4', 'repo:5'],
+        disclose: ['repo:1', 'repo:4', 'repo:5'],
+        baselines: {
+          'repo:1': { private: false, ownerLogin: 'me' },
+          'repo:4': { private: true, ownerLogin: 'me' },
+          'repo:5': { private: false, ownerLogin: 'me' },
+        },
+        purpose: 'public',
+        discloseOwnPrivateAggregates: true,
+        dailyGranularity: false,
+        officialAggregate: 'withheld',
+      }),
+    );
+    const res = await buildLiveConfig({
+      fs,
+      env: { GITHUB_TOKEN: 't' },
+      now: () => NOW,
+      transport: fakeGithub(w),
+      base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
+    });
+    expect(res.config!.authorization.collect.has('repo:5')).toBe(false);
+    expect(res.config!.authorization.disclose.has('repo:5')).toBe(true);
+    expect(res.config!.policy?.ownCountsAuthorized).toBe(true);
+  });
+
+  it('keeps ownCountsAuthorized=false when a disclosed public repo belongs to another owner', async () => {
+    const fs = createMemoryFs();
+    const w = baseWorld();
+    w.repos.push({
+      id: 6,
+      full: 'org/public-lib',
+      private: false,
+      languages: { TypeScript: 100 },
+      commits: [],
+      details: {},
+    });
+    fs.files.set(
+      'authorization.json',
+      JSON.stringify({
+        login: 'me',
+        authorized: true,
+        collect: ['repo:1', 'repo:6'],
+        disclose: ['repo:1', 'repo:6'],
+        baselines: {
+          'repo:1': { private: false, ownerLogin: 'me' },
+          'repo:6': { private: false, ownerLogin: 'org' },
+        },
+        purpose: 'public',
+        discloseOwnPrivateAggregates: false,
+        dailyGranularity: false,
+        officialAggregate: 'withheld',
+      }),
+    );
+    const res = await buildLiveConfig({
+      fs,
+      env: { GITHUB_TOKEN: 't' },
+      now: () => NOW,
+      transport: fakeGithub(w),
+      base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
+    });
+    expect(res.config!.policy?.ownCountsAuthorized).toBe(false);
+  });
 });
