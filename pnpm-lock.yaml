@@ -11,6 +11,9 @@ importers:
       '@byetevinn/contracts':
         specifier: workspace:*
         version: link:packages/contracts
+      '@byetevinn/design':
+        specifier: workspace:*
+        version: link:packages/design
       '@byetevinn/github-client':
         specifier: workspace:*
         version: link:packages/github-client
