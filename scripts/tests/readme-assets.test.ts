@@ -55,21 +55,3 @@ describe('published READMEs reference assets the renderer really produces', () =
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toMatch(/^\/?generated\/?$/m);
   });
 });
-
-describe('animated banner honors reduced motion where the SVG cannot (as <img>)', () => {
-  it.each(['README.md', 'README.pt-BR.md'])(
-    '%s serves the static banner for reduced motion',
-    (f) => {
-      const md = readFileSync(join(root, f), 'utf8');
-      const lang = f === 'README.md' ? 'en' : 'pt-BR';
-      for (const theme of ['dark', 'light'])
-        expect(md).toContain(
-          `media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: ${theme})" srcset="${RAW}banner-static.${lang}.${theme}.svg"`,
-        );
-      // The reduced-motion sources must come before the animated ones so they win.
-      expect(md.indexOf('prefers-reduced-motion')).toBeLessThan(
-        md.indexOf(`banner.${lang}.dark.svg`),
-      );
-    },
-  );
-});

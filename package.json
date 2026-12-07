@@ -27,6 +27,7 @@
     "dev": "VITE_PREVIEW_FIXTURE=true pnpm --filter @byetevinn/dashboard dev",
     "preview": "VITE_PREVIEW_FIXTURE=true pnpm --filter @byetevinn/dashboard build && pnpm --filter @byetevinn/dashboard preview:app",
     "render": "tsx scripts/render/render-svg.ts",
+    "render:profile": "tsx scripts/render/profile/build.ts",
     "publish:validate": "tsx scripts/publish/publish.ts validate",
     "publish:prepare": "tsx scripts/publish/publish.ts prepare",
     "publish:dry-run": "tsx scripts/publish/publish.ts dry-run",
@@ -55,6 +56,7 @@
   },
   "dependencies": {
     "@byetevinn/contracts": "workspace:*",
+    "@byetevinn/design": "workspace:*",
     "@byetevinn/github-client": "workspace:*",
     "@byetevinn/metrics": "workspace:*",
     "@byetevinn/privacy": "workspace:*",

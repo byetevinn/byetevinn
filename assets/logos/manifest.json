@@ -1,0 +1,95 @@
+{
+  "note": "Unmodified upstream files. Logos are trademarks of their owners; not official assets of any of them. Language logos not listed here are reused from apps/dashboard/src/features/languages/logos (Devicon v2.18.0).",
+  "entries": [
+    {
+      "file": "django-plain.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "c3037ac285dd5f85ee148a151afb85e64b2a03b62c3affc178376d82ebff6a46"
+    },
+    {
+      "file": "docker-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "3fd830ea69431ed7a0b8d068cd5b34ad3f00a1a78195d50f13ff56713f2462e1"
+    },
+    {
+      "file": "eslint-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "1f741970d43244e73c581907c6ea96347bceb1732e9f77ed14c51ef1fcdf407d"
+    },
+    {
+      "file": "express-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "27ec7e3d21d59102c046a96277877abf78aa9d7ad244277345d9c395486d42d4"
+    },
+    {
+      "file": "git-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "717a57ea97bf7e86de721dab3e68afac66332a10676d5c9abce4ae6a5a9c9983"
+    },
+    {
+      "file": "github-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "45262793de6292206a895ed63593cdb1eaed82074173f7f4b5bdb3e427ca805a"
+    },
+    {
+      "file": "githubactions-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "3a2524052ccf301d1a239f20cfef98d655e060c51cc29c5e94c867913899a47e"
+    },
+    {
+      "file": "jest-plain.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "56aa3bd209339d2253cdce508143109d20f6d7342db07db7a2d1e8a59ba202f3"
+    },
+    {
+      "file": "linkedin-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "71d3e25ef4e06ac34f385476cff2cef2757179af665cda086711d211d85610c0"
+    },
+    {
+      "file": "linux.svg",
+      "source": "simple-icons 15.0.0 (CC0-1.0; brand colour applied by the generator)",
+      "sha256": "7e55f2779ae11a83c9dad2d0414a65d8ca7867d0716ce58bfe41ed299ae1447f"
+    },
+    {
+      "file": "nodejs-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "3218687c5ea24a4d4c0a33dc5c287da38c33a72dcfe9382469d7ce4e0bf661fb"
+    },
+    {
+      "file": "postgresql-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "f220a436258ed014c512ba4f9c0de6b9e5c2c4b55331a0a29f8c7a1a12c36443"
+    },
+    {
+      "file": "prettier.svg",
+      "source": "simple-icons 15.0.0 (CC0-1.0; brand colour applied by the generator)",
+      "sha256": "f415af9c09c4a2088938405b8537081a440fe2f881f6e6d16b0365c6aeaf8c1d"
+    },
+    {
+      "file": "react-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "5825b649c8c04dec13ecf01d0182401bd0ec71789d2fa06224866d882cd1515f"
+    },
+    {
+      "file": "tailwindcss-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "f8cec54589553807eb603bcaf4e056aa090196211698b056542e3cc62a2f3448"
+    },
+    {
+      "file": "vitejs-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "f84e50febcb3a2a81399c9a1ae76d96dc235428202f91610b6f36bfb5b62051a"
+    },
+    {
+      "file": "vitest-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "f8dbcabd9d6be373fcc6afe31632e22c674cb20a93e977c22809030bd58df7fb"
+    },
+    {
+      "file": "zod.svg",
+      "source": "simple-icons 15.0.0 (CC0-1.0; brand colour applied by the generator)",
+      "sha256": "bdadc002af0e4c0e3bdbd77473a68d2a212acce5698517cb6d8e35054ac1da9b"
+    }
+  ]
+}
