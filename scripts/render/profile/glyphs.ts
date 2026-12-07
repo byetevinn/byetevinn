@@ -24,9 +24,18 @@ export const GLYPHS = {
   devops: 'workflow',
   toolkit: 'wrench',
   profile: 'activity',
-  database: 'database',
+  data: 'database',
+  product: 'rocket',
+  globe: 'globe',
+  sparkles: 'sparkles',
+  plug: 'plug',
+  component: 'component',
+  terminal: 'terminal',
 } as const;
 export type GlyphName = keyof typeof GLYPHS;
+/** Semantic icons used only inside technology chips (not published as standalone assets). */
+export const CHIP_ONLY_GLYPHS = ['globe', 'sparkles', 'plug', 'component', 'terminal'] as const;
+export type ChipGlyph = 'data' | (typeof CHIP_ONLY_GLYPHS)[number];
 
 /** One-colour 24x24 stroke glyph (mid teal, >= 3:1 on every surface of both themes). */
 export function glyphSvg(name: GlyphName, stroke: string, label: string): string {

@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { chipSvg, linkChipSvg, LINKS, TECHS } from './chips.js';
-import { GLYPHS, glyphSvg, type GlyphName } from './glyphs.js';
+import { chipSvg, linkChipSvg, LINKS } from './chips.js';
+import { TECHS } from './techs.js';
+import { CHIP_ONLY_GLYPHS, GLYPHS, glyphSvg, type GlyphName } from './glyphs.js';
 import { heroCompactSvg, heroSvg, stripSvg } from './hero.js';
 import { ctaPill, langPill } from './pills.js';
 import { LANGS, THEMES, palette } from './svg-kit.js';
@@ -25,13 +26,18 @@ export function buildAssets(): number {
       w(`hero/hero-compact.${l}.${t}.svg`, heroCompactSvg(l, t));
       w(`strip/analytics-strip.${l}.${t}.svg`, stripSvg(l, t));
       for (const a of [true, false])
-        w(`lang/lang-${l}-${a ? 'active' : 'idle'}.${t}.svg`, langPill(l, a, t));
+        w(
+          `lang/lang-${l}-${a ? 'active' : 'idle'}.${t}.svg`,
+          langPill(l, a, t, l === 'en' ? 'left' : 'right'),
+        );
       w(`cta/dashboard.${l}.${t}.svg`, ctaPill('primary', CTA_LABEL[l].dashboard, t));
     }
     for (const link of LINKS) w(`links/${link.id}.${t}.svg`, linkChipSvg(link, t));
     for (const tech of TECHS) w(`chips/${tech.id}.${t}.svg`, chipSvg(tech, t));
   }
-  for (const g of (Object.keys(GLYPHS) as GlyphName[]).filter((x) => x !== 'database'))
+  for (const g of (Object.keys(GLYPHS) as GlyphName[]).filter(
+    (x) => !(CHIP_ONLY_GLYPHS as readonly string[]).includes(x),
+  ))
     w(`glyphs/${g}.svg`, glyphSvg(g, palette('dark').glyph, g));
   return n;
 }

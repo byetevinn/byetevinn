@@ -1,8 +1,4 @@
-<div align="right">
-
-<sub>Idioma</sub>&nbsp;<a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/lang/lang-en-idle.dark.svg"><img alt="English: abrir a versão em inglês" src="../assets/lang/lang-en-idle.light.svg"></picture></a>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/lang/lang-pt-BR-active.dark.svg"><img alt="Português (BR) (idioma atual)" src="../assets/lang/lang-pt-BR-active.light.svg"></picture>
-
-</div>
+<div align="right"><a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/lang/lang-en-idle.dark.svg"><img alt="English: abrir a versão em inglês" src="../assets/lang/lang-en-idle.light.svg"></picture></a><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/lang/lang-pt-BR-active.dark.svg"><img alt="Português (BR) (idioma atual)" src="../assets/lang/lang-pt-BR-active.light.svg"></picture></div>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/strip/analytics-strip.pt-BR.dark.svg"><img alt="Analytics de Engenharia" src="../assets/strip/analytics-strip.pt-BR.light.svg" width="100%"></picture>
 

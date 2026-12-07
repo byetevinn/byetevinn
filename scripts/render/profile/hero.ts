@@ -1,17 +1,23 @@
 import type { Theme } from '@byetevinn/design';
 import { MONO, SANS, esc, palette, svgDoc, type Lang } from './svg-kit.js';
 
+import { HERO_ALT } from './hero-alt.js';
+
 const W = 1200;
 const H = 280;
 
-const COPY: Record<Lang, { eyebrow: string; alt: string }> = {
+const COPY: Record<Lang, { eyebrow: string; role: string; compact: string[]; alt: string }> = {
   en: {
     eyebrow: 'ENGINEERING PROFILE',
-    alt: 'Stevan Padilha (byetevinn), Software Engineer & Tech Entrepreneur. Build. Ship. Repeat.',
+    role: 'Software Engineer & Tech Entrepreneur',
+    compact: ['Software Engineer & Tech Entrepreneur'],
+    alt: HERO_ALT.en,
   },
   'pt-BR': {
     eyebrow: 'PERFIL DE ENGENHARIA',
-    alt: 'Stevan Padilha (byetevinn), Software Engineer & Tech Entrepreneur. Build. Ship. Repeat.',
+    role: 'Engenheiro de Software e Empreendedor de Tecnologia',
+    compact: ['Engenheiro de Software e', 'Empreendedor de Tecnologia'],
+    alt: HERO_ALT['pt-BR'],
   },
 };
 
@@ -71,7 +77,7 @@ export function heroSvg(lang: Lang, theme: Theme): string {
     network(p.steel, p.signature) +
     `<text x="64" y="72" font-family="${MONO}" font-size="16" letter-spacing="3" fill="${p.steel}">${esc(COPY[lang].eyebrow)}</text>` +
     `<text x="62" y="148" font-family="${SANS}" font-size="76" font-weight="700" letter-spacing="-1.5" fill="${p.text}">Stevan Padilha</text>` +
-    `<text x="64" y="192" font-family="${SANS}" font-size="28" fill="${p.textMuted}">Software Engineer &amp; Tech Entrepreneur</text>` +
+    `<text x="64" y="192" font-family="${SANS}" font-size="28" fill="${p.textMuted}">${esc(COPY[lang].role)}</text>` +
     `<rect x="64" y="222" width="56" height="3" rx="1.5" fill="${p.signature}"/>` +
     `<text x="64" y="256" font-family="${MONO}" font-size="22" fill="${p.signature}">Build. Ship. Repeat.</text>`;
   return svgDoc({ w: W, h: H, title: COPY[lang].alt, body });
@@ -105,14 +111,21 @@ export function stripSvg(lang: Lang, theme: Theme): string {
 /** Phone variant (600x240, selected by `max-width: 600px`): larger type relative to the image, fewer ornaments. */
 export function heroCompactSvg(lang: Lang, theme: Theme): string {
   const p = palette(theme);
+  const lines = COPY[lang].compact;
+  const extra = (lines.length - 1) * 26;
   const body =
     `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.surface}"/><stop offset="1" stop-color="${p.background}"/></linearGradient></defs>` +
     `<rect x=".5" y=".5" width="599" height="239" rx="12" fill="url(#g)" stroke="${p.border}"/>` +
     `<g transform="translate(-620 -10) scale(1)" opacity=".55">${contours(p.institutional)}</g>` +
-    `<text x="28" y="48" font-family="${MONO}" font-size="13" letter-spacing="2.5" fill="${p.steel}">${esc(COPY[lang].eyebrow)}</text>` +
-    `<text x="27" y="106" font-family="${SANS}" font-size="50" font-weight="700" letter-spacing="-1" fill="${p.text}">Stevan Padilha</text>` +
-    `<text x="28" y="144" font-family="${SANS}" font-size="21" fill="${p.textMuted}">Software Engineer &amp; Tech Entrepreneur</text>` +
-    `<rect x="28" y="170" width="48" height="3" rx="1.5" fill="${p.signature}"/>` +
-    `<text x="28" y="208" font-family="${MONO}" font-size="21" fill="${p.signature}">Build. Ship. Repeat.</text>`;
+    `<text x="28" y="${48 - extra / 2}" font-family="${MONO}" font-size="13" letter-spacing="2.5" fill="${p.steel}">${esc(COPY[lang].eyebrow)}</text>` +
+    `<text x="27" y="${106 - extra / 2}" font-family="${SANS}" font-size="50" font-weight="700" letter-spacing="-1" fill="${p.text}">Stevan Padilha</text>` +
+    lines
+      .map(
+        (l, i) =>
+          `<text x="28" y="${144 - extra / 2 + i * 26}" font-family="${SANS}" font-size="21" fill="${p.textMuted}">${esc(l)}</text>`,
+      )
+      .join('') +
+    `<rect x="28" y="${170 + extra / 2}" width="48" height="3" rx="1.5" fill="${p.signature}"/>` +
+    `<text x="28" y="${208 + extra / 2}" font-family="${MONO}" font-size="21" fill="${p.signature}">Build. Ship. Repeat.</text>`;
   return svgDoc({ w: 600, h: 240, title: COPY[lang].alt, body });
 }
