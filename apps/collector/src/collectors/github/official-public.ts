@@ -153,6 +153,7 @@ export function publicOfficialCollector(
       const startYear = Number(fromDay.slice(0, 4));
       const endYear = Number(toDay.slice(0, 4));
       const byDay = new Map<string, number>();
+      const remove: Array<{ id: string; occurredAt: string }> = [];
       const gaps: Gap[] = [];
 
       let fetchedYears = 0;
@@ -183,7 +184,13 @@ export function publicOfficialCollector(
             continue;
           }
           for (const [d, c] of parsed) {
-            if (d >= fromDay && d <= toDay && c > 0) byDay.set(d, c);
+            if (d < fromDay || d > toDay) continue;
+            if (c > 0) byDay.set(d, c);
+            else
+              remove.push({
+                id: `contribution.official:${req.sourceId}:${d}`,
+                occurredAt: `${d}T12:00:00Z`,
+              });
           }
         } catch {
           gaps.push({
@@ -206,7 +213,7 @@ export function publicOfficialCollector(
           count,
         };
       });
-      return { events, remove: [], cursor: null, gaps };
+      return { events, remove, cursor: null, gaps };
     },
   };
 }
