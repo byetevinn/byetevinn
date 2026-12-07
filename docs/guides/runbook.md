@@ -119,3 +119,12 @@ Revogue e recrie o token afetado, atualize o secret do ambiente e execute um `dr
 | `BYETEVINN_SEAL_KEY is required`        | chave ausente na fronteira confiável                              |
 | dashboard "snapshot files do not match" | publicação em andamento ou cache antigo (nova leitura em minutos) |
 | oficial indisponível                    | `officialAggregate` não reconhecido (padrão: retido)              |
+
+## 15. Atualizar a autorização remota (fontes pessoais privadas e calendário oficial) [mantenedor]
+
+O secret `BYETEVINN_AUTHORIZATION_JSON` é write-only e a atualização **substitui** o valor inteiro: guarde antes o arquivo que originou o valor atual (rollback) e compare as contagens.
+
+1. Derive sem tocar na rede: `pnpm exec tsx scripts/ops/derive-remote-authorization.ts --in <authorization.json local> --out <arquivo novo, 0600> [--ack-official]`. Ele imprime só contagens (fontes em `collect`/`disclose`, privadas, descartadas), recusa sobrescrever e nunca inclui `account:*`, caminhos locais, diário ou `local-only`. Use `--ack-official` **somente** se aceitar a limitação do calendário oficial (métrica independente, escopo não verificável).
+2. Revise o arquivo localmente (não cole o conteúdo em issue, PR, chat ou log).
+3. Atualize pelo stdin, sem credencial em argumento: `gh secret set BYETEVINN_AUTHORIZATION_JSON -R "$BYETEVINN_STATE_REPO" < <arquivo>`; remova o arquivo depois (`shred -u`).
+4. Valide com `workflow_dispatch` `dry_run=true` (seção 5, passo 2) e confira: `dataScope` misto, mês/ano apenas, nenhuma fonte identificável em JSON/SVG. A mudança de autorização invalida o snapshot anterior e o ciclo seguinte recoleta só as fontes novas, com o orçamento atual.

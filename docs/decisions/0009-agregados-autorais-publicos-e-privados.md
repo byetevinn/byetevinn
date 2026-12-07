@@ -1,6 +1,6 @@
 # ADR 0009 — Agregados autorais públicos e privados (A19.2)
 
-- **Status**: Aceito para a parte segura (07/12/2026); a parte dependente de consentimento por fonte aguarda ação do mantenedor (ver "Bloqueios").
+- **Status**: Aceito para a parte segura (07/12/2026); a parte dependente de consentimento por fonte aguarda ação do mantenedor (ver "Bloqueios"). Execução A19.3 registrada no final.
 - **Escopo**: decisão, auditoria e reconciliação. Nenhum código de gate, coletor, flag, workflow, `generated` ou estado remoto foi alterado.
 
 ## Decisão do mantenedor (registrada em 07/12/2026)
@@ -58,3 +58,22 @@ O consentimento por fonte já existe e é verificável: os 15 repositórios priv
 ## Testes necessários antes de qualquer evolução de código (opção a)
 
 Negativos de vazamento (ID/URL/nome/e-mail/caminho em JSON, SVG, HTML, logs, snapshots), regressão `unavailable ≠ 0`, dedup entre classes, janelas pequenas/rolling com supressão, diferença entre snapshots, e fail-closed para rótulo de classe ausente ou desconhecido.
+
+## Execução A19.3 (07/12/2026)
+
+**Fase A — fontes pessoais privadas.** O secret remoto é write-only: não há como provar que a autorização local é equivalente à remota (a local é `local-only`, tem `account:*`, `officialAggregate: acknowledged`; a remota é `public` e retém o oficial). Por isso o secret **não foi alterado**. Foi entregue `scripts/ops/derive-remote-authorization.ts` (testado, fail-closed): deriva do arquivo local uma autorização remota com `purpose: public`, sem `account:*`, sem caminhos locais, sem diário, oficial retido (salvo `--ack-official`) e `discloseOwnPrivateAggregates: true` só se todo repositório privado tiver baseline privado e dono = login. Imprime apenas contagens (42 fontes em `collect`/`disclose`, 15 privadas, 1 conta descartada). Procedimento em `docs/guides/runbook.md` §15. Evidência que falta ao agente: o conteúdo atual do secret (para provar preservação de campos). Essas 15 fontes têm último evento em 29/04/2026: **completam o histórico, não resolvem os 30 dias**.
+
+**Fase B — agregado oficial.** A série `contribution.official` (calendário do GitHub, um evento por dia com contribuição) já está coletada e completa de 29/11/2021 a 07/12/2026. É o único agregado de conta que cobre também repositórios fora dos pessoais sem listar fonte alguma. Mantém-se como métrica **independente** (`officialContributions`, limite `official-scope-unverified`), nunca somada a commits/PRs/issues/revisões, sem linhas de código e sem granularidade diária. Publicá-la exige apenas `officialAggregate: acknowledged` na autorização remota (decisão do mantenedor; recomenda-se conferir antes que o calendário público do perfil mostra contribuições privadas, para o total não revelar mais que o perfil). Totais por tipo e contribuições restritas do GitHub **não** foram usados nem validados. Sem mudança de contrato: o caminho existente já separa as classes. Atividade de conta por evento segue local-only (não atribuível a dono).
+
+**Fase C — coleta incremental local-only.** Backup transacional (`VACUUM INTO`) do estado local antes de escrever; dry-run (137 requisições, +181 eventos) e execução real pelo CLI `metrics:sync` sobre o estado local, retomando dos checkpoints de 04/12 (sem replay): 4 execuções, orçamento por execução 500/500/500/1500 (o último concluiu os quatro coletores de conta), integridade do SQLite ok, 7.698 eventos, IDs únicos, 0 lacunas. Nenhuma flag, workflow, porta ou o processo da 5189 foi alterado; o remoto não foi escrito.
+
+**Fase D — mesma janela (30 dias até 07/12, America/Sao_Paulo; contagens sanitizadas, classes nunca somadas).**
+
+| Classe                                             | Commits | PRs criados | PRs integrados | Issues criadas | Issues fechadas |
+| -------------------------------------------------- | ------- | ----------- | -------------- | -------------- | --------------- |
+| Pessoal público (26 fontes, publicável)            | 180     | 180         | 180            | 41             | 45              |
+| Pessoal privado (15 fontes, elegível, não ativada) | 0       | 0           | 0              | 0              | 0               |
+| Atividade de conta (local-only, não atribuível)    | 1.148   | 450         | 441            | 342            | 290             |
+| Calendário oficial (independente, contribuições)   | 2.322   |             |                |                |                 |
+
+Revisões: 0 em todas as classes da janela. Linhas de código: só existem para commits de fontes pessoais; indisponíveis para a atividade de conta e para o oficial. Cobertura: pessoal privado de 2022-04 a 2026-04-29; conta (coleta atual) até 07/12; oficial de 2021-11-29 a 07/12/2026. O publicado até 07/12 13:46 UTC (176) era anterior aos 4 commits/PRs coletados depois.
