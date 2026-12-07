@@ -35,6 +35,8 @@ export const AuthorizationFileSchema = z
     accountActivity: z.boolean().default(false),
     /** Explicit opt-in to disclose aggregated metrics from own allowlisted private repos without daily granularity. */
     discloseOwnPrivateAggregates: z.boolean().default(false),
+    /** Explicitly authorized organization logins for incremental account-activity classification. */
+    authorizedOrgs: z.array(z.string().min(1)).default([]),
   })
   .strict();
 

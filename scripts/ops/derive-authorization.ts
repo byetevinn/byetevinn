@@ -57,6 +57,7 @@ export function deriveRemoteAuthorization(
     purpose: 'public',
     accountActivity: false,
     discloseOwnPrivateAggregates: privateRepos > 0,
+    authorizedOrgs: [],
   };
   AuthorizationFileSchema.parse(auth);
   return {

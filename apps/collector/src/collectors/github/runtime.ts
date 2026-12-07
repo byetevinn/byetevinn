@@ -168,6 +168,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     o.base.mode === 'sync'
       ? skipIdleSyncCommits(baseCommits, (id) => byKey.get(id)?.pushedAt)
       : baseCommits;
+  const authorizedOrgLogins = new Set(auth.authorizedOrgs.map((o) => o.toLowerCase()));
   const collectors: Collector[] = [
     officialCollector(client, auth.login),
     scope('repo:', commits),
@@ -176,18 +177,41 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     scope('repo:', issuesCollector(client, ctx, batch ? { batch } : {})),
     ...(collect.has(accountKey)
       ? [
-          scope('account:', accountCommitsCollector(client, { login: auth.login, who })),
           scope(
             'account:',
-            accountPrsCollector(client, { login: auth.login, who, ownDisclosedRepoFullNames }),
+            accountCommitsCollector(client, {
+              login: auth.login,
+              who,
+              ownDisclosedRepoFullNames,
+              authorizedOrgLogins,
+            }),
           ),
           scope(
             'account:',
-            accountIssuesCollector(client, { login: auth.login, who, ownDisclosedRepoFullNames }),
+            accountPrsCollector(client, {
+              login: auth.login,
+              who,
+              ownDisclosedRepoFullNames,
+              authorizedOrgLogins,
+            }),
           ),
           scope(
             'account:',
-            accountReviewsCollector(client, { login: auth.login, who, ownDisclosedRepoFullNames }),
+            accountIssuesCollector(client, {
+              login: auth.login,
+              who,
+              ownDisclosedRepoFullNames,
+              authorizedOrgLogins,
+            }),
+          ),
+          scope(
+            'account:',
+            accountReviewsCollector(client, {
+              login: auth.login,
+              who,
+              ownDisclosedRepoFullNames,
+              authorizedOrgLogins,
+            }),
           ),
         ]
       : []),

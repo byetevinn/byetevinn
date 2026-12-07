@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import {
   eventId,
   isMe,
@@ -9,7 +8,9 @@ import {
 import { GithubError, type GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest, Collector, Gap } from '../types.js';
 import { splitName } from './common.js';
+import { classifyAccountSource } from './account-classify.js';
 import {
+  CommitSearchSchema,
   cycleSec,
   IssueSearchSchema,
   repoFullNameFromApiUrl,
@@ -25,20 +26,9 @@ export interface AccountCollectorOptions {
   who: Identity;
   /** Full names (`owner/repo`) already collected & disclosed by `repo-owned` (skipped here to avoid duplicate IDs/overwriting stats). */
   ownDisclosedRepoFullNames?: ReadonlySet<string>;
+  /** Explicitly authorized organization logins (lowercase). */
+  authorizedOrgLogins?: ReadonlySet<string>;
 }
-
-const CommitSearchSchema = z.object({
-  total_count: z.number().int().min(0),
-  incomplete_results: z.boolean(),
-  items: z.array(
-    z.object({
-      sha: z.string(),
-      commit: z.object({ author: z.object({ date: z.iso.datetime({ offset: true }) }) }),
-      author: z.object({ login: z.string() }).nullable(),
-      committer: z.object({ login: z.string() }).nullable(),
-    }),
-  ),
-});
 
 /** Account-first commit counter via `/search/commits`; preserves `known` commits (e.g. own-repo commits with line stats). */
 export function accountCommitsCollector(
@@ -77,6 +67,7 @@ export function accountCommitsCollector(
               kind: 'commit.authored',
               occurredAt: dt,
               sourceId: req.sourceId,
+              sourceClass: classifyAccountSource(item.repository?.full_name, opts),
               updatedAt: dt,
             });
           }
@@ -123,6 +114,7 @@ export function accountPrsCollector(
           for (const item of items) {
             const full = repoFullNameFromApiUrl(item.repository_url);
             if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
+            const sourceClass = classifyAccountSource(full, opts);
             const mergedAt = item.pull_request?.merged_at ?? null;
             if (slice.kind === 'created') {
               events.push({
@@ -130,6 +122,7 @@ export function accountPrsCollector(
                 kind: 'pr.created',
                 occurredAt: item.created_at,
                 sourceId: req.sourceId,
+                sourceClass,
                 updatedAt: item.updated_at,
                 ...(mergedAt ? { mergedAt } : {}),
               });
@@ -139,6 +132,7 @@ export function accountPrsCollector(
                 kind: 'pr.merged.authored',
                 occurredAt: mergedAt,
                 sourceId: req.sourceId,
+                sourceClass,
                 updatedAt: item.updated_at,
                 cycleSeconds: cycleSec(item.created_at, mergedAt),
               });
@@ -148,6 +142,7 @@ export function accountPrsCollector(
                 kind: 'pr.closed-unmerged.authored',
                 occurredAt: item.closed_at,
                 sourceId: req.sourceId,
+                sourceClass,
                 updatedAt: item.updated_at,
               });
             }
@@ -193,12 +188,14 @@ export function accountIssuesCollector(
           for (const item of items) {
             const full = repoFullNameFromApiUrl(item.repository_url);
             if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
+            const sourceClass = classifyAccountSource(full, opts);
             if (slice.kind === 'created') {
               events.push({
                 id: eventId('issue.created', req.sourceId, item.id),
                 kind: 'issue.created',
                 occurredAt: item.created_at,
                 sourceId: req.sourceId,
+                sourceClass,
                 updatedAt: item.updated_at,
               });
             } else if (slice.kind === 'closed' && item.closed_at) {
@@ -207,6 +204,7 @@ export function accountIssuesCollector(
                 kind: 'issue.closed.authored',
                 occurredAt: item.closed_at,
                 sourceId: req.sourceId,
+                sourceClass,
                 updatedAt: item.updated_at,
                 cycleSeconds: cycleSec(item.created_at, item.closed_at),
               });
@@ -247,6 +245,7 @@ export function accountReviewsCollector(
           for (const item of items) {
             const full = repoFullNameFromApiUrl(item.repository_url);
             if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
+            const sourceClass = classifyAccountSource(full, opts);
             const parts = splitName(full);
             if (!parts || req.budget.remaining() <= 0) continue;
             try {
@@ -271,7 +270,7 @@ export function accountReviewsCollector(
                     },
                     req.sourceId,
                     opts.who,
-                  ),
+                  ).map((ev) => ({ ...ev, sourceClass })),
                 );
               }
             } catch (e) {
