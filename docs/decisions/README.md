@@ -8,6 +8,7 @@
 - [0006 — Frequências e fallback](0006-frequencias-e-fallback.md)
 - [0007 — Procedência, publicação consistente e retenção](0007-procedencia-publicacao-e-retencao.md)
 - [0008 — SQLite transacional para estado privado local (F49)](0008-sqlite-transacional-estado-privado.md)
+- [0009 — Agregados autorais públicos e privados (A19.2)](0009-agregados-autorais-publicos-e-privados.md)
 
 Dependências aprovadas: ver ADR 0001 (ferramentas) e acrescentar aqui ao adotar novas (Zod, Octokit, React, Vite, Tailwind, Recharts, i18next, Playwright conforme as issues correspondentes).
 
