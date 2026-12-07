@@ -63,10 +63,10 @@
 
 ## Engineering Analytics
 
-Compact view of recent activity, generated from approved public aggregates.
+Compact view of recent activity, generated from approved aggregates.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/overview.en.dark.svg"><img alt="Engineering activity indicators for the last 30 days" src="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/overview.en.light.svg"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/status.en.dark.svg"><img alt="Synchronization status" src="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/status.en.light.svg"></picture>
 
-<sub>Scope: aggregates of the author’s own public repositories authorized for publication. Private activity is withheld, unavailable data is shown as unavailable, never as zero, and daily granularity is not published (monthly and yearly are).</sub>
+<sub>Aggregated engineering activity across authorized public and private sources, complemented by official GitHub contributions. Metrics respect data coverage and privacy controls without identifying private projects.</sub>

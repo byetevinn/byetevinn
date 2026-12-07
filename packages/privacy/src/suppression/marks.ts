@@ -8,7 +8,7 @@ import {
   type MetricId,
   type PublicDataset,
 } from '@byetevinn/contracts';
-import type { ResolvedPolicy } from './policy.js';
+import { isExemptFromSmallCountSuppression, type ResolvedPolicy } from './policy.js';
 
 export type Marks = Set<string>;
 export const mark = (period: string, id: MetricId): string => `${period}|${id}`;
@@ -35,7 +35,7 @@ export function initialMarks(
     const key = periodKey(rec.period);
     for (const [id, v] of definedMetrics(rec.metrics)) {
       const small =
-        !(policy.publicOrigin || policy.localOnly) &&
+        !isExemptFromSmallCountSuppression(id, policy) &&
         METRICS[id] === 'count' &&
         v.value !== null &&
         v.value > 0 &&
@@ -56,7 +56,8 @@ export function initialMarks(
     const key = periodKey(rec.period);
     if (state.get(key) === 'partial' || state.get(key) === undefined) continue;
     for (const [id, v] of definedMetrics(rec.metrics)) {
-      if (v.status === 'suppressed') marks.add(mark(key, id));
+      if (v.status === 'suppressed' && !isExemptFromSmallCountSuppression(id, policy))
+        marks.add(mark(key, id));
     }
   }
   return marks;
@@ -90,7 +91,12 @@ export function propagate(data: PublicDataset, marks: Marks, policy: ResolvedPol
   // strictly inside it) could be differenced against its neighbours, so it is hidden too.
   data.periods.forEach((rec, i) => {
     for (const id of Object.keys(rec.metrics) as MetricId[]) {
-      if (rec.metrics[id] === undefined || marks.has(mark(cells[i]!.key, id))) continue;
+      if (
+        rec.metrics[id] === undefined ||
+        marks.has(mark(cells[i]!.key, id)) ||
+        isExemptFromSmallCountSuppression(id, policy)
+      )
+        continue;
       const exposed = data.periods.some((other, j) => {
         return (
           j !== i &&

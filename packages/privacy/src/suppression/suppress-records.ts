@@ -8,7 +8,7 @@ import {
   type PublicRecord,
 } from '@byetevinn/contracts';
 import { hiddenCells, type Marks } from './marks.js';
-import type { ResolvedPolicy } from './policy.js';
+import { isExemptFromSmallCountSuppression, type ResolvedPolicy } from './policy.js';
 
 const hidden = (r: PublicRecord): PublicRecord => ({
   ...r,
@@ -56,9 +56,8 @@ export function suppressRecords(
     data.records
       .filter(
         (r) =>
-          (!policy.publicOrigin && small(r, policy.minCount)) ||
-          before.get(recordKey(r)) === 'suppressed' ||
-          exposes(r),
+          !isExemptFromSmallCountSuppression(r.metric, policy) &&
+          (small(r, policy.minCount) || before.get(recordKey(r)) === 'suppressed' || exposes(r)),
       )
       .map((r) => recordKey(r)),
   );

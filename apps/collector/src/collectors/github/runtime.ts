@@ -1,5 +1,9 @@
 import type { z } from 'zod';
-import { AuthorizationFileSchema, filterDisclosedRepos } from './runtime-auth.js';
+import {
+  AuthorizationFileSchema,
+  areAllDisclosedReposOwnedByLogin,
+  filterDisclosedRepos,
+} from './runtime-auth.js';
 export { AuthorizationFileSchema } from './runtime-auth.js';
 import {
   budgetedTransport,
@@ -228,6 +232,8 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   ];
   const today = spDay(new Date(o.now()).toISOString());
   const hasPrivateDisclosed = [...disclose].some((k) => byKey.get(k)?.private === true);
+  const allDisclosedReposOwnedByMe = areAllDisclosedReposOwnedByLogin(disclose, byKey, auth);
+  const officialVerified = disclose.has(official) && auth.officialAggregate === 'acknowledged';
   const config: PipelineConfig = {
     ...o.base,
     fs: o.fs,
@@ -244,6 +250,12 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       disclose.size > 0 &&
       !disclose.has(official) &&
       [...disclose].every((k) => byKey.get(k)?.private === false),
+    policy: {
+      minCount: 5,
+      ...o.base.policy,
+      ownCountsAuthorized: allDisclosedReposOwnedByMe,
+      officialPubliclyVerified: officialVerified,
+    },
     coverageLimits: {
       official: ['official-scope-unverified'],
       commits: auth.branches.length === 0 ? ['default-branch-only'] : [],

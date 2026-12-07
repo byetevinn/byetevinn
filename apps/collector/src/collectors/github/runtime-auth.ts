@@ -42,6 +42,27 @@ export const AuthorizationFileSchema = z
 
 export type AuthorizationFile = z.infer<typeof AuthorizationFileSchema>;
 
+/** True when all disclosed `repo:` entries belong to `auth.login` with explicit private consent. */
+export function areAllDisclosedReposOwnedByLogin(
+  disclose: ReadonlySet<string>,
+  byKey: ReadonlyMap<string, InventoryEntry>,
+  auth: AuthorizationFile,
+): boolean {
+  const repos = [...disclose].filter((k) => k.startsWith('repo:'));
+  return (
+    repos.length > 0 &&
+    !disclose.has(`account:${auth.login}`) &&
+    repos.every((k) => {
+      const e = byKey.get(k);
+      return (
+        e !== undefined &&
+        e.ownerLogin === auth.login &&
+        (!e.private || auth.discloseOwnPrivateAggregates)
+      );
+    })
+  );
+}
+
 /** Filters allowlisted repository keys for disclosure according to purpose and ownership isolation. */
 export function filterDisclosedRepos(
   rawDisclose: Iterable<string>,

@@ -49,13 +49,16 @@ export const ANALYTICS: Record<Lang, AnalyticsCopy> = {
     scopeRows: [
       [
         'Sources',
-        'Public repositories of the author authorized for publication; private activity withheld',
+        'Authorized public and own private sources of the author combined; private projects are never identified',
       ],
       [
         'Granularity',
         'Monthly and yearly published; daily unavailable (shown as unavailable, never zero)',
       ],
-      ['Official contributions', 'Unavailable until the official calendar scope is verified'],
+      [
+        'Official contributions',
+        'Independent anonymized official GitHub calendar metric (never summed into commits, PRs, or issues)',
+      ],
       ['Local-only data', 'Never published'],
     ],
   },
@@ -89,13 +92,16 @@ export const ANALYTICS: Record<Lang, AnalyticsCopy> = {
     scopeRows: [
       [
         'Fontes',
-        'Repositórios públicos do autor autorizados para publicação; atividade privada não é publicada',
+        'Fontes públicas e privadas próprias autorizadas do autor combinadas; projetos privados nunca são identificados',
       ],
       [
         'Granularidade',
         'Mensal e anual publicadas; diária indisponível (exibida como indisponível, nunca zero)',
       ],
-      ['Contribuições oficiais', 'Indisponíveis até a verificação do escopo do calendário oficial'],
+      [
+        'Contribuições oficiais',
+        'Métrica independente e anonimizada do calendário oficial do GitHub (nunca somada a commits, PRs ou issues)',
+      ],
       ['Dados somente locais', 'Nunca publicados'],
     ],
   },

@@ -115,9 +115,9 @@ export const COPY: Record<Lang, Copy> = {
       },
     ],
     anH: 'Engineering Analytics',
-    anNote: 'Compact view of recent activity, generated from approved public aggregates.',
+    anNote: 'Compact view of recent activity, generated from approved aggregates.',
     scope:
-      'Scope: aggregates of the author’s own public repositories authorized for publication. Private activity is withheld, unavailable data is shown as unavailable, never as zero, and daily granularity is not published (monthly and yearly are).',
+      'Aggregated engineering activity across authorized public and private sources, complemented by official GitHub contributions. Metrics respect data coverage and privacy controls without identifying private projects.',
     linksH: 'Links',
     altOverview: 'Engineering activity indicators for the last 30 days',
     altStatus: 'Synchronization status',
@@ -198,9 +198,9 @@ export const COPY: Record<Lang, Copy> = {
       },
     ],
     anH: 'Engineering Analytics',
-    anNote: 'Visão compacta da atividade recente, gerada a partir de agregados públicos aprovados.',
+    anNote: 'Visão compacta da atividade recente, gerada a partir de agregados aprovados.',
     scope:
-      'Escopo: agregados dos repositórios públicos do próprio autor autorizados para publicação. A atividade privada não é publicada, dado indisponível aparece como indisponível, nunca como zero, e a granularidade diária não é publicada (mensal e anual são).',
+      'Indicadores agregados de atividade autoral em fontes públicas e privadas autorizadas, complementados pelas contribuições oficiais do GitHub. As métricas respeitam a cobertura dos dados e os controles de privacidade, sem identificar projetos privados.',
     linksH: 'Links',
     altOverview: 'Indicadores de atividade de engenharia dos últimos 30 dias',
     altStatus: 'Estado da sincronização',
