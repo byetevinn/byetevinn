@@ -8,7 +8,12 @@ import {
   type MetricId,
   type PublicDataset,
 } from '@byetevinn/contracts';
-import { isExemptFromSmallCountSuppression, type ResolvedPolicy } from './policy.js';
+import {
+  CODE_VOLUME_METRICS,
+  isExemptFromSmallCountSuppression,
+  type ResolvedPolicy,
+  type SuppressionEvidence,
+} from './policy.js';
 
 export type Marks = Set<string>;
 export const mark = (period: string, id: MetricId): string => `${period}|${id}`;
@@ -29,18 +34,33 @@ export function initialMarks(
   data: PublicDataset,
   policy: ResolvedPolicy,
   previous?: PublicDataset,
+  evidence?: SuppressionEvidence,
 ): Marks {
   const marks: Marks = new Set();
   for (const rec of data.periods) {
     const key = periodKey(rec.period);
     for (const [id, v] of definedMetrics(rec.metrics)) {
-      const small =
+      const k = mark(key, id);
+      let small = false;
+      if (
         !isExemptFromSmallCountSuppression(id, policy) &&
-        METRICS[id] === 'count' &&
         v.value !== null &&
-        v.value > 0 &&
-        v.value < policy.minCount;
-      if (small || v.status === 'suppressed') marks.add(mark(key, id));
+        v.status !== 'zero'
+      ) {
+        if (CODE_VOLUME_METRICS.has(id) && !data.synthetic) {
+          const c = evidence?.contributors?.get(k);
+          small = c === undefined || (c > 0 && c < policy.minCount);
+        } else if (evidence?.contributors !== undefined) {
+          const c = evidence.contributors.get(k);
+          small =
+            c !== undefined
+              ? c > 0 && c < policy.minCount
+              : METRICS[id] === 'count' && v.value > 0 && v.value < policy.minCount;
+        } else {
+          small = METRICS[id] === 'count' && v.value > 0 && v.value < policy.minCount;
+        }
+      }
+      if (small || v.status === 'suppressed') marks.add(k);
     }
     // A derived figure whose sources are not published has an unverifiable sample size.
     for (const d of DERIVATIONS) {

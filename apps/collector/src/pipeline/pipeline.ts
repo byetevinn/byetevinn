@@ -4,7 +4,7 @@ import { blocked, revoked } from './blocked.js';
 import { openStore, type StateFs } from '@byetevinn/storage';
 import type { SuppressionPolicy } from '@byetevinn/privacy';
 import type { Coverage } from '@byetevinn/metrics';
-import { coverageFrom } from './coverage.js';
+import { coverageFrom, verifyOfficialCoverage } from './coverage.js';
 import {
   cachedLanguages,
   LANGUAGES_TTL_MS,
@@ -80,6 +80,11 @@ export interface PipelineConfig {
     Record<SourceId, Array<'default-branch-only' | 'official-scope-unverified'>>
   >;
   languagesProvider?: () => Promise<{ items: PublicDataset['languages']; coverage: Coverage }>;
+  /** Verifies point-by-point equivalence of `official` day counts against the unauthenticated public calendar. */
+  verifyOfficialPublic?: (
+    days: ReadonlyMap<string, number>,
+    cov: Coverage,
+  ) => Promise<{ verified: boolean }>;
   policy?: SuppressionPolicy | undefined;
   /** Max concurrent source workers during collection (default 1). */
   concurrency?: number;
@@ -216,6 +221,16 @@ async function execute(
     !languagesFailed;
   let published: { change: string; written: boolean } | undefined;
   let block: string | undefined;
+  const ov = await verifyOfficialCoverage(coverage, state, cfg.verifyOfficialPublic);
+  coverage = ov.coverage;
+  const officialPubliclyVerified = ov.verified;
+  const outcome =
+    outcomes.length === 0 ? 'none' : allClean ? 'full' : okCount > 0 ? 'partial' : 'failed';
+  const dayGran: PublicDataset['granularity']['day'] = !cfg.dailyGranularity
+    ? 'unavailable'
+    : cfg.publicOrigin || cfg.localOnly
+      ? 'available'
+      : 'not-authorized';
   const tPub = performance.now();
   try {
     const r = await approveAndStore({
@@ -233,6 +248,7 @@ async function execute(
         minCount: 5,
         ...cfg.policy,
         publicOrigin: cfg.publicOrigin === true,
+        officialPubliclyVerified,
         localOnly: cfg.localOnly === true,
         ...(cfg.activityScope === 'account-activity' && { accountActivity: true }),
       },
@@ -241,25 +257,12 @@ async function execute(
       ...(cfg.localOnly && { localOnly: true }),
       ...(cfg.allMonths && { allMonths: true }),
       ...(cfg.localOnly && cfg.dailyGranularity && { allDays: true }),
-      granularity: {
-        day: !cfg.dailyGranularity
-          ? 'unavailable'
-          : cfg.publicOrigin || cfg.localOnly
-            ? 'available'
-            : 'not-authorized',
-        month: 'available',
-        year: 'available',
-      },
+      granularity: { day: dayGran, month: 'available', year: 'available' },
       ...(cfg.sealKey !== undefined && { sealKey: cfg.sealKey }),
       bootstrap: cfg.bootstrap === true,
       anchor: cfg.anchor,
       dryRun: cfg.dryRun,
-      sync: {
-        outcome:
-          outcomes.length === 0 ? 'none' : allClean ? 'full' : okCount > 0 ? 'partial' : 'failed',
-        mode: cfg.mode,
-        reconcileFull: cfg.mode === 'reconcile' && allClean,
-      },
+      sync: { outcome, mode: cfg.mode, reconcileFull: cfg.mode === 'reconcile' && allClean },
     });
     published = { change: r.change, written: r.written };
   } catch (e) {

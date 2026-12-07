@@ -84,3 +84,25 @@ export function coverageFrom(
       : { source: kind, status: complete ? 'complete' : 'partial', from, to };
   });
 }
+
+export async function verifyOfficialCoverage(
+  coverage: Coverage[],
+  days: ReadonlyMap<string, { official: number }>,
+  verifier?: (days: ReadonlyMap<string, number>, cov: Coverage) => Promise<{ verified: boolean }>,
+): Promise<{ coverage: Coverage[]; verified: boolean }> {
+  if (!verifier) return { coverage, verified: false };
+  const offCov = coverage.find((c) => c.source === 'official');
+  if (!offCov || offCov.status !== 'complete' || !offCov.from || !offCov.to) {
+    return { coverage, verified: false };
+  }
+  const offDays = new Map<string, number>();
+  for (const [day, bucket] of days) {
+    if (day >= offCov.from && day <= offCov.to) offDays.set(day, bucket.official);
+  }
+  const ov = await verifier(offDays, offCov);
+  if (!ov.verified) return { coverage, verified: false };
+  return {
+    verified: true,
+    coverage: coverage.map((c) => (c.source === 'official' ? { ...c, limits: [] } : c)),
+  };
+}

@@ -8,7 +8,12 @@ import {
   type PublicRecord,
 } from '@byetevinn/contracts';
 import { hiddenCells, type Marks } from './marks.js';
-import { isExemptFromSmallCountSuppression, type ResolvedPolicy } from './policy.js';
+import {
+  CODE_VOLUME_METRICS,
+  isExemptFromSmallCountSuppression,
+  type ResolvedPolicy,
+  type SuppressionEvidence,
+} from './policy.js';
 
 const hidden = (r: PublicRecord): PublicRecord => ({
   ...r,
@@ -18,8 +23,17 @@ const hidden = (r: PublicRecord): PublicRecord => ({
   tieCount: 0,
 });
 
-const small = (r: PublicRecord, min: number): boolean => {
+const small = (
+  r: PublicRecord,
+  min: number,
+  synthetic: boolean,
+  evidence?: SuppressionEvidence,
+): boolean => {
   if (r.value === null) return false;
+  if (CODE_VOLUME_METRICS.has(r.metric) && !synthetic) {
+    const c = evidence?.contributors?.get(recordKey(r));
+    return c === undefined || (c > 0 && c < min);
+  }
   const kind = METRICS[r.metric];
   return (
     (kind === 'count' || kind === 'signed') && Math.abs(r.value) > 0 && Math.abs(r.value) < min
@@ -42,6 +56,7 @@ export function suppressRecords(
   marks: Marks,
   policy: ResolvedPolicy,
   previous?: PublicDataset,
+  evidence?: SuppressionEvidence,
 ): PublicRecord[] {
   const cells = hiddenCells(data, marks);
   const before = new Map((previous?.records ?? []).map((r) => [recordKey(r), r.status]));
@@ -54,11 +69,17 @@ export function suppressRecords(
     });
   const bad = new Set(
     data.records
-      .filter(
-        (r) =>
-          !isExemptFromSmallCountSuppression(r.metric, policy) &&
-          (small(r, policy.minCount) || before.get(recordKey(r)) === 'suppressed' || exposes(r)),
-      )
+      .filter((r) => {
+        if (r.status === 'suppressed') return true;
+        if (!data.synthetic && r.granularity === 'day' && data.granularity.day !== 'available')
+          return true;
+        if (exposes(r)) return true;
+        if (isExemptFromSmallCountSuppression(r.metric, policy)) return false;
+        return (
+          small(r, policy.minCount, data.synthetic, evidence) ||
+          before.get(recordKey(r)) === 'suppressed'
+        );
+      })
       .map((r) => recordKey(r)),
   );
   const scope = (r: PublicRecord): string => recordKey(r).split('|').slice(1).join('|');

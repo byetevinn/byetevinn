@@ -18,6 +18,12 @@ import {
 import { canonical, commitFiles, sha256, type StateFs, type TxnFiles } from '@byetevinn/storage';
 import { effectivePrevious, readInvalidation } from './disclosure.js';
 import { ensureSeal } from './seal.js';
+import {
+  buildCodeVolumeEvidence,
+  EVIDENCE_FILE,
+  readEvidence,
+  type PersistedEvidence,
+} from './evidence.js';
 import { randomBytes } from 'node:crypto';
 import type { AnchorStore } from './anchor.js';
 import {
@@ -137,34 +143,45 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
     lastChangeAt: changed ? lastSyncAt : (prev?.lastChangeAt ?? null),
     lastFullReconcileAt,
   });
-  const run = (changed: boolean): PublicDataset =>
-    publishDataset(
-      buildFrom(
-        {
-          events: [],
-          disclosed: new Set<string>(),
-          coverage: i.coverage,
-          generatedAt: i.nowIso,
-          methodologyVersion: i.methodologyVersion,
-          sync: sync(changed),
-          languages: i.languages,
-          synthetic: i.synthetic,
-          ...(i.dataScope && { dataScope: i.dataScope }),
-          ...(i.activityScope && { activityScope: i.activityScope }),
-          ...(i.localOnly && { localOnly: true }),
-          ...(i.allMonths && { allMonths: true }),
-          ...(i.allDays && { allDays: true }),
-          ...(i.granularity && { granularity: i.granularity }),
-        },
-        i.state,
-      ).dataset,
+  const candidateFor = (changed: boolean) =>
+    buildFrom(
+      {
+        events: [],
+        disclosed: new Set<string>(),
+        coverage: i.coverage,
+        generatedAt: i.nowIso,
+        methodologyVersion: i.methodologyVersion,
+        sync: sync(changed),
+        languages: i.languages,
+        synthetic: i.synthetic,
+        ...(i.dataScope && { dataScope: i.dataScope }),
+        ...(i.activityScope && { activityScope: i.activityScope }),
+        ...(i.localOnly && { localOnly: true }),
+        ...(i.allMonths && { allMonths: true }),
+        ...(i.allDays && { allDays: true }),
+        ...(i.granularity && { granularity: i.granularity }),
+      },
+      i.state,
+    ).dataset;
+  const prevEvidence =
+    gatePrevious === 'first-publication' || gatePrevious === 'invalidated'
+      ? null
+      : await readEvidence(i.fs);
+  let lastPersistedEvidence: PersistedEvidence | null = null;
+  const run = (changed: boolean): PublicDataset => {
+    const candidate = candidateFor(changed);
+    const ev = buildCodeVolumeEvidence(candidate, i.state, prevEvidence);
+    lastPersistedEvidence = ev.persisted;
+    return publishDataset(
+      candidate,
       {
         authorized: i.authorized,
         allowSynthetic: i.synthetic,
         allowLocalOnly: i.localOnly === true,
       },
-      { previous: gatePrevious, ...(i.policy && { policy: i.policy }) },
+      { previous: gatePrevious, ...(i.policy && { policy: i.policy }), evidence: ev.suppression },
     );
+  };
   const provisional = run(false);
   const hashes = contentHashes(provisional, i.fingerprint);
   const change = classifyChange(
@@ -193,6 +210,9 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
       [APPROVED, canonical(approved)],
       [HASHES, canonical(hashes)],
       [MARKER, canonical(marker)],
+      ...(lastPersistedEvidence
+        ? [[EVIDENCE_FILE, canonical(lastPersistedEvidence)] as [string, string]]
+        : []),
     ];
     // A seal of an older snapshot must never survive next to a newer one (fail closed).
     files.push([
