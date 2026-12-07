@@ -16,6 +16,7 @@ const base = {
   officialAggregate: 'acknowledged',
   purpose: 'local-only',
   accountActivity: true,
+  authorizedOrgs: ['some-org'],
 };
 
 describe('deriveRemoteAuthorization (fail-closed)', () => {
@@ -30,6 +31,7 @@ describe('deriveRemoteAuthorization (fail-closed)', () => {
       officialAggregate: 'withheld',
       discloseOwnPrivateAggregates: true,
       gitPaths: {},
+      authorizedOrgs: [],
     });
     expect(summary).toEqual({
       collect: 3,

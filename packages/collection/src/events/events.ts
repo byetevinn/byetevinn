@@ -22,6 +22,10 @@ export const EVENT_KINDS = [
 
 export type EventKind = (typeof EVENT_KINDS)[number];
 
+export const SOURCE_CLASSES = ['own-personal', 'org-authorized', 'third-party', 'unknown'] as const;
+
+export type SourceClass = (typeof SOURCE_CLASSES)[number];
+
 export const EventSchema = z
   .object({
     /** Stable id: `${kind}:${sourceId}:${nativeId}`. Idempotent merges key on this. */
@@ -31,6 +35,8 @@ export const EventSchema = z
     occurredAt: z.iso.datetime(),
     /** Private source key (hash/ref); never published. */
     sourceId: z.string(),
+    /** Incremental classification for account-search events (private state only; never published). */
+    sourceClass: z.enum(SOURCE_CLASSES).optional(),
     /** Last update seen upstream; newer wins on merge. */
     updatedAt: z.iso.datetime(),
     /** Official calendar day (`YYYY-MM-DD`, GitHub's own semantics); only `contribution.official`. */

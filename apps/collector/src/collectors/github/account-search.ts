@@ -78,6 +78,20 @@ export const ReviewsListSchema = z.array(
   }),
 );
 
+export const CommitSearchSchema = z.object({
+  total_count: z.number().int().min(0),
+  incomplete_results: z.boolean(),
+  items: z.array(
+    z.object({
+      sha: z.string(),
+      commit: z.object({ author: z.object({ date: IsoOffset }) }),
+      author: z.object({ login: z.string() }).nullable(),
+      committer: z.object({ login: z.string() }).nullable(),
+      repository: z.object({ full_name: z.string() }).optional(),
+    }),
+  ),
+});
+
 export const toUtcIso = (ts: string): string => iso(Date.parse(ts));
 
 function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
