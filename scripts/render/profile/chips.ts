@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Theme } from '@byetevinn/design';
-import { glyphInner } from './glyphs.js';
+import { glyphInner, lucideInner } from './glyphs.js';
 import type { Tech } from './techs.js';
 import { SANS, esc, idPrefix, palette, svgDoc, textWidth } from './svg-kit.js';
 
@@ -27,21 +27,34 @@ function readLogo(logo: string): string {
   return readFileSync(resolve(dash ? DASH : OWN, `${dash ? logo.slice(5) : logo}.svg`), 'utf8');
 }
 
+/** Official raster logos (e.g. the PostGIS logo suite GIF) are embedded unmodified as a data URI, never traced. */
+function embedRaster(tech: Tech, x: number, y: number, size: number): string {
+  const bytes = readFileSync(resolve(OWN, tech.logo!));
+  const [w, h] = [bytes.readUInt16LE(6), bytes.readUInt16LE(8)];
+  const img = `<image width="${w}" height="${h}" href="data:image/gif;base64,${bytes.toString('base64')}"/>`;
+  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 ${w} ${h}">${img}</svg>`;
+}
+
 /** Embeds a vendored logo as a nested `<svg>` with ids namespaced per chip (gradients/clips never collide). */
 function embed(tech: Tech, x: number, y: number, size: number): string {
+  if (tech.logo!.endsWith('.gif')) return embedRaster(tech, x, y, size);
   const raw = readLogo(tech.logo!);
-  const vb = /viewBox="([^"]+)"/.exec(raw)?.[1] ?? '0 0 128 128';
+  const vb = tech.viewBox ?? /viewBox="([^"]+)"/.exec(raw)?.[1] ?? '0 0 128 128';
   const pre = idPrefix(`${tech.id}-`);
   const inner = raw
     .replace(/<\?xml[^>]*>/g, '')
     .replace(/<svg[^>]*>/, '')
     .replace(/<\/svg>\s*$/, '')
     .replace(/<title>[\s\S]*?<\/title>/g, '')
+    .replace(/<metadata[\s\S]*?<\/metadata>/g, '')
+    .replace(/<sodipodi:[^>]*\/>/g, '')
+    .replace(/\s(inkscape|sodipodi):[\w-]+="[^"]*"/g, '')
     .replace(/\bid="([^"]+)"/g, `id="${pre}$1"`)
     .replace(/url\(#([^)]+)\)/g, `url(#${pre}$1)`)
     .replace(/(xlink:)?href="#([^"]+)"/g, `$1href="#${pre}$2"`);
   const fill = tech.brand ? ` fill="${tech.brand}"` : '';
-  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="${vb}"${fill}>${inner}</svg>`;
+  const rule = /<svg[^>]*\sfill-rule="evenodd"/.test(raw) ? ' fill-rule="evenodd"' : '';
+  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="${vb}"${fill}${rule}>${inner}</svg>`;
 }
 
 /** Technology chip: white logo plate (keeps dark logos legible on dark pages) + textual label, natural size. */
@@ -51,7 +64,7 @@ export function chipSvg(tech: Tech, theme: Theme): string {
   const plate = `<rect x="4" y="4" width="24" height="24" rx="6" fill="#ffffff"/>`;
   const mark = tech.logo
     ? embed(tech, 8, 8, 16)
-    : `<svg x="8" y="8" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${p.glyph}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${glyphInner(tech.glyph ?? 'data')}</svg>`;
+    : `<svg x="8" y="8" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${p.glyph}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${lucideInner(tech.glyph!)}</svg>`;
   const body =
     `<rect x=".5" y=".5" width="${w - 1}" height="31" rx="8" fill="${p.surface}" stroke="${p.border}"/>` +
     plate +

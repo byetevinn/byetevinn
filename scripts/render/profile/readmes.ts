@@ -40,6 +40,10 @@ function langNav(lang: Lang, assets: string): string {
   return `<div align="right">${seg('en')}${seg('pt-BR')}</div>`;
 }
 
+/** Company name as a link with a discreet external-link icon (inside the anchor). GitHub strips `target`: no new tab. */
+const extLink = (label: string, href: string, alt: string, assets: string): string =>
+  `<a href="${href}"><strong>${label}</strong>&nbsp;${pic({ src: themed(`${assets}/icons`, 'external-link.{t}.svg'), alt, width: 14 })}</a>`;
+
 function chips(group: Group, assets: string): string {
   return TECHS.filter((t) => t.group === group)
     .map((t) => pic({ src: themed(`${assets}/chips`, `${t.id}.{t}.svg`), alt: t.label }))
@@ -81,7 +85,7 @@ export function profileReadme(lang: Lang): string {
       heroPicture(lang, assets),
       `**${c.role}** · ${c.intro}`,
       `<div align="center">${links}</div>`,
-      `## ${c.workH}\n\n${c.work.map(([role, org]) => `- **${role}** · **${org}**`).join('\n')}`,
+      `## ${c.workH}\n\n${c.work.map((w) => `- **${w.role}** · ${extLink(w.org, w.href, c.extLink, assets)}`).join('\n')}`,
       `## ${c.specH}\n\n${c.spec.map((s) => `${glyph(assets, s.glyph)}&nbsp;**${s.title}**<br>${s.text}`).join('\n\n')}`,
       `## ${c.stackH}\n\n${GROUP_ORDER.map((g) => `**${c.groups[g]}**\n\n${chips(g, assets)}`).join('\n\n')}\n\n<sub>${c.stackNote}</sub>`,
       `## ${c.ossH}\n\n${c.oss.map((o) => `${glyph(assets, o.glyph)}&nbsp;**[${o.name}](${o.href})**<br>${o.text}`).join('\n\n')}`,

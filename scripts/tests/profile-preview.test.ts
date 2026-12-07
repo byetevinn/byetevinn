@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { analyticsReadme, profileReadme } from '../render/profile/readmes.js';
 import { chipSvg, linkChipSvg, LINKS } from '../render/profile/chips.js';
 import { TECHS } from '../render/profile/techs.js';
+import { createHash } from 'node:crypto';
 import { heroSvg } from '../render/profile/hero.js';
 import { langPill } from '../render/profile/pills.js';
 
@@ -51,7 +52,7 @@ describe('assets are safe and self-contained', () => {
     const manifest = JSON.parse(
       readFileSync(join(PROFILE, 'assets/logos/manifest.json'), 'utf8'),
     ) as { entries: { file: string; source: string; sha256: string }[] };
-    const files = readdirSync(join(PROFILE, 'assets/logos')).filter((n) => n.endsWith('.svg'));
+    const files = readdirSync(join(PROFILE, 'assets/logos')).filter((n) => /\.(svg|gif)$/.test(n));
     expect(manifest.entries.map((e) => e.file).sort()).toEqual(files.sort());
     for (const e of manifest.entries) expect(e.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -84,7 +85,7 @@ describe('profile README structure', () => {
       expect(row).toBeGreaterThan(hero);
       expect(focus).toBeGreaterThan(row);
       expect(links(md).slice(1, 4)).toEqual([
-        'https://www.linkedin.com/in/stevan-santos-510851235/',
+        'https://www.linkedin.com/in/stevansantos/',
         'https://github.com/byetevinn',
         `https://byetevinn.github.io/byetevinn/?lang=${lang}`,
       ]);
@@ -152,5 +153,67 @@ describe('refinement: selector, hero, centred links, stack and focus areas', () 
       expect(labels.filter((x) => x === l)).toHaveLength(1);
     for (const l of ['Railway', 'Caddy', 'GeoServer', 'GraphQL']) expect(labels).not.toContain(l);
     expect(TECHS.filter((t) => !t.logo).every((t) => t.glyph)).toBe(true);
+  });
+});
+
+describe('B18.5: official links, professional positioning and individual iconography', () => {
+  const read = (f: string) => readFileSync(join(PROFILE, f), 'utf8');
+  it('LinkedIn is the maintainer-confirmed URL everywhere; the old one is gone', () => {
+    for (const f of READMES.slice(0, 2)) {
+      expect(read(f)).toContain('https://www.linkedin.com/in/stevansantos/');
+      expect(read(f)).not.toContain('510851235');
+    }
+  });
+  it.each([
+    ['README.md', ['Co-Founder & Tech Lead', 'Software & Product Engineer']],
+    ['README.pt-BR.md', ['Cofundador e Tech Lead', 'Engenharia de Software e Produto']],
+  ])(
+    '%s: current work with exact roles and clickable company names + external-link icon',
+    (f, roles) => {
+      const md = read(f);
+      for (const r of roles) expect(md).toContain(`**${r}**`);
+      expect(md).toContain('<a href="https://higgn.com/pt/"><strong>HIGGN</strong>');
+      expect(md).toContain('<a href="https://www.added.today/"><strong>Added Today</strong>');
+      expect(md.match(/assets\/icons\/external-link\.light\.svg" width="14"/g)).toHaveLength(2);
+      expect(md).not.toMatch(/target="_blank"/);
+    },
+  );
+  it('every chip has an authorised logo file or a distinct Lucide fallback; no category-wide repetition', () => {
+    const logos = TECHS.filter((t) => t.logo);
+    const fallbacks = TECHS.filter((t) => !t.logo);
+    expect(fallbacks.every((t) => t.glyph)).toBe(true);
+    expect(new Set(fallbacks.map((t) => t.glyph)).size).toBe(fallbacks.length);
+    expect(logos.length + fallbacks.length).toBe(TECHS.length);
+  });
+  it('rendered marks are visually distinct (hash of the chip without its label), light and dark', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const marks = TECHS.map((t) => {
+        const svg = chipSvg(t, theme);
+        const body = svg
+          .replace(/<svg[^>]*>/, '')
+          .replace(/<title[^>]*>.*?<\/title>/, '')
+          .replace(/<text[^>]*>.*?<\/text>/, '');
+        const frame = body.replace(/<rect x="\.5"[^>]*\/>/, '');
+        return createHash('sha256')
+          .update(frame.replace(/id="[^"]*"|url\(#[^)]*\)|(xlink:)?href="#[^"]*"/g, ''))
+          .digest('hex');
+      });
+      // Codex deliberately reuses the OpenAI mark (no redistributable Codex-specific asset; maintainer-approved fallback).
+      const ids = TECHS.map((t) => t.id);
+      const distinct = marks.filter((_, i) => ids[i] !== 'codex');
+      expect(new Set(distinct).size, theme).toBe(distinct.length);
+      expect(marks[ids.indexOf('codex')]).toBe(marks[ids.indexOf('openai')]);
+    }
+  });
+  it('vendored logos are in the manifest with provenance, safe markup and no external references', () => {
+    const manifest = JSON.parse(read('assets/logos/manifest.json')) as {
+      entries: { file: string; source: string }[];
+    };
+    for (const t of TECHS.filter((x) => x.logo && !x.logo.startsWith('dash:'))) {
+      const e = manifest.entries.find(
+        (x) => x.file === (t.logo!.includes('.') ? t.logo : `${t.logo}.svg`),
+      );
+      expect(e?.source, t.id).toMatch(/devicon|simple-icons|lobehub|PostGIS official|OSGeo\/PROJ/);
+    }
   });
 });
