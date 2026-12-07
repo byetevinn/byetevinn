@@ -1,11 +1,13 @@
-import { LINKS, TECHS, type Group } from './chips.js';
+import { LINKS } from './chips.js';
+import { TECHS, type Group } from './techs.js';
+import { HERO_ALT } from './hero-alt.js';
 import { ANALYTICS } from './analytics-copy.js';
 import { COPY, LINKEDIN_URL, PAGES_URL, RAW_SVG, REPO_URL, CTA_LABEL } from './content.js';
 import { LANG_LABEL } from './pills.js';
 import type { Lang } from './svg-kit.js';
 
 const FILE: Record<Lang, string> = { en: 'README.md', 'pt-BR': 'README.pt-BR.md' };
-const GROUP_ORDER: Group[] = ['languages', 'frontend', 'backend', 'engineering', 'devops'];
+const GROUP_ORDER: Group[] = ['languages', 'frontend', 'backend', 'gis', 'ai', 'devops'];
 
 interface Pic {
   src: (theme: 'light' | 'dark') => string;
@@ -20,9 +22,12 @@ const pic = ({ src, alt, width }: Pic): string =>
 const themed = (dir: string, name: string) => (t: 'light' | 'dark') =>
   `${dir}/${name.replace('{t}', t)}`;
 
-/** Language switch: both equivalents, current one marked (check, bold, tint, bar) and non-clickable. */
+/**
+ * Language switch: two adjacent, separately clickable segments (flag + label) aligned right above the hero. The
+ * current one is marked by check, weight and tint (not colour alone) and is not a link; the other is a real link.
+ */
 function langNav(lang: Lang, assets: string): string {
-  const pill = (l: Lang): string => {
+  const seg = (l: Lang): string => {
     const active = l === lang;
     const img = pic({
       src: themed(`${assets}/lang`, `lang-${l}-${active ? 'active' : 'idle'}.{t}.svg`),
@@ -32,7 +37,7 @@ function langNav(lang: Lang, assets: string): string {
     });
     return active ? img : `<a href="${FILE[l]}">${img}</a>`;
   };
-  return `<div align="right">\n\n<sub>${COPY[lang].navLabel}</sub>&nbsp;${pill('en')}&nbsp;${pill('pt-BR')}\n\n</div>`;
+  return `<div align="right">${seg('en')}${seg('pt-BR')}</div>`;
 }
 
 function chips(group: Group, assets: string): string {
@@ -44,9 +49,6 @@ function chips(group: Group, assets: string): string {
 const glyph = (assets: string, name: string): string =>
   `<img src="${assets}/glyphs/${name}.svg" width="24" height="24" alt="">`;
 
-const HERO_ALT =
-  'Stevan Padilha (byetevinn) — Software Engineer & Tech Entrepreneur. Build. Ship. Repeat.';
-
 /** Hero: wide on desktop, compact (larger type) on phones; dark/light by `prefers-color-scheme`. */
 function heroPicture(lang: Lang, assets: string): string {
   const f = (name: string, t: string) => `${assets}/hero/${name}.${lang}.${t}.svg`;
@@ -55,7 +57,7 @@ function heroPicture(lang: Lang, assets: string): string {
     `<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="${f('hero-compact', 'dark')}">` +
     `<source media="(max-width: 600px)" srcset="${f('hero-compact', 'light')}">` +
     `<source media="(prefers-color-scheme: dark)" srcset="${f('hero', 'dark')}">` +
-    `<img alt="${HERO_ALT}" src="${f('hero', 'light')}" width="100%"></picture>`
+    `<img alt="${HERO_ALT[lang]}" src="${f('hero', 'light')}" width="100%"></picture>`
   );
 }
 
@@ -72,13 +74,13 @@ export function profileReadme(lang: Lang): string {
   const links = LINKS.map(
     (l) =>
       `<a href="${href[l.id]}">${pic({ src: themed(`${assets}/links`, `${l.id}.{t}.svg`), alt: l.label })}</a>`,
-  ).join('&nbsp;');
+  ).join('&ensp;');
   return (
     [
       langNav(lang, assets),
       heroPicture(lang, assets),
-      `**Software Engineer & Tech Entrepreneur** · ${c.intro}`,
-      links,
+      `**${c.role}** · ${c.intro}`,
+      `<div align="center">${links}</div>`,
       `## ${c.workH}\n\n${c.work.map(([role, org]) => `- **${role}** · **${org}**`).join('\n')}`,
       `## ${c.specH}\n\n${c.spec.map((s) => `${glyph(assets, s.glyph)}&nbsp;**${s.title}**<br>${s.text}`).join('\n\n')}`,
       `## ${c.stackH}\n\n${GROUP_ORDER.map((g) => `**${c.groups[g]}**\n\n${chips(g, assets)}`).join('\n\n')}\n\n<sub>${c.stackNote}</sub>`,

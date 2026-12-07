@@ -1,5 +1,5 @@
 import type { GlyphName } from './glyphs.js';
-import type { Group } from './chips.js';
+import type { Group } from './techs.js';
 import type { Lang } from './svg-kit.js';
 
 /** Single content source for the READMEs and the Pages portfolio prototype (no copy drift between them). */
@@ -15,7 +15,7 @@ export const CTA_LABEL: Record<Lang, { dashboard: string; analytics: string }> =
 };
 
 interface Copy {
-  navLabel: string;
+  role: string;
   intro: string;
   workH: string;
   work: [string, string, string][];
@@ -37,7 +37,7 @@ interface Copy {
 
 export const COPY: Record<Lang, Copy> = {
   en: {
-    navLabel: 'Language',
+    role: 'Software Engineer & Tech Entrepreneur',
     intro:
       'I build resilient software architectures, full-stack products, geospatial platforms and applied-AI engineering workflows.',
     workH: 'Current work',
@@ -50,35 +50,50 @@ export const COPY: Record<Lang, Copy> = {
       {
         glyph: 'architecture',
         title: 'Software Engineering & Architecture',
-        text: 'Modular, testable systems with explicit contracts and decisions on record.',
+        text: 'Modular, testable systems: explicit contracts, monorepos, distributed systems, security, scalability and maintainability.',
       },
       {
         glyph: 'fullstack',
         title: 'Full-Stack Development',
-        text: 'Products from interface to data layer, with accessibility and performance in mind.',
+        text: 'Interfaces, APIs, authentication, business rules and persistence for SaaS products and dashboards.',
       },
       {
         glyph: 'ai',
-        title: 'Applied AI Engineering',
-        text: 'Multi-agent orchestration, context engineering and agentic workflows for software delivery.',
+        title: 'AI Engineering',
+        text: 'LLMs, multi-agent workflows and MCP, with context engineering, automation and validation.',
       },
-      { glyph: 'gis', title: 'GIS & Geoprocessing', text: 'Geospatial processing and platforms.' },
+      {
+        glyph: 'gis',
+        title: 'GIS & Geospatial Engineering',
+        text: 'Maps, territorial and environmental analysis, processing and integration of georeferenced data.',
+      },
+      {
+        glyph: 'data',
+        title: 'Data Engineering & Integrations',
+        text: 'Data modelling, pipelines, ingestion, transformation and external APIs.',
+      },
       {
         glyph: 'devops',
         title: 'DevOps & Automation',
-        text: 'Containers, pipelines and repeatable delivery.',
+        text: 'Containers, CI/CD, testing, environments and governance.',
+      },
+      {
+        glyph: 'product',
+        title: 'Product Engineering & Entrepreneurship',
+        text: 'Concept, prototyping, MVPs and product evolution.',
       },
     ],
-    stackH: 'Audited stack',
+    stackH: 'Technology Stack & Tools',
     groups: {
       languages: 'Languages',
       frontend: 'Frontend',
-      backend: 'Backend & data',
-      engineering: 'Engineering quality',
-      devops: 'DevOps',
+      backend: 'Backend, data & integrations',
+      gis: 'GIS & geospatial',
+      ai: 'AI & agentic workflows',
+      devops: 'DevOps & quality',
     },
     stackNote:
-      'Technologies used in the repositories audited for this profile; logos belong to their owners.',
+      'Technologies, tools and practices I work with, self-declared and grouped by area; no proficiency level is implied. Logos belong to their owners.',
     ossH: 'Open source',
     oss: [
       {
@@ -104,12 +119,12 @@ export const COPY: Record<Lang, Copy> = {
     altOther: 'Português (BR): open the Portuguese version',
   },
   'pt-BR': {
-    navLabel: 'Idioma',
+    role: 'Engenheiro de Software e Empreendedor de Tecnologia',
     intro:
       'Construo arquiteturas de software resilientes, produtos full-stack, plataformas geoespaciais e workflows de engenharia com IA aplicada.',
     workH: 'Atuação profissional',
     work: [
-      ['Co-Founder', 'HIGGN', 'Cofundador'],
+      ['Cofundador', 'HIGGN', 'Cofundador'],
       ['Desenvolvimento de software', 'Added Today', 'Desenvolvimento de software'],
     ],
     specH: 'Especialidades',
@@ -117,39 +132,50 @@ export const COPY: Record<Lang, Copy> = {
       {
         glyph: 'architecture',
         title: 'Engenharia e arquitetura de software',
-        text: 'Sistemas modulares e testáveis, com contratos explícitos e decisões registradas.',
+        text: 'Sistemas modulares e testáveis: contratos explícitos, monorepos, sistemas distribuídos, segurança, escalabilidade e manutenção.',
       },
       {
         glyph: 'fullstack',
         title: 'Desenvolvimento full-stack',
-        text: 'Produtos da interface à camada de dados, com acessibilidade e desempenho.',
+        text: 'Interfaces, APIs, autenticação, regras de negócio e persistência para produtos SaaS e dashboards.',
       },
       {
         glyph: 'ai',
-        title: 'IA aplicada à engenharia',
-        text: 'Orquestração multiagentes, engenharia de contexto e agentic workflows na entrega de software.',
+        title: 'Engenharia de IA',
+        text: 'LLMs, workflows multiagentes e MCP, com engenharia de contexto, automação e validação.',
       },
       {
         glyph: 'gis',
-        title: 'GIS e geoprocessamento',
-        text: 'Processamento e plataformas geoespaciais.',
+        title: 'GIS e engenharia geoespacial',
+        text: 'Mapas, análise territorial e ambiental, processamento e integração de bases georreferenciadas.',
+      },
+      {
+        glyph: 'data',
+        title: 'Engenharia de dados e integrações',
+        text: 'Modelagem de dados, pipelines, ingestão, transformação e APIs externas.',
       },
       {
         glyph: 'devops',
         title: 'DevOps e automação',
-        text: 'Contêineres, pipelines e entrega repetível.',
+        text: 'Contêineres, CI/CD, testes, ambientes e governança.',
+      },
+      {
+        glyph: 'product',
+        title: 'Engenharia de produtos e empreendedorismo',
+        text: 'Concepção, prototipagem, MVPs e evolução de produtos.',
       },
     ],
-    stackH: 'Stack auditada',
+    stackH: 'Tecnologias e ferramentas',
     groups: {
       languages: 'Linguagens',
       frontend: 'Frontend',
-      backend: 'Backend e dados',
-      engineering: 'Qualidade de engenharia',
-      devops: 'DevOps',
+      backend: 'Backend, dados e integrações',
+      gis: 'GIS e geoespacial',
+      ai: 'IA e agentic workflows',
+      devops: 'DevOps e qualidade',
     },
     stackNote:
-      'Tecnologias usadas nos repositórios auditados para este perfil; os logotipos pertencem aos seus titulares.',
+      'Tecnologias, ferramentas e práticas com as quais trabalho, autodeclaradas e agrupadas por área; nenhum nível de proficiência é implícito. Os logotipos pertencem aos seus titulares.',
     ossH: 'Open source',
     oss: [
       {

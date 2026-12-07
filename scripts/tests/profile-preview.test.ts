@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analyticsReadme, profileReadme } from '../render/profile/readmes.js';
-import { chipSvg, linkChipSvg, LINKS, TECHS } from '../render/profile/chips.js';
+import { chipSvg, linkChipSvg, LINKS } from '../render/profile/chips.js';
+import { TECHS } from '../render/profile/techs.js';
 import { heroSvg } from '../render/profile/hero.js';
 import { langPill } from '../render/profile/pills.js';
 
@@ -55,11 +56,11 @@ describe('assets are safe and self-contained', () => {
     for (const e of manifest.entries) expect(e.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
   it('flags are local and the active language is marked by more than colour (check mark, bold, label)', () => {
-    const active = langPill('pt-BR', true, 'dark');
+    const active = langPill('pt-BR', true, 'dark', 'right');
     expect(active).toContain('Português (BR)');
     expect(active).toContain('font-weight="700"');
     expect(active).toContain('current language');
-    expect(langPill('pt-BR', false, 'dark')).toContain('switch language');
+    expect(langPill('pt-BR', false, 'dark', 'right')).toContain('switch language');
   });
   it('link chips keep the label as text', () => {
     for (const l of LINKS) expect(linkChipSvg(l, 'light')).toContain(`>${l.label}</text>`);
@@ -107,5 +108,49 @@ describe('profile README structure', () => {
         expect(existsSync(resolve(dirname(join(PROFILE, f)), ref)), `${f}: ${ref}`).toBe(true);
       }
     }
+  });
+});
+
+describe('refinement: selector, hero, centred links, stack and focus areas', () => {
+  const read = (f: string) => readFileSync(join(PROFILE, f), 'utf8');
+  it.each([
+    [
+      'README.md',
+      'ENGINEERING PROFILE',
+      'Software Engineer & Tech Entrepreneur',
+      'Technology Stack & Tools',
+    ],
+    [
+      'README.pt-BR.md',
+      'PERFIL DE ENGENHARIA',
+      'Engenheiro de Software e Empreendedor de Tecnologia',
+      'Tecnologias e ferramentas',
+    ],
+  ])('%s: segmented selector, role, centred links, 7 focus areas', (file, eyebrow, role, stack) => {
+    const md = read(file);
+    expect(
+      md.startsWith('<div align="right"><a href=') || md.startsWith('<div align="right"><picture>'),
+    ).toBe(true);
+    expect(md).not.toMatch(/<sub>(Language|Idioma)<\/sub>/);
+    expect(md).toContain(role);
+    expect(md).toContain(`## ${stack}`);
+    expect(md).not.toMatch(/Audited stack|Stack auditada/);
+    expect(md).toMatch(
+      /<div align="center"><a href="https:\/\/www\.linkedin\.com[^\n]*Engineering Analytics/,
+    );
+    expect(md.match(/assets\/glyphs\/\w+\.svg" width="24"/g)).toHaveLength(7 + 2);
+    expect(heroSvg(file === 'README.md' ? 'en' : 'pt-BR', 'light')).toContain(eyebrow);
+    expect(heroSvg(file === 'README.md' ? 'en' : 'pt-BR', 'light')).toContain(
+      'Build. Ship. Repeat.',
+    );
+  });
+  it('stack: unique ids, GIS tools approved by the owner, no unevidenced candidates', () => {
+    const ids = TECHS.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const labels = TECHS.map((t) => t.label);
+    for (const l of ['ArcGIS', 'QGIS', 'PostGIS'])
+      expect(labels.filter((x) => x === l)).toHaveLength(1);
+    for (const l of ['Railway', 'Caddy', 'GeoServer', 'GraphQL']) expect(labels).not.toContain(l);
+    expect(TECHS.filter((t) => !t.logo).every((t) => t.glyph)).toBe(true);
   });
 });

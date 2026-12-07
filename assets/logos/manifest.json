@@ -2,6 +2,11 @@
   "note": "Unmodified upstream files. Logos are trademarks of their owners; not official assets of any of them. Language logos not listed here are reused from apps/dashboard/src/features/languages/logos (Devicon v2.18.0).",
   "entries": [
     {
+      "file": "claude-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "807015de02a29683037772a6ef6328381138a3ceb8b3d53093ea27196d37ecdf"
+    },
+    {
       "file": "django-plain.svg",
       "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
       "sha256": "c3037ac285dd5f85ee148a151afb85e64b2a03b62c3affc178376d82ebff6a46"
@@ -20,6 +25,16 @@
       "file": "express-original.svg",
       "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
       "sha256": "27ec7e3d21d59102c046a96277877abf78aa9d7ad244277345d9c395486d42d4"
+    },
+    {
+      "file": "fastapi-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "7ef41f6a363b00ff595e6d0b933c025c92cbfae29dc1df24b2f6eb8b476ee486"
+    },
+    {
+      "file": "fastify-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "049ca213e57a095e101a339603347bb783e466fbb6b45febeb129677eb108604"
     },
     {
       "file": "git-original.svg",
@@ -52,9 +67,29 @@
       "sha256": "7e55f2779ae11a83c9dad2d0414a65d8ca7867d0716ce58bfe41ed299ae1447f"
     },
     {
+      "file": "nextjs-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "d9435c4ede7133b376c0173a80226bb3856729366707cd96e9a66e39448d0288"
+    },
+    {
       "file": "nodejs-original.svg",
       "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
       "sha256": "3218687c5ea24a4d4c0a33dc5c287da38c33a72dcfe9382469d7ce4e0bf661fb"
+    },
+    {
+      "file": "openapi-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "ddb256e268a9e147d4edc6411062fe02b3c9fdd4b3b657d74aee15c4e6206e16"
+    },
+    {
+      "file": "playwright-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "c829ee41780a2c9748b9aeeeec530dc9ceeade68687e252ff7f044c16a8c384b"
+    },
+    {
+      "file": "pnpm-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "92032f79684805a7ee223dfc833a13e903632c1ca259fe39b6e69e0e4b3c38b4"
     },
     {
       "file": "postgresql-original.svg",
@@ -67,9 +102,44 @@
       "sha256": "f415af9c09c4a2088938405b8537081a440fe2f881f6e6d16b0365c6aeaf8c1d"
     },
     {
+      "file": "prisma-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "0d7625558f360303e7c090d746407569b37bb340d5e358ef0d22d918bad298b0"
+    },
+    {
+      "file": "pytest-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "e3073e7f520866f93a40e76b633efc29715539150423178cdb2e33f7077e4be1"
+    },
+    {
       "file": "react-original.svg",
       "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
       "sha256": "5825b649c8c04dec13ecf01d0182401bd0ec71789d2fa06224866d882cd1515f"
+    },
+    {
+      "file": "redis-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "4707378b190878f36f7e6e1c01fa3ee7e7884c76101809d191dddd943a2e6bdb"
+    },
+    {
+      "file": "socketio-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "8eb3ff7176fc26c34c8e3c6887d71717193ff0ae4529de9419ce628413bfb6fb"
+    },
+    {
+      "file": "sqlalchemy-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "f7cd6f77f031d112250e3fff789a616d5fdd9a7be95856cf3adf1c9d7e30882a"
+    },
+    {
+      "file": "sqlite-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "2b91c30887d3602479ba845cc012ef6ae577fba71eb96705a05b12e35d2c5e7e"
+    },
+    {
+      "file": "storybook-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "c36a9be77eea7f0bded78f50b360568698caa35ad5841eca285c27c4151fe9c7"
     },
     {
       "file": "tailwindcss-original.svg",
