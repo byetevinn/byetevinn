@@ -54,8 +54,22 @@ describe('date-range-presets', () => {
     expect(pPrevYear.from).toBe(`${prevY}-01-01`);
     expect(pPrevYear.to).toBe(`${prevY}-12-31`);
 
-    expect(isPresetSupported('7d', bounds)).toBe(bounds.dailyAvailable);
+    expect(isPresetSupported('7d', bounds)).toBe(
+      bounds.dailyAvailable || bounds.rollingDays.includes(7),
+    );
+    expect(isPresetSupported('90d', bounds)).toBe(
+      bounds.dailyAvailable || bounds.rollingDays.includes(90),
+    );
     expect(isPresetSupported('30d', bounds)).toBe(true);
+    expect(
+      isPresetSupported('7d', { ...bounds, dailyAvailable: false, rollingDays: [7, 30, 90, 365] }),
+    ).toBe(true);
+    expect(
+      isPresetSupported('90d', { ...bounds, dailyAvailable: false, rollingDays: [7, 30, 90, 365] }),
+    ).toBe(true);
+    expect(
+      isPresetSupported('7d', { ...bounds, dailyAvailable: false, rollingDays: [30, 365] }),
+    ).toBe(false);
   });
 
   it('round-trips DateSelection <-> ovp and RangeRequest patches', () => {

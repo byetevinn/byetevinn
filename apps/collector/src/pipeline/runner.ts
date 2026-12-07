@@ -1,6 +1,7 @@
 import type { Checkpoint, Delta, Store } from '@byetevinn/storage';
 import {
   carryOver,
+  computeSyncWindow,
   errorCode,
   knownOf,
   mergeGaps,
@@ -28,7 +29,6 @@ export interface Outcome {
   pages: number;
 }
 
-const DAY_MS = 86_400_000;
 const MAX_PAGES = 10_000;
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
@@ -133,23 +133,13 @@ export async function syncSource(
   ctx: RunCtx,
   c: Collector,
   sourceId: string,
-  opts: { initialDays: number; overlapMs: number },
+  opts: { initialDays: number; overlapMs: number; expandWindowFrom?: boolean },
 ): Promise<Outcome> {
   const prev = await ctx.store.loadCheckpoint(c.name, sourceId);
   const nowIso = iso(ctx.now());
   const resume =
     prev?.state === 'running' || prev?.state === 'failed' ? unpackCursor(prev.cursor) : null;
-  const window =
-    resume && prev?.window
-      ? { from: resume.windowFrom, to: prev.window.to }
-      : {
-          from: iso(
-            prev?.coveredThrough
-              ? Date.parse(prev.coveredThrough) - opts.overlapMs
-              : ctx.now() - opts.initialDays * DAY_MS,
-          ),
-          to: nowIso,
-        };
+  const window = computeSyncWindow(prev, resume, ctx.now(), opts);
   const baseFrom =
     prev?.window?.from && prev.window.from < window.from ? prev.window.from : window.from;
   // Never drop prior gaps before the new window finishes enumerating completely, unless already proven resolved by reconcile.

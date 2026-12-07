@@ -192,11 +192,11 @@ export function intervalOfKey(key: string): Interval {
   return periodInterval({ granularity: 'year', year: Number(value) });
 }
 
-/** Published rolling aggregate (30/365) whose window ends at the snapshot reference date, if any. */
+/** Published rolling aggregate (7/30/90/365) whose window ends at the snapshot reference date, if any. */
 export function rollingTotal(
   dataset: PublicDataset,
   metric: MetricId,
-  days: 30 | 365,
+  days: 7 | 30 | 90 | 365,
 ): { value: number; status: string } | null {
   const ref = referenceDate(dataset);
   const rec = dataset.periods.find(

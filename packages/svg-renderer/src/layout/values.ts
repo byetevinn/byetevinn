@@ -11,7 +11,7 @@ export function findPeriod(
 }
 
 /** Latest rolling window of the given length (as-of date), or undefined. */
-export function rolling(d: PublicDataset, days: 30 | 365): Period | undefined {
+export function rolling(d: PublicDataset, days: 7 | 30 | 90 | 365): Period | undefined {
   return d.periods
     .filter((p) => p.period.granularity === 'rolling' && p.period.days === days)
     .sort((a, b) =>

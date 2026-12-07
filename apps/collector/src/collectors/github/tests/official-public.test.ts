@@ -276,4 +276,86 @@ describe('A19.7-R1: unauthenticated public official calendar verification', () =
     expect(multi.events.map((e) => e.count)).toEqual([2]);
     expect(multi.gaps.length).toBe(1);
   });
+
+  it('expands official-public sync window from 30d checkpoint to 365d and marks incomplete when an earlier year fails', async () => {
+    const fs = createMemoryFs();
+    fs.files.set(
+      'authorization.json',
+      JSON.stringify({
+        login: 'me',
+        authorized: true,
+        collect: ['repo:1', 'official:me'],
+        disclose: ['repo:1', 'official:me'],
+        baselines: {
+          'repo:1': { private: false, ownerLogin: 'me' },
+          'official:me': { private: false, ownerLogin: 'me' },
+        },
+        purpose: 'public',
+        officialAggregate: 'acknowledged',
+      }),
+    );
+    const world: FakeState = {
+      calls: [],
+      official: [],
+      repos: [{ id: 1, full: 'me/pub', private: false, languages: { TypeScript: 100 } }],
+    };
+    const fetcher = async (url: string) => {
+      if (url.includes('2026')) {
+        return {
+          ok: true,
+          text: htmlFor([
+            { id: 'd1', date: '2026-03-02', label: '5 contributions on March 2nd.' },
+            { id: 'd2', date: '2026-01-10', label: '7 contributions on January 10th.' },
+          ]),
+        };
+      }
+      return {
+        ok: true,
+        text: htmlFor([{ id: 'd0', date: '2025-11-15', label: '11 contributions on Nov 15th.' }]),
+      };
+    };
+    // Simulate a prior 30-day sync checkpoint (initialDays: 30)
+    const cfg1 = await buildLiveConfig({
+      fs,
+      env: { GITHUB_TOKEN: 't' },
+      now: () => NOW,
+      transport: fakeGithub(world),
+      publicOfficialFetcher: fetcher,
+      base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
+    });
+    await runPipeline({ ...cfg1.config!, bootstrap: true, initialDays: 30 });
+    const app1 = JSON.parse(fs.files.get('published/approved.json')!);
+    const r365Before = app1.periods.find(
+      (p: { period: { granularity: string; days?: number } }) =>
+        p.period.granularity === 'rolling' && p.period.days === 365,
+    );
+    expect(r365Before.metrics.officialContributions).toEqual({ status: 'incomplete', value: 5 });
+
+    // Next normal sync (without initialDays override) expands official-public to 365d
+    const cfg2 = await buildLiveConfig({
+      fs,
+      env: { GITHUB_TOKEN: 't' },
+      now: () => NOW + 60_000,
+      transport: fakeGithub(world),
+      publicOfficialFetcher: fetcher,
+      base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
+    });
+    await runPipeline(cfg2.config!);
+    const app2 = JSON.parse(fs.files.get('published/approved.json')!);
+    const r365After = app2.periods.find(
+      (p: { period: { granularity: string; days?: number } }) =>
+        p.period.granularity === 'rolling' && p.period.days === 365,
+    );
+    const r90After = app2.periods.find(
+      (p: { period: { granularity: string; days?: number } }) =>
+        p.period.granularity === 'rolling' && p.period.days === 90,
+    );
+    const r7After = app2.periods.find(
+      (p: { period: { granularity: string; days?: number } }) =>
+        p.period.granularity === 'rolling' && p.period.days === 7,
+    );
+    expect(r7After).toBeDefined();
+    expect(r90After.metrics.officialContributions.value).toBe(12);
+    expect(r365After.metrics.officialContributions.value).toBe(23);
+  });
 });

@@ -180,9 +180,15 @@ export function resolveOverviewPeriod(dataset: PublicDataset, ovp: string): Over
       }
     }
   } else if (ovp === '7d' || ovp === '90d') {
-    const start = addDays(ref, ovp === '7d' ? -6 : -89);
-    interval = { start, end: ref };
-    row = resolveIntervalRow(dataset, start, ref);
+    const days = ovp === '7d' ? 7 : 90;
+    const published = find((p) => p.granularity === 'rolling' && p.days === days);
+    if (published) {
+      row = published;
+    } else {
+      const start = addDays(ref, ovp === '7d' ? -6 : -89);
+      interval = { start, end: ref };
+      row = resolveIntervalRow(dataset, start, ref);
+    }
   } else if (kind === 'custom') {
     const [from = '', to = ''] = value.split('..');
     if (isRealDate(from) && isRealDate(to) && from <= to && from <= ref) {

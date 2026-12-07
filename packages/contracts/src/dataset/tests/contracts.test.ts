@@ -79,7 +79,9 @@ describe('public dataset contract', () => {
     expect(valid(p({ granularity: 'month', month: '2026-13' }))).toBe(false);
     expect(valid(p({ granularity: 'year', year: 1999 }))).toBe(false);
     expect(valid(p({ granularity: 'rolling', days: 30, asOf: '2026-02-04' }))).toBe(true);
-    expect(valid(p({ granularity: 'rolling', days: 7, asOf: '2026-02-04' }))).toBe(false);
+    expect(valid(p({ granularity: 'rolling', days: 7, asOf: '2026-02-04' }))).toBe(true);
+    expect(valid(p({ granularity: 'rolling', days: 90, asOf: '2026-02-04' }))).toBe(true);
+    expect(valid(p({ granularity: 'rolling', days: 15, asOf: '2026-02-04' }))).toBe(false);
     expect(valid(p({ granularity: 'custom', from: '2026-01-02', to: '2026-01-01' }))).toBe(false);
     expect(valid(p({ granularity: 'custom', from: '2026-01-01', to: '2026-01-31' }))).toBe(true);
     expect(valid(p({ granularity: 'history', from: null }, 'partial'))).toBe(true);
