@@ -18,12 +18,7 @@ import {
 import { canonical, commitFiles, sha256, type StateFs, type TxnFiles } from '@byetevinn/storage';
 import { effectivePrevious, readInvalidation } from './disclosure.js';
 import { ensureSeal } from './seal.js';
-import {
-  buildCodeVolumeEvidence,
-  EVIDENCE_FILE,
-  readEvidence,
-  type PersistedEvidence,
-} from './evidence.js';
+import { buildCodeVolumeEvidence, EVIDENCE_FILE, type PersistedEvidence } from './evidence.js';
 import { randomBytes } from 'node:crypto';
 import type { AnchorStore } from './anchor.js';
 import {
@@ -163,14 +158,10 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
       },
       i.state,
     ).dataset;
-  const prevEvidence =
-    gatePrevious === 'first-publication' || gatePrevious === 'invalidated'
-      ? null
-      : await readEvidence(i.fs);
   let lastPersistedEvidence: PersistedEvidence | null = null;
   const run = (changed: boolean): PublicDataset => {
     const candidate = candidateFor(changed);
-    const ev = buildCodeVolumeEvidence(candidate, i.state, prevEvidence);
+    const ev = buildCodeVolumeEvidence(candidate, i.state);
     lastPersistedEvidence = ev.persisted;
     return publishDataset(
       candidate,

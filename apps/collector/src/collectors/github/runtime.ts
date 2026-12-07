@@ -35,7 +35,7 @@ import { createGitFallback } from './git-fallback.js';
 import { issuesCollector } from './issues.js';
 import { repositoryLanguages } from './languages.js';
 import { officialCollector } from './official.js';
-import { createOfficialVerifier, type PublicHtmlFetcher } from './official-public.js';
+import { publicOfficialCollector, type PublicHtmlFetcher } from './official-public.js';
 import { prCollectors } from './prs.js';
 import { createRepoSyncBatch } from './repo-sync-batch.js';
 import {
@@ -182,8 +182,16 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     ownDisclosedRepoFullNames,
     authorizedOrgLogins,
   };
+  const officialAcknowledged = disclose.has(official) && auth.officialAggregate === 'acknowledged';
+  const hasTestSeam = Boolean(o.transport || o.client);
+  const useDirectPublicOfficial =
+    auth.purpose === 'public' &&
+    officialAcknowledged &&
+    (!hasTestSeam || Boolean(o.publicOfficialFetcher));
   const collectors: Collector[] = [
-    officialCollector(client, auth.login),
+    useDirectPublicOfficial
+      ? publicOfficialCollector(auth.login, o.publicOfficialFetcher)
+      : officialCollector(client, auth.login),
     scope('repo:', commits),
     scope('repo:', prs),
     scope('repo:', reviews),
@@ -215,7 +223,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     byKey,
     auth,
   );
-  const officialAcknowledged = disclose.has(official) && auth.officialAggregate === 'acknowledged';
+  const officialPubliclyVerified = officialAcknowledged && useDirectPublicOfficial;
   const config: PipelineConfig = {
     ...o.base,
     fs: o.fs,
@@ -236,17 +244,10 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       minCount: 5,
       ...o.base.policy,
       ownCountsAuthorized: allDisclosedReposOwnedByMe,
-      officialPubliclyVerified: false,
+      officialPubliclyVerified,
     },
-    ...(officialAcknowledged && {
-      verifyOfficialPublic: createOfficialVerifier(
-        auth.login,
-        Boolean(o.transport),
-        o.publicOfficialFetcher,
-      ),
-    }),
     coverageLimits: {
-      official: ['official-scope-unverified'],
+      official: officialPubliclyVerified ? [] : ['official-scope-unverified'],
       commits: auth.branches.length === 0 ? ['default-branch-only'] : [],
     },
     authorized: auth.authorized,

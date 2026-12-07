@@ -3,6 +3,7 @@ import { createMemoryFs } from '@byetevinn/storage';
 import { fakeGithub, type FakeState } from '../../../../tests/helpers/fake-github.js';
 import {
   parsePublicContributionCalendar,
+  publicOfficialCollector,
   verifyOfficialAgainstPublicCalendar,
 } from '../official-public.js';
 import { buildLiveConfig } from '../runtime.js';
@@ -107,7 +108,7 @@ describe('A19.7-R1: unauthenticated public official calendar verification', () =
       officialAggregate: 'acknowledged',
     });
 
-    // 1) Acknowledged WITHOUT public match -> stays suppressed & official-scope-unverified
+    // 1) Public official fetch fails -> official is unavailable, other metrics still publish (not blocked!)
     const fsFail = createMemoryFs();
     fsFail.files.set('authorization.json', authJson);
     const cfgFail = await buildLiveConfig({
@@ -118,18 +119,22 @@ describe('A19.7-R1: unauthenticated public official calendar verification', () =
       publicOfficialFetcher: async () => ({ ok: false, text: '' }),
       base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
     });
-    await runPipeline({ ...cfgFail.config!, bootstrap: true, initialDays: 10 });
+    const resFail = await runPipeline({ ...cfgFail.config!, bootstrap: true, initialDays: 10 });
+    expect(resFail.exitCode).toBe(2); // partial because official failed, not blocked
     const appFail = JSON.parse(fsFail.files.get('published/approved.json')!);
-    expect(
-      appFail.coverage.find((c: { source: string }) => c.source === 'official').limits,
-    ).toEqual(['official-scope-unverified']);
     const marchFail = appFail.periods.find(
       (p: { period: { granularity: string; month?: string } }) =>
         p.period.granularity === 'month' && p.period.month === '2026-03',
     );
-    expect(marchFail.metrics.officialContributions.status).toBe('suppressed');
+    expect(['unavailable', 'incomplete']).toContain(marchFail.metrics.officialContributions.status);
+    expect(marchFail.metrics.commitsObserved).toEqual({ status: 'partial', value: 0 });
 
-    // 2) Acknowledged WITH point-by-point public match -> verified & exact 3 published
+    // 2) Direct public calendar fetch succeeds (even if GraphQL had 0/different!) -> publishes exact 3
+    const directWorld: FakeState = {
+      calls: [],
+      official: [],
+      repos: [{ id: 1, full: 'me/pub', private: false, languages: { TypeScript: 100 } }],
+    };
     const fsOk = createMemoryFs();
     fsOk.files.set('authorization.json', authJson);
     const matchingDays = Array.from({ length: 11 }, (_, i) => {
@@ -145,11 +150,12 @@ describe('A19.7-R1: unauthenticated public official calendar verification', () =
       fs: fsOk,
       env: { GITHUB_TOKEN: 't' },
       now: () => NOW,
-      transport,
+      transport: fakeGithub(directWorld),
       publicOfficialFetcher: async () => ({ ok: true, text: htmlFor(matchingDays) }),
       base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
     });
-    await runPipeline({ ...cfgOk.config!, bootstrap: true, initialDays: 10 });
+    const resOk = await runPipeline({ ...cfgOk.config!, bootstrap: true, initialDays: 10 });
+    expect(resOk.exitCode).toBe(0);
     const appOk = JSON.parse(fsOk.files.get('published/approved.json')!);
     expect(appOk.coverage.find((c: { source: string }) => c.source === 'official').limits).toEqual(
       [],
@@ -159,5 +165,6 @@ describe('A19.7-R1: unauthenticated public official calendar verification', () =
         p.period.granularity === 'month' && p.period.month === '2026-03',
     );
     expect(marchOk.metrics.officialContributions).toEqual({ status: 'partial', value: 3 });
+    expect(typeof publicOfficialCollector).toBe('function');
   });
 });

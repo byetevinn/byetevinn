@@ -223,7 +223,7 @@ async function execute(
   let block: string | undefined;
   const ov = await verifyOfficialCoverage(coverage, state, cfg.verifyOfficialPublic);
   coverage = ov.coverage;
-  const officialPubliclyVerified = ov.verified;
+  const officialPubliclyVerified = Boolean(cfg.policy?.officialPubliclyVerified) || ov.verified;
   const outcome =
     outcomes.length === 0 ? 'none' : allClean ? 'full' : okCount > 0 ? 'partial' : 'failed';
   const dayGran: PublicDataset['granularity']['day'] = !cfg.dailyGranularity
