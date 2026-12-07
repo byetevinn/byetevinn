@@ -52,7 +52,7 @@ describe('assets are safe and self-contained', () => {
     const manifest = JSON.parse(
       readFileSync(join(PROFILE, 'assets/logos/manifest.json'), 'utf8'),
     ) as { entries: { file: string; source: string; sha256: string }[] };
-    const files = readdirSync(join(PROFILE, 'assets/logos')).filter((n) => n.endsWith('.svg'));
+    const files = readdirSync(join(PROFILE, 'assets/logos')).filter((n) => /\.(svg|gif)$/.test(n));
     expect(manifest.entries.map((e) => e.file).sort()).toEqual(files.sort());
     for (const e of manifest.entries) expect(e.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -190,6 +190,7 @@ describe('B18.5: official links, professional positioning and individual iconogr
       const marks = TECHS.map((t) => {
         const svg = chipSvg(t, theme);
         const body = svg
+          .replace(/<svg[^>]*>/, '')
           .replace(/<title[^>]*>.*?<\/title>/, '')
           .replace(/<text[^>]*>.*?<\/text>/, '');
         const frame = body.replace(/<rect x="\.5"[^>]*\/>/, '');
@@ -197,7 +198,11 @@ describe('B18.5: official links, professional positioning and individual iconogr
           .update(frame.replace(/id="[^"]*"|url\(#[^)]*\)|(xlink:)?href="#[^"]*"/g, ''))
           .digest('hex');
       });
-      expect(new Set(marks).size, theme).toBe(TECHS.length);
+      // Codex deliberately reuses the OpenAI mark (no redistributable Codex-specific asset; maintainer-approved fallback).
+      const ids = TECHS.map((t) => t.id);
+      const distinct = marks.filter((_, i) => ids[i] !== 'codex');
+      expect(new Set(distinct).size, theme).toBe(distinct.length);
+      expect(marks[ids.indexOf('codex')]).toBe(marks[ids.indexOf('openai')]);
     }
   });
   it('vendored logos are in the manifest with provenance, safe markup and no external references', () => {
@@ -205,8 +210,10 @@ describe('B18.5: official links, professional positioning and individual iconogr
       entries: { file: string; source: string }[];
     };
     for (const t of TECHS.filter((x) => x.logo && !x.logo.startsWith('dash:'))) {
-      const e = manifest.entries.find((x) => x.file === `${t.logo}.svg`);
-      expect(e?.source, t.id).toMatch(/devicon|simple-icons|lobehub/);
+      const e = manifest.entries.find(
+        (x) => x.file === (t.logo!.includes('.') ? t.logo : `${t.logo}.svg`),
+      );
+      expect(e?.source, t.id).toMatch(/devicon|simple-icons|lobehub|PostGIS official|OSGeo\/PROJ/);
     }
   });
 });

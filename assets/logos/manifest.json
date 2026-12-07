@@ -102,6 +102,11 @@
       "sha256": "92032f79684805a7ee223dfc833a13e903632c1ca259fe39b6e69e0e4b3c38b4"
     },
     {
+      "file": "postgis-stock-globe-120.gif",
+      "source": "PostGIS official logo suite (download.osgeo.org/postgis/logo_suite/stock_globe/stock_globe_120.gif); README of the suite: \"created for public use, and may be distributed freely\"; unmodified official raster GIF (embedded as is, never traced)",
+      "sha256": "835d95ee0496e45ba33509361fad7b34082229775b53a3e64de58c6783531753"
+    },
+    {
       "file": "postgresql-original.svg",
       "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
       "sha256": "f220a436258ed014c512ba4f9c0de6b9e5c2c4b55331a0a29f8c7a1a12c36443"
@@ -115,6 +120,11 @@
       "file": "prisma-original.svg",
       "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
       "sha256": "0d7625558f360303e7c090d746407569b37bb340d5e358ef0d22d918bad298b0"
+    },
+    {
+      "file": "proj-logo.svg",
+      "source": "OSGeo/PROJ media/logo.svg (CC0-1.0 per the file metadata, by Sylvain Beorchia); unmodified file, the generator only crops the symbol via viewBox",
+      "sha256": "b80a61ee914a734d237fa8543374bbc44124eeb098d9edad6fdc3f01acdcec61"
     },
     {
       "file": "pytest-original.svg",

@@ -27,16 +27,28 @@ function readLogo(logo: string): string {
   return readFileSync(resolve(dash ? DASH : OWN, `${dash ? logo.slice(5) : logo}.svg`), 'utf8');
 }
 
+/** Official raster logos (e.g. the PostGIS logo suite GIF) are embedded unmodified as a data URI, never traced. */
+function embedRaster(tech: Tech, x: number, y: number, size: number): string {
+  const bytes = readFileSync(resolve(OWN, tech.logo!));
+  const [w, h] = [bytes.readUInt16LE(6), bytes.readUInt16LE(8)];
+  const img = `<image width="${w}" height="${h}" href="data:image/gif;base64,${bytes.toString('base64')}"/>`;
+  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 ${w} ${h}">${img}</svg>`;
+}
+
 /** Embeds a vendored logo as a nested `<svg>` with ids namespaced per chip (gradients/clips never collide). */
 function embed(tech: Tech, x: number, y: number, size: number): string {
+  if (tech.logo!.endsWith('.gif')) return embedRaster(tech, x, y, size);
   const raw = readLogo(tech.logo!);
-  const vb = /viewBox="([^"]+)"/.exec(raw)?.[1] ?? '0 0 128 128';
+  const vb = tech.viewBox ?? /viewBox="([^"]+)"/.exec(raw)?.[1] ?? '0 0 128 128';
   const pre = idPrefix(`${tech.id}-`);
   const inner = raw
     .replace(/<\?xml[^>]*>/g, '')
     .replace(/<svg[^>]*>/, '')
     .replace(/<\/svg>\s*$/, '')
     .replace(/<title>[\s\S]*?<\/title>/g, '')
+    .replace(/<metadata[\s\S]*?<\/metadata>/g, '')
+    .replace(/<sodipodi:[^>]*\/>/g, '')
+    .replace(/\s(inkscape|sodipodi):[\w-]+="[^"]*"/g, '')
     .replace(/\bid="([^"]+)"/g, `id="${pre}$1"`)
     .replace(/url\(#([^)]+)\)/g, `url(#${pre}$1)`)
     .replace(/(xlink:)?href="#([^"]+)"/g, `$1href="#${pre}$2"`);
