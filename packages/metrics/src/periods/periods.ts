@@ -46,7 +46,9 @@ export function standardPeriods(
     for (const d of eachDay(dayFrom, today)) periods.push({ granularity: 'day', date: d });
   }
   periods.push(
+    { granularity: 'rolling', days: 7, asOf: today },
     { granularity: 'rolling', days: 30, asOf: today },
+    { granularity: 'rolling', days: 90, asOf: today },
     { granularity: 'rolling', days: 365, asOf: today },
   );
   return periods;

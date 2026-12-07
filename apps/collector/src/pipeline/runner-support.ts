@@ -231,3 +231,29 @@ export async function mapPool<T, R>(
   await Promise.all(Array.from({ length: limit }, () => worker()));
   return out;
 }
+
+/** Computes the incremental sync window, expanding from an earlier initial window when requested. */
+export function computeSyncWindow(
+  prev: Checkpoint | null,
+  resume: { windowFrom: string } | null,
+  nowMs: number,
+  opts: { initialDays: number; overlapMs: number; expandWindowFrom?: boolean },
+): { from: string; to: string } {
+  const dayMs = 86_400_000;
+  const iso = (ms: number): string => new Date(ms).toISOString();
+  if (resume && prev?.window) return { from: resume.windowFrom, to: prev.window.to };
+  const expandFrom =
+    opts.expandWindowFrom === true &&
+    prev?.window?.from !== undefined &&
+    prev.window.from > iso(nowMs - (opts.initialDays - 1) * dayMs)
+      ? iso(nowMs - opts.initialDays * dayMs)
+      : null;
+  const from =
+    expandFrom ??
+    iso(
+      prev?.coveredThrough
+        ? Date.parse(prev.coveredThrough) - opts.overlapMs
+        : nowMs - opts.initialDays * dayMs,
+    );
+  return { from, to: iso(nowMs) };
+}

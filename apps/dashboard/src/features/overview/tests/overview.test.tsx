@@ -3,7 +3,7 @@ import '../../../../tests/helpers/setup.js';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { periodInterval } from '@byetevinn/contracts';
-import { syntheticFixtures } from '@byetevinn/contracts/fixtures';
+import { syntheticFixtures, visualPreviewDataset } from '@byetevinn/contracts/fixtures';
 import { ctxOf, renderOverview } from '@byetevinn/svg-renderer';
 import { OverviewPage } from '../OverviewPage.js';
 
@@ -75,5 +75,72 @@ describe('OverviewPage', () => {
       />,
     );
     expect(screen.getAllByText(/No published rolling period/).length).toBeGreaterThan(0);
+  });
+
+  it('switches 7d, 30d, 90d and 365d in EN and PT-BR on mixed-privacy dataset without daily series', () => {
+    const base = visualPreviewDataset();
+    const r30 = base.periods.find(
+      (p) => p.period.granularity === 'rolling' && p.period.days === 30,
+    )!;
+    const asOf = (r30.period as { asOf: string }).asOf;
+    const mixed = {
+      ...base,
+      dataScope: 'private-aggregates' as const,
+      granularity: {
+        day: 'unavailable' as const,
+        month: 'available' as const,
+        year: 'available' as const,
+      },
+      periods: [
+        ...base.periods.filter((p) => p.period.granularity !== 'day'),
+        {
+          ...r30,
+          period: { granularity: 'rolling' as const, days: 7 as const, asOf },
+          metrics: {
+            ...r30.metrics,
+            officialContributions: { status: 'partial' as const, value: 111 },
+            commitsObserved: { status: 'partial' as const, value: 22 },
+          },
+        },
+        {
+          ...r30,
+          period: { granularity: 'rolling' as const, days: 90 as const, asOf },
+          metrics: {
+            ...r30.metrics,
+            officialContributions: { status: 'partial' as const, value: 444 },
+            commitsObserved: { status: 'partial' as const, value: 88 },
+          },
+        },
+      ],
+    };
+
+    for (const lang of ['en', 'pt-BR'] as const) {
+      for (const [period, expected] of [
+        ['7d', '111'],
+        ['90d', '444'],
+        ['30d', String(r30.metrics.officialContributions?.value)],
+        [
+          '365d',
+          String(
+            base.periods.find((p) => p.period.granularity === 'rolling' && p.period.days === 365)!
+              .metrics.officialContributions?.value,
+          ),
+        ],
+      ] as const) {
+        cleanup();
+        render(
+          <OverviewPage
+            dataset={mixed}
+            lang={lang}
+            onNavigate={vi.fn()}
+            period={period}
+            onPeriodChange={vi.fn()}
+          />,
+        );
+        expect(
+          screen.getAllByText(new RegExp(Number(expected).toLocaleString(lang))).length,
+        ).toBeGreaterThan(0);
+      }
+    }
   });
 });

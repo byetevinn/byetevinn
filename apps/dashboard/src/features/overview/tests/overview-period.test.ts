@@ -36,4 +36,39 @@ describe('overview-period extended presets and custom ranges', () => {
     expect(resolveOverviewPeriod(dataset, 'custom:2026-05-10..2026-05-01').row).toBeUndefined();
     expect(resolveOverviewPeriod(dataset, 'custom:2099-01-01..2099-01-10').row).toBeUndefined();
   });
+
+  it('resolves published 7d and 90d rolling rows when daily granularity is unavailable', () => {
+    const base = visualPreviewDataset();
+    const r30 = base.periods.find(
+      (p) => p.period.granularity === 'rolling' && p.period.days === 30,
+    )!;
+    const asOf = (r30.period as { asOf: string }).asOf;
+    const mixed = {
+      ...base,
+      dataScope: 'private-aggregates' as const,
+      granularity: {
+        day: 'unavailable' as const,
+        month: 'available' as const,
+        year: 'available' as const,
+      },
+      periods: [
+        ...base.periods.filter((p) => p.period.granularity !== 'day'),
+        {
+          ...r30,
+          period: { granularity: 'rolling' as const, days: 7 as const, asOf },
+          metrics: { ...r30.metrics, commitsObserved: { status: 'partial' as const, value: 12 } },
+        },
+        {
+          ...r30,
+          period: { granularity: 'rolling' as const, days: 90 as const, asOf },
+          metrics: { ...r30.metrics, commitsObserved: { status: 'partial' as const, value: 95 } },
+        },
+      ],
+    };
+    expect(resolveOverviewPeriod(mixed, '7d').row?.metrics.commitsObserved?.value).toBe(12);
+    expect(resolveOverviewPeriod(mixed, '90d').row?.metrics.commitsObserved?.value).toBe(95);
+    expect(resolveOverviewPeriod(mixed, '30d').row?.metrics.commitsObserved?.value).toBe(
+      r30.metrics.commitsObserved?.value,
+    );
+  });
 });

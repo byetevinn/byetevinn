@@ -43,11 +43,15 @@ export async function collectSources(
         const r = await reconcileSource(ctx, c, s.id, opts.reconcileDays ?? 14);
         rec = r.totals;
         out = r.outcome;
-      } else
+      } else {
+        const isPublicOfficial =
+          s.id.startsWith('official-public:') && opts.initialDays === undefined;
         out = await syncSource(ctx, c, s.id, {
-          initialDays: opts.initialDays ?? 30,
+          initialDays: isPublicOfficial ? 365 : (opts.initialDays ?? 30),
           overlapMs: (opts.overlapHours ?? 24) * 3_600_000,
+          ...(isPublicOfficial && { expandWindowFrom: true }),
         });
+      }
       entries.push({ cIdx, collector: c.name, out, ...(rec ? { rec } : {}) });
     }
     return entries;

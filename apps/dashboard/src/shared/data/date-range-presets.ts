@@ -20,6 +20,7 @@ export interface CoverageBounds {
   refDate: string;
   minDate: string;
   dailyAvailable: boolean;
+  rollingDays: readonly number[];
   years: string[];
   months: string[];
 }
@@ -72,10 +73,16 @@ export function getCoverageBounds(dataset: PublicDataset): CoverageBounds {
   const covFroms = dataset.coverage.map((c) => c.from).filter((x): x is string => Boolean(x));
   const minMonth = months[0] ? `${months[0]}-01` : refDate;
   const minDate = covFroms.length > 0 ? covFroms.sort()[0]! : minMonth;
+  const rollingDays = Array.from(
+    new Set(
+      dataset.periods.flatMap((p) => (p.period.granularity === 'rolling' ? [p.period.days] : [])),
+    ),
+  ).sort((a, b) => a - b);
   return {
     refDate,
     minDate: minDate <= refDate ? minDate : refDate,
     dailyAvailable: dataset.granularity.day === 'available',
+    rollingDays,
     years,
     months,
   };
@@ -122,7 +129,8 @@ export function isPresetSupported(preset: PresetId, bounds: CoverageBounds): boo
     const prevY = String(Number(bounds.refDate.slice(0, 4)) - 1);
     return bounds.years.includes(prevY) || bounds.months.some((m) => m.startsWith(`${prevY}-`));
   }
-  if (preset === '7d' || preset === '90d') return bounds.dailyAvailable;
+  if (preset === '7d') return bounds.dailyAvailable || bounds.rollingDays.includes(7);
+  if (preset === '90d') return bounds.dailyAvailable || bounds.rollingDays.includes(90);
   return true;
 }
 

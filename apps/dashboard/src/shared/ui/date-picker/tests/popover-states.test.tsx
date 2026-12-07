@@ -11,6 +11,7 @@ const bounds = (dailyAvailable: boolean): CoverageBounds => ({
   refDate: '2026-02-05',
   minDate: '2024-01-01',
   dailyAvailable,
+  rollingDays: [],
   years: ['2024', '2025', '2026'],
   months: ['2024-01', '2025-12', '2026-02'],
 });

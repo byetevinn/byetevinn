@@ -8,7 +8,7 @@ export const PeriodSchema = z.discriminatedUnion('granularity', [
   z
     .object({
       granularity: z.literal('rolling'),
-      days: z.union([z.literal(30), z.literal(365)]),
+      days: z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)]),
       asOf: DateString,
     })
     .strict(),
