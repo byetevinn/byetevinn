@@ -14,9 +14,9 @@ Atividade, entrega, volume de código, recordes pessoais do **histórico coletad
 
 | | |
 |---|---|
-| **Fontes** | Repositórios públicos do autor autorizados para publicação; atividade privada não é publicada |
+| **Fontes** | Fontes públicas e privadas próprias autorizadas do autor combinadas; projetos privados nunca são identificados |
 | **Granularidade** | Mensal e anual publicadas; diária indisponível (exibida como indisponível, nunca zero) |
-| **Contribuições oficiais** | Indisponíveis até a verificação do escopo do calendário oficial |
+| **Contribuições oficiais** | Métrica independente e anonimizada do calendário oficial do GitHub (nunca somada a commits, PRs ou issues) |
 | **Dados somente locais** | Nunca publicados |
 
 ## 01 · Últimos 30 dias

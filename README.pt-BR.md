@@ -63,10 +63,10 @@
 
 ## Engineering Analytics
 
-Visão compacta da atividade recente, gerada a partir de agregados públicos aprovados.
+Visão compacta da atividade recente, gerada a partir de agregados aprovados.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/overview.pt-BR.dark.svg"><img alt="Indicadores de atividade de engenharia dos últimos 30 dias" src="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/overview.pt-BR.light.svg"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/status.pt-BR.dark.svg"><img alt="Estado da sincronização" src="https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/status.pt-BR.light.svg"></picture>
 
-<sub>Escopo: agregados dos repositórios públicos do próprio autor autorizados para publicação. A atividade privada não é publicada, dado indisponível aparece como indisponível, nunca como zero, e a granularidade diária não é publicada (mensal e anual são).</sub>
+<sub>Indicadores agregados de atividade autoral em fontes públicas e privadas autorizadas, complementados pelas contribuições oficiais do GitHub. As métricas respeitam a cobertura dos dados e os controles de privacidade, sem identificar projetos privados.</sub>

@@ -130,4 +130,74 @@ describe('F25: public origin relaxes only the small-count/overlap rules', () => 
     expect((out.periods[0]!.metrics as any).linesRemoved.status).toBe('suppressed'); // relation group
     expect(() => publish(d, { minCount: 5, publicOrigin: 'yes' })).toThrow(/POLICY_INVALID/);
   });
+
+  it('A19.7: ownCountsAuthorized + officialPubliclyVerified publish 180+1 and 1-4 exact counts while keeping lines protected', () => {
+    const REAL = { authorized: true };
+    const mk = (commits: number, monthCommits: number, lines: number, official: number) => {
+      const d = base();
+      d.synthetic = false;
+      d.dataScope = 'private-aggregates';
+      d.granularity = { day: 'unavailable', month: 'available', year: 'available' };
+      d.periods = [
+        {
+          period: { granularity: 'month', month: '2026-01' },
+          state: 'complete',
+          metrics: {
+            commitsObserved: { status: 'observed', value: monthCommits },
+            officialContributions: { status: 'observed', value: official },
+          },
+        },
+        {
+          period: { granularity: 'rolling', asOf: d.generatedAt.slice(0, 10), days: 30 },
+          state: 'partial',
+          metrics: {
+            commitsObserved: { status: 'partial', value: commits },
+            officialContributions: { status: 'partial', value: official },
+            linesAdded: { status: 'partial', value: lines },
+            linesRemoved: { status: 'partial', value: 10 },
+            linesModified: { status: 'partial', value: lines + 10 },
+          },
+        },
+      ];
+      return d;
+    };
+
+    const prev = publishDataset(mk(180, 2, 100, 3), REAL, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
+    });
+    expect(prev.periods[0]!.metrics.commitsObserved).toEqual({ status: 'observed', value: 2 });
+    expect(prev.periods[0]!.metrics.officialContributions).toEqual({
+      status: 'observed',
+      value: 3,
+    });
+
+    const next = publishDataset(mk(181, 2, 102, 4), REAL, {
+      previous: prev,
+      policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
+    });
+    expect(next.periods[1]!.metrics.commitsObserved).toEqual({ status: 'partial', value: 181 });
+    expect(next.periods[1]!.metrics.officialContributions).toEqual({ status: 'partial', value: 4 });
+    // Lines stay protected by holdSmallChanges (+2 < minCount=5 holds at 100).
+    expect(next.periods[1]!.metrics.linesAdded).toEqual({ status: 'partial', value: 100 });
+
+    // Recovery from a previously over-suppressed snapshot once ownCountsAuthorized is enabled.
+    const overSuppressed = publishDataset(mk(180, 2, 100, 3), REAL, {
+      previous: 'first-publication',
+      policy: { minCount: 5 },
+    });
+    expect(overSuppressed.periods[1]!.metrics.commitsObserved?.status).toBe('suppressed');
+    const recovered = publishDataset(mk(180, 2, 100, 3), REAL, {
+      previous: overSuppressed,
+      policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
+    });
+    expect(recovered.periods[1]!.metrics.commitsObserved).toEqual({
+      status: 'partial',
+      value: 180,
+    });
+    expect(recovered.periods[1]!.metrics.officialContributions).toEqual({
+      status: 'partial',
+      value: 3,
+    });
+  });
 });

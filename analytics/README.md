@@ -14,9 +14,9 @@ Engineering activity, delivery, code volume, personal records over the **collect
 
 | | |
 |---|---|
-| **Sources** | Public repositories of the author authorized for publication; private activity withheld |
+| **Sources** | Authorized public and own private sources of the author combined; private projects are never identified |
 | **Granularity** | Monthly and yearly published; daily unavailable (shown as unavailable, never zero) |
-| **Official contributions** | Unavailable until the official calendar scope is verified |
+| **Official contributions** | Independent anonymized official GitHub calendar metric (never summed into commits, PRs, or issues) |
 | **Local-only data** | Never published |
 
 ## 01 · Last 30 days

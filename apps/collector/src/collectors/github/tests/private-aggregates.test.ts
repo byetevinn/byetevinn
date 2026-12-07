@@ -118,6 +118,10 @@ describe('authorized own private aggregates in public mode', () => {
     expect(opt.config!.dailyGranularity).toBe(false);
     expect(opt.config!.publicOrigin).toBe(false);
     expect(opt.config!.localOnly).toBeUndefined();
+    expect(opt.config!.policy).toMatchObject({
+      ownCountsAuthorized: true,
+      officialPubliclyVerified: false,
+    });
 
     const res = await runPipeline({
       ...opt.config!,

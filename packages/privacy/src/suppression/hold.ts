@@ -9,7 +9,7 @@ import {
   type PublicDataset,
 } from '@byetevinn/contracts';
 import type { Marks } from './marks.js';
-import type { ResolvedPolicy } from './policy.js';
+import { isExemptFromSmallCountSuppression, type ResolvedPolicy } from './policy.js';
 
 type Metrics = PublicDataset['periods'][number]['metrics'];
 type Value = NonNullable<Metrics[MetricId]>;
@@ -45,11 +45,15 @@ function held(now: Value, prev: Value): Value {
   return value === 0 ? { status: 'zero', value: 0 } : { status: 'observed', value };
 }
 
-function holdMetrics(now: Metrics, before: Metrics, min: number): Metrics {
+function holdMetrics(now: Metrics, before: Metrics, policy: ResolvedPolicy): Metrics {
   const out: Metrics = { ...now };
   const hold = new Set<MetricId>();
   for (const [id, v] of definedMetrics(now)) {
-    if (smallChange(METRICS[id], v, before[id], min)) hold.add(id);
+    if (
+      !isExemptFromSmallCountSuppression(id, policy) &&
+      smallChange(METRICS[id], v, before[id], policy.minCount)
+    )
+      hold.add(id);
   }
   // Relation members move together: a held member alone would be recoverable by difference.
   for (const rel of RELATIONS) {
@@ -81,12 +85,11 @@ export function holdSmallChanges(
   const before = new Map(previous.periods.map((r) => [periodKey(r.period), r]));
   const periods = data.periods.map((rec) => {
     const prev = before.get(periodKey(rec.period));
-    return prev
-      ? { ...rec, metrics: holdMetrics(rec.metrics, prev.metrics, policy.minCount) }
-      : rec;
+    return prev ? { ...rec, metrics: holdMetrics(rec.metrics, prev.metrics, policy) } : rec;
   });
   const prevRecords = new Map(previous.records.map((r) => [recordKey(r), r]));
   const records = data.records.map((r) => {
+    if (isExemptFromSmallCountSuppression(r.metric, policy)) return r;
     const prev = prevRecords.get(recordKey(r));
     const family = (x: typeof r): boolean => x.status === 'observed' || x.status === 'incomplete';
     if (!prev || !family(prev) || !family(r) || prev.value === null || r.value === null) return r;
