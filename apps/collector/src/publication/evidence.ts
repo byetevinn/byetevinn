@@ -56,10 +56,8 @@ function sumCommitsWithCode(state: DayState, start: string, end: string): number
 export function buildCodeVolumeEvidence(
   dataset: PublicDataset,
   state: DayState,
-  previous: PersistedEvidence | null,
 ): { suppression: SuppressionEvidence; persisted: PersistedEvidence } {
   const contributors = new Map<string, number>();
-  const deltaEvents = new Map<string, number>();
   const nextContrib: Record<string, number> = {};
   const nextValues: Record<string, number> = {};
 
@@ -73,14 +71,6 @@ export function buildCodeVolumeEvidence(
       contributors.set(cellKey, count);
       nextContrib[cellKey] = count;
       nextValues[cellKey] = v.value;
-      if (previous && previous.contributors[cellKey] !== undefined) {
-        const prevC = previous.contributors[cellKey]!;
-        const prevV = previous.values[cellKey];
-        deltaEvents.set(
-          cellKey,
-          count !== prevC ? Math.abs(count - prevC) : prevV !== v.value ? 1 : 0,
-        );
-      }
     }
   }
 
@@ -92,15 +82,12 @@ export function buildCodeVolumeEvidence(
     contributors.set(rk, count);
     nextContrib[rk] = count;
     nextValues[rk] = r.value;
-    if (previous && previous.contributors[rk] !== undefined) {
-      const prevC = previous.contributors[rk]!;
-      const prevV = previous.values[rk];
-      deltaEvents.set(rk, count !== prevC ? Math.abs(count - prevC) : prevV !== r.value ? 1 : 0);
-    }
   }
 
   return {
-    suppression: { contributors, ...(previous ? { deltaEvents } : {}) },
+    // A19.7-R2: omit total-difference `deltaEvents` (not per-event identity); changed protected
+    // code-volume cells fall back conservatively to `holdSmallChanges` until A19.9.
+    suppression: { contributors },
     persisted: { version: 1, contributors: nextContrib, values: nextValues },
   };
 }

@@ -1,3 +1,6 @@
+import type { NormalizedEvent } from '@byetevinn/collection';
+import type { CollectRequest, CollectResult, Collector, Gap } from '../types.js';
+
 export interface PublicOfficialResult {
   verified: boolean;
   days: ReadonlyMap<string, number>;
@@ -6,10 +9,13 @@ export interface PublicOfficialResult {
 
 export type PublicHtmlFetcher = (url: string) => Promise<{ ok: boolean; text: string }>;
 
+const MAX_PUBLIC_YEARS = 6;
+
 const defaultFetcher: PublicHtmlFetcher = async (url) => {
   const res = await fetch(url, {
     method: 'GET',
     credentials: 'omit',
+    signal: AbortSignal.timeout(10_000),
     headers: { Accept: 'text/html', 'User-Agent': 'byetevinn-public-verifier' },
   });
   return { ok: res.ok, text: res.ok ? await res.text() : '' };
@@ -124,5 +130,83 @@ export function createOfficialVerifier(
       ...(fetcher && { fetcher }),
     });
     return { verified: res.verified };
+  };
+}
+
+/**
+ * Direct unauthenticated public calendar collector: fetches `/users/<login>/contributions`
+ * without credentials, prioritizing recent windows (up to `MAX_PUBLIC_YEARS` per run). Missing or
+ * failed windows become explicit `gaps` (partial/unavailable coverage) without blocking other metrics.
+ */
+export function publicOfficialCollector(
+  targetLogin: string,
+  fetcher?: PublicHtmlFetcher,
+): Collector {
+  return {
+    name: 'github-official-public',
+    kind: 'official',
+    kinds: ['contribution.official'],
+    async collect(req: CollectRequest): Promise<CollectResult> {
+      const fromDay = req.window.from.slice(0, 10);
+      const toDay = req.window.to.slice(0, 10);
+      const fetchHtml = fetcher ?? defaultFetcher;
+      const startYear = Number(fromDay.slice(0, 4));
+      const endYear = Number(toDay.slice(0, 4));
+      const byDay = new Map<string, number>();
+      const gaps: Gap[] = [];
+
+      let fetchedYears = 0;
+      for (let y = endYear; y >= startYear; y--) {
+        if (req.signal?.aborted || fetchedYears >= MAX_PUBLIC_YEARS) {
+          gaps.push({
+            from: `${startYear}-01-01T00:00:00Z`,
+            to: `${y}-12-31T23:59:59Z`,
+            reason: 'public-official-budget',
+          });
+          break;
+        }
+        fetchedYears++;
+        const from = y === startYear ? fromDay : `${y}-01-01`;
+        const to = y === endYear ? toDay : `${y}-12-31`;
+        const url = `https://github.com/users/${encodeURIComponent(targetLogin)}/contributions?from=${from}&to=${to}`;
+        try {
+          const res = await fetchHtml(url);
+          const parsed = res.ok
+            ? parsePublicContributionCalendar(res.text)
+            : new Map<string, number>();
+          if (!res.ok || parsed.size === 0) {
+            gaps.push({
+              from: `${from}T00:00:00Z`,
+              to: `${to}T23:59:59Z`,
+              reason: 'public-official-unavailable',
+            });
+            continue;
+          }
+          for (const [d, c] of parsed) {
+            if (d >= fromDay && d <= toDay && c > 0) byDay.set(d, c);
+          }
+        } catch {
+          gaps.push({
+            from: `${from}T00:00:00Z`,
+            to: `${to}T23:59:59Z`,
+            reason: 'public-official-error',
+          });
+        }
+      }
+
+      const events: NormalizedEvent[] = [...byDay.entries()].map(([date, count]) => {
+        const at = `${date}T12:00:00Z`;
+        return {
+          id: `contribution.official:${req.sourceId}:${date}`,
+          kind: 'contribution.official',
+          occurredAt: at,
+          updatedAt: at,
+          sourceId: req.sourceId,
+          day: date,
+          count,
+        };
+      });
+      return { events, remove: [], cursor: null, gaps };
+    },
   };
 }
