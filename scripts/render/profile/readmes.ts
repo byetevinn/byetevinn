@@ -44,6 +44,21 @@ function chips(group: Group, assets: string): string {
 const glyph = (assets: string, name: string): string =>
   `<img src="${assets}/glyphs/${name}.svg" width="24" height="24" alt="">`;
 
+const HERO_ALT =
+  'Stevan Padilha (byetevinn) — Software Engineer & Tech Entrepreneur. Build. Ship. Repeat.';
+
+/** Hero: wide on desktop, compact (larger type) on phones; dark/light by `prefers-color-scheme`. */
+function heroPicture(lang: Lang, assets: string): string {
+  const f = (name: string, t: string) => `${assets}/hero/${name}.${lang}.${t}.svg`;
+  return (
+    `<picture>` +
+    `<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="${f('hero-compact', 'dark')}">` +
+    `<source media="(max-width: 600px)" srcset="${f('hero-compact', 'light')}">` +
+    `<source media="(prefers-color-scheme: dark)" srcset="${f('hero', 'dark')}">` +
+    `<img alt="${HERO_ALT}" src="${f('hero', 'light')}" width="100%"></picture>`
+  );
+}
+
 export function profileReadme(lang: Lang): string {
   const c = COPY[lang];
   const assets = 'assets';
@@ -61,11 +76,7 @@ export function profileReadme(lang: Lang): string {
   return (
     [
       langNav(lang, assets),
-      pic({
-        src: themed(`${assets}/hero`, `hero.${lang}.{t}.svg`),
-        alt: 'Stevan Padilha (byetevinn) — Software Engineer & Tech Entrepreneur. Build. Ship. Repeat.',
-        width: '100%',
-      }),
+      heroPicture(lang, assets),
       `**Software Engineer & Tech Entrepreneur** · ${c.intro}`,
       links,
       `## ${c.workH}\n\n${c.work.map(([role, org]) => `- **${role}** · **${org}**`).join('\n')}`,

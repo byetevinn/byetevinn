@@ -6,7 +6,7 @@ import { SANS, esc, idPrefix, palette, svgDoc, textWidth } from './svg-kit.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const DASH = resolve(ROOT, 'apps/dashboard/src/features/languages/logos');
-const OWN = resolve(ROOT, 'docs/preview/profile/assets/logos');
+const OWN = resolve(ROOT, 'assets/logos');
 
 export type Group = 'languages' | 'frontend' | 'backend' | 'engineering' | 'devops';
 export interface Tech {

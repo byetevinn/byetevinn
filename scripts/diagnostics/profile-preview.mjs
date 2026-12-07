@@ -1,13 +1,15 @@
 // Renders the profile preview READMEs through GitHub's own Markdown sanitizer (`gh api markdown`) and a local
 // GitHub-like stylesheet (SIMULATED chrome, not github.com), serves them on a free local port and measures them.
-// Usage: node scripts/diagnostics/profile-preview.mjs [port]   (default 5301; never 5188/5189/88/189)
+// Usage: node scripts/diagnostics/profile-preview.mjs [port] [outDir]   (default 5301; never 5188/5189/88/189)
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { symlinkSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '../..');
-const PROFILE = resolve(ROOT, 'docs/preview/profile');
+const OUT = process.argv[3] ?? resolve(tmpdir(), 'profile-preview'); // renders + screenshots never enter the repository
 const PORT = Number(process.argv[2] ?? 5301);
 if ([5188, 5189, 88, 189].includes(PORT)) throw new Error('reserved port');
 const { chromium } = createRequire(resolve(ROOT, 'apps/dashboard/package.json'))(
@@ -33,21 +35,24 @@ const PAGES = [
   ['analytics', 'en', 'analytics/README.md', '/analytics/'],
   ['analytics', 'pt-BR', 'analytics/README.pt-BR.md', '/analytics/'],
 ];
-mkdirSync(resolve(PROFILE, '_render'), { recursive: true });
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(resolve(OUT, '_render'), { recursive: true });
+symlinkSync(resolve(ROOT, 'assets'), resolve(OUT, 'assets'));
+symlinkSync(resolve(ROOT, 'analytics'), resolve(OUT, 'analytics'));
 for (const [kind, lang, file, base] of PAGES) {
   const html = execFileSync(
     'gh',
-    ['api', 'markdown', '-f', 'mode=gfm', '-F', `text=@${resolve(PROFILE, file)}`],
+    ['api', 'markdown', '-f', 'mode=gfm', '-F', `text=@${resolve(ROOT, file)}`],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
   );
   writeFileSync(
-    resolve(PROFILE, `_render/${kind}.${lang}.html`),
+    resolve(OUT, `_render/${kind}.${lang}.html`),
     `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${base}"><style>${CSS}</style></head><body><article>${html}</article></body></html>`,
   );
 }
 const server = spawn(
   'python3',
-  ['-I', '-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', PROFILE],
+  ['-I', '-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', OUT],
   { stdio: 'ignore' },
 );
 await new Promise((r) => setTimeout(r, 1200));
@@ -59,7 +64,7 @@ const VPS = [
 ];
 const browser = await chromium.launch();
 const report = [];
-mkdirSync(resolve(PROFILE, 'screenshots'), { recursive: true });
+mkdirSync(resolve(OUT, 'screenshots'), { recursive: true });
 for (const [kind, lang, path] of targets)
   for (const theme of ['light', 'dark'])
     for (const [vp, width, height] of VPS) {
@@ -95,7 +100,7 @@ for (const [kind, lang, path] of targets)
         };
       });
       const shot = `${kind}.${lang}.${theme}.${vp}.png`;
-      await page.screenshot({ path: resolve(PROFILE, 'screenshots', shot), fullPage: true });
+      await page.screenshot({ path: resolve(OUT, 'screenshots', shot), fullPage: true });
       report.push({ page: kind, lang, theme, vp, ...m, links: undefined, shot });
       if (theme === 'light' && vp === 'desktop')
         report.links = { ...(report.links ?? {}), [`${kind}.${lang}`]: m.links };
@@ -109,12 +114,12 @@ for (const [key, links] of Object.entries(report.links ?? {})) {
   const dir = key.startsWith('analytics') ? 'analytics' : '';
   for (const href of links) {
     if (/^(https?:|#|mailto:)/.test(href)) continue;
-    const target = resolve(PROFILE, dir, href.split('#')[0]);
+    const target = resolve(ROOT, dir, href.split('#')[0]);
     if (!existsSync(target)) bad.push(`${key}: ${href}`);
   }
 }
 writeFileSync(
-  resolve(PROFILE, 'screenshots/report.json'),
+  resolve(OUT, 'screenshots/report.json'),
   JSON.stringify({ cases: report, brokenRelativeLinks: bad }, null, 1),
 );
 const total = report.length;

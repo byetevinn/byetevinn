@@ -8,8 +8,3 @@ README.pt-BR.md
 # Referências upstream fixadas: preservar bytes e hashes de proveniência.
 .agents/skills/*/upstream/
 .claude/skills/
-
-# Prévia do perfil: artefatos locais (renderização simulada, capturas e protótipo fora de escopo)
-docs/preview/profile/_render/
-docs/preview/profile/screenshots/
-docs/preview/profile/out-of-scope-landing/

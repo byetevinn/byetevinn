@@ -24,7 +24,6 @@ export const GLYPHS = {
   devops: 'workflow',
   toolkit: 'wrench',
   profile: 'activity',
-  terminal: 'terminal',
   database: 'database',
 } as const;
 export type GlyphName = keyof typeof GLYPHS;

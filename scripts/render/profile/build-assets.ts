@@ -2,12 +2,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { chipSvg, linkChipSvg, LINKS, TECHS } from './chips.js';
 import { GLYPHS, glyphSvg, type GlyphName } from './glyphs.js';
-import { heroSvg, stripSvg } from './hero.js';
+import { heroCompactSvg, heroSvg, stripSvg } from './hero.js';
 import { ctaPill, langPill } from './pills.js';
 import { LANGS, THEMES, palette } from './svg-kit.js';
 import { CTA_LABEL } from './content.js';
 
-export const OUT = resolve(import.meta.dirname, '../../../docs/preview/profile');
+export const OUT = resolve(import.meta.dirname, '../../..');
 
 function put(rel: string, text: string): void {
   const f = resolve(OUT, 'assets', rel);
@@ -22,6 +22,7 @@ export function buildAssets(): number {
   for (const t of THEMES) {
     for (const l of LANGS) {
       w(`hero/hero.${l}.${t}.svg`, heroSvg(l, t));
+      w(`hero/hero-compact.${l}.${t}.svg`, heroCompactSvg(l, t));
       w(`strip/analytics-strip.${l}.${t}.svg`, stripSvg(l, t));
       for (const a of [true, false])
         w(`lang/lang-${l}-${a ? 'active' : 'idle'}.${t}.svg`, langPill(l, a, t));
@@ -30,7 +31,7 @@ export function buildAssets(): number {
     for (const link of LINKS) w(`links/${link.id}.${t}.svg`, linkChipSvg(link, t));
     for (const tech of TECHS) w(`chips/${tech.id}.${t}.svg`, chipSvg(tech, t));
   }
-  for (const g of Object.keys(GLYPHS) as GlyphName[])
+  for (const g of (Object.keys(GLYPHS) as GlyphName[]).filter((x) => x !== 'database'))
     w(`glyphs/${g}.svg`, glyphSvg(g, palette('dark').glyph, g));
   return n;
 }

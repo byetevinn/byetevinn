@@ -101,3 +101,18 @@ export function stripSvg(lang: Lang, theme: Theme): string {
     `<text x="48" y="106" font-family="${MONO}" font-size="24" fill="${p.textMuted}">${esc(c.note)}</text>`;
   return svgDoc({ w: W, h: 140, title: c.alt, body });
 }
+
+/** Phone variant (600x240, selected by `max-width: 600px`): larger type relative to the image, fewer ornaments. */
+export function heroCompactSvg(lang: Lang, theme: Theme): string {
+  const p = palette(theme);
+  const body =
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.surface}"/><stop offset="1" stop-color="${p.background}"/></linearGradient></defs>` +
+    `<rect x=".5" y=".5" width="599" height="239" rx="12" fill="url(#g)" stroke="${p.border}"/>` +
+    `<g transform="translate(-620 -10) scale(1)" opacity=".55">${contours(p.institutional)}</g>` +
+    `<text x="28" y="48" font-family="${MONO}" font-size="13" letter-spacing="2.5" fill="${p.steel}">${esc(COPY[lang].eyebrow)}</text>` +
+    `<text x="27" y="106" font-family="${SANS}" font-size="50" font-weight="700" letter-spacing="-1" fill="${p.text}">Stevan Padilha</text>` +
+    `<text x="28" y="144" font-family="${SANS}" font-size="21" fill="${p.textMuted}">Software Engineer &amp; Tech Entrepreneur</text>` +
+    `<rect x="28" y="170" width="48" height="3" rx="1.5" fill="${p.signature}"/>` +
+    `<text x="28" y="208" font-family="${MONO}" font-size="21" fill="${p.signature}">Build. Ship. Repeat.</text>`;
+  return svgDoc({ w: 600, h: 240, title: COPY[lang].alt, body });
+}

@@ -18,3 +18,7 @@ Para gerar SVGs sintéticos localmente (apenas desenvolvimento; nunca versionado
 ## Prévia visual histórica (`preview/design-review`)
 
 A branch `preview/design-review` guardou a revisão sintética anterior à publicação real e não representa dados de produção.
+
+## Identidade Engineering Premium (B18.2/B18.3)
+
+Os quatro READMEs passaram a ser gerados por `pnpm render:profile` (`scripts/render/profile/`), com assets em `assets/` (hero, bandeiras, links, chips, glifos, logos vendorizados com licença em `assets/logos/manifest.json`). Ver [engineering-premium.md](../design/engineering-premium.md). A verificação visual local é `node scripts/diagnostics/profile-preview.mjs` (saída fora do repositório).

@@ -6,7 +6,7 @@ import { chipSvg, linkChipSvg, LINKS, TECHS } from '../render/profile/chips.js';
 import { heroSvg } from '../render/profile/hero.js';
 import { langPill } from '../render/profile/pills.js';
 
-const PROFILE = resolve(import.meta.dirname, '..', '..', 'docs', 'preview', 'profile');
+const PROFILE = resolve(import.meta.dirname, '..', '..');
 const walk = (d: string): string[] =>
   readdirSync(d).flatMap((n) => {
     const p = join(d, n);
