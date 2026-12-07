@@ -124,6 +124,14 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   const baselines = new Map<string, Baseline>(Object.entries(auth.baselines));
   const byKey = new Map(inventory.map((e) => [e.key, e]));
   const official = `official:${auth.login}`;
+  const officialAcknowledged =
+    allow.disclose.has(official) && auth.officialAggregate === 'acknowledged';
+  const hasTestSeam = Boolean(o.transport || o.client);
+  const useDirectPublicOfficial =
+    auth.purpose === 'public' &&
+    officialAcknowledged &&
+    (!hasTestSeam || Boolean(o.publicOfficialFetcher));
+  const officialSourceId = useDirectPublicOfficial ? `official-public:${auth.login}` : official;
   const repoKeys = (keys: Iterable<string>): string[] =>
     [...keys].filter((k) => k.startsWith('repo:'));
   const { disclose: rawDisclose, suspended } = effectiveDisclosure(
@@ -132,8 +140,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     baselines,
   );
   const disclose = filterDisclosedRepos(rawDisclose, byKey, baselines, auth);
-  if (allow.disclose.has(official) && auth.officialAggregate === 'acknowledged')
-    disclose.add(official);
+  if (officialAcknowledged) disclose.add(officialSourceId);
   const accountKey = `account:${auth.login}`;
   const accountEnabled = auth.purpose === 'local-only' && auth.accountActivity;
   if (accountEnabled && allow.disclose.has(accountKey)) disclose.add(accountKey);
@@ -143,7 +150,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       const e = byKey.get(k);
       return e !== undefined && !e.disabled && !e.fork && canCollect(e);
     }),
-    ...(allow.collect.has(official) ? [official] : []),
+    ...(allow.collect.has(official) ? [officialSourceId] : []),
     ...(accountEnabled && allow.collect.has(accountKey) ? [accountKey] : []),
   ]);
   const who = {
@@ -182,12 +189,6 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     ownDisclosedRepoFullNames,
     authorizedOrgLogins,
   };
-  const officialAcknowledged = disclose.has(official) && auth.officialAggregate === 'acknowledged';
-  const hasTestSeam = Boolean(o.transport || o.client);
-  const useDirectPublicOfficial =
-    auth.purpose === 'public' &&
-    officialAcknowledged &&
-    (!hasTestSeam || Boolean(o.publicOfficialFetcher));
   const collectors: Collector[] = [
     useDirectPublicOfficial
       ? publicOfficialCollector(auth.login, o.publicOfficialFetcher)
@@ -210,7 +211,9 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       id,
       kinds: ['commits', 'prs', 'issues', 'reviews'] as const,
     })),
-    ...(collect.has(official) ? [{ id: official, kinds: ['official'] as const }] : []),
+    ...(collect.has(officialSourceId)
+      ? [{ id: officialSourceId, kinds: ['official'] as const }]
+      : []),
     ...(collect.has(accountKey)
       ? [{ id: accountKey, kinds: ['commits', 'prs', 'issues', 'reviews'] as const }]
       : []),
@@ -238,7 +241,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     // official calendar is not disclosed.
     publicOrigin:
       disclose.size > 0 &&
-      !disclose.has(official) &&
+      !disclose.has(officialSourceId) &&
       [...disclose].every((k) => byKey.get(k)?.private === false),
     policy: {
       minCount: 5,
