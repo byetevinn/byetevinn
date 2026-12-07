@@ -1,9 +1,12 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { syntheticFixtures } from '@byetevinn/contracts/fixtures';
 import { publishDataset, sealApproved, canonicalJson } from '@byetevinn/privacy';
+import { openStateFs } from '@byetevinn/storage';
+import { deriveRemoteAuthorization } from '../ops/derive-authorization.js';
 import { parsePublishArgs, runPublish } from '../publish/publish.js';
 
 const KEY = 'p'.repeat(40);
@@ -122,5 +125,119 @@ describe('publish CLI (safe defaults)', () => {
       { BYETEVINN_SEAL_KEY: KEY },
     );
     expect(localPrep.code).toBe(0);
+  });
+
+  it('validate and prepare read published state from state.sqlite when present', async () => {
+    const dir = join(root, `sqlite-${Math.random().toString(36).slice(2)}`);
+    mkdirSync(join(dir, 'published'), { recursive: true });
+    const candidate = {
+      ...structuredClone(syntheticFixtures()['full']!),
+      synthetic: false,
+      dataScope: 'private-aggregates' as const,
+      localOnly: true as const,
+    };
+    const ds = publishDataset(
+      candidate,
+      { authorized: true, allowLocalOnly: true },
+      { previous: 'first-publication' },
+    );
+    const fs = openStateFs(dir, { BYETEVINN_STATE_BACKEND: 'sqlite' });
+    await fs.writeAtomic('published/approved.json', canonicalJson(ds));
+    await fs.writeAtomic('published/seal.json', JSON.stringify(sealApproved(ds, KEY)));
+    await fs.close?.();
+    writeFileSync(join(dir, 'published/approved.json'), '{"corrupt":true}');
+
+    const val = await runPublish(args('validate', '--state', dir, '--local-view'), {
+      BYETEVINN_SEAL_KEY: KEY,
+    });
+    expect(val.code).toBe(0);
+
+    const out = join(root, `sqlite-out-${Math.random().toString(36).slice(2)}`);
+    const prep = await runPublish(args('prepare', '--state', dir, '--out', out, '--local-view'), {
+      BYETEVINN_SEAL_KEY: KEY,
+    });
+    expect(prep.code).toBe(0);
+    const staged = JSON.parse(readFileSync(join(out, 'data/approved.json'), 'utf8'));
+    expect(staged.generatedAt).toBe(ds.generatedAt);
+  });
+
+  it('isolated dry-run with derived remote auth enforces private-aggregates month/year without daily or identifiers', async () => {
+    const { auth } = deriveRemoteAuthorization({
+      login: 'me',
+      authorized: true,
+      collect: ['repo:1', 'repo:2', 'official:me', 'account:me'],
+      disclose: ['repo:1', 'repo:2', 'official:me', 'account:me'],
+      baselines: {
+        'repo:1': { private: false, ownerLogin: 'me' },
+        'repo:2': { private: true, ownerLogin: 'me' },
+        'official:me': { private: false, ownerLogin: 'me' },
+      },
+      gitPaths: { 'repo:1': '/secret/local/path' },
+      dailyGranularity: true,
+      officialAggregate: 'acknowledged',
+      purpose: 'local-only',
+      accountActivity: true,
+    });
+    expect(auth.purpose).toBe('public');
+    expect(auth.dailyGranularity).toBe(false);
+    expect(auth.officialAggregate).toBe('withheld');
+    expect(auth.discloseOwnPrivateAggregates).toBe(true);
+
+    const dir = join(root, `drv-${Math.random().toString(36).slice(2)}`);
+    mkdirSync(join(dir, 'published'), { recursive: true });
+    const base = structuredClone(syntheticFixtures()['full']!);
+    const candidate = {
+      ...base,
+      synthetic: false,
+      dataScope: 'private-aggregates' as const,
+      granularity: {
+        day: 'unavailable' as const,
+        month: 'available' as const,
+        year: 'available' as const,
+      },
+      periods: base.periods.filter((p) => p.period.granularity !== 'day'),
+    };
+    const ds = publishDataset(
+      candidate,
+      { authorized: auth.authorized },
+      { previous: 'first-publication' },
+    );
+    writeFileSync(join(dir, 'published/approved.json'), canonicalJson(ds));
+    writeFileSync(join(dir, 'published/seal.json'), JSON.stringify(sealApproved(ds, KEY)));
+
+    const bare = join(root, `bare-${Math.random().toString(36).slice(2)}.git`);
+    const repo = join(root, `repo-${Math.random().toString(36).slice(2)}`);
+    execFileSync('git', ['init', '--bare', bare]);
+    execFileSync('git', ['clone', bare, repo]);
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repo });
+    execFileSync('git', ['checkout', '--orphan', 'generated'], { cwd: repo });
+    execFileSync('git', ['commit', '--allow-empty', '-m', 'init'], { cwd: repo });
+    execFileSync('git', ['push', '-u', 'origin', 'generated'], { cwd: repo });
+
+    const dry = await runPublish(args('dry-run', '--state', dir, '--repo', repo), {
+      BYETEVINN_SEAL_KEY: KEY,
+    });
+    expect(dry.code).toBe(0);
+    expect(dry.message).toMatch(/dry-run: 27 changed, 0 removed/);
+    expect(existsSync(join(repo, 'data/approved.json'))).toBe(false);
+
+    const out = join(root, `drv-out-${Math.random().toString(36).slice(2)}`);
+    await runPublish(args('prepare', '--state', dir, '--out', out), { BYETEVINN_SEAL_KEY: KEY });
+    const stagedRaw = readFileSync(join(out, 'data/approved.json'), 'utf8');
+    const staged = JSON.parse(stagedRaw);
+    expect(staged.dataScope).toBe('private-aggregates');
+    expect(staged.granularity).toEqual({
+      day: 'unavailable',
+      month: 'available',
+      year: 'available',
+    });
+    expect(staged.localOnly).toBeUndefined();
+    expect(
+      staged.periods.some(
+        (p: { period: { granularity: string } }) => p.period.granularity === 'day',
+      ),
+    ).toBe(false);
+    expect(stagedRaw).not.toMatch(/repo:1|repo:2|account:|\/secret\/local\/path|local-only/);
   });
 });
