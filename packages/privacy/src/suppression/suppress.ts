@@ -1,7 +1,7 @@
 import { definedMetrics, periodKey, type MetricId, type PublicDataset } from '@byetevinn/contracts';
 import { holdSmallChanges } from './hold.js';
 import { initialMarks, mark, propagate } from './marks.js';
-import type { ResolvedPolicy } from './policy.js';
+import type { ResolvedPolicy, SuppressionEvidence } from './policy.js';
 import { suppressRecords } from './suppress-records.js';
 
 /** Coarsens the language mix: shares below the threshold are dropped, the rest floored to whole %. */
@@ -22,13 +22,14 @@ export function applySuppression(
   input: PublicDataset,
   policy: ResolvedPolicy,
   previous?: PublicDataset,
+  evidence?: SuppressionEvidence,
 ): PublicDataset {
   const held =
     previous && !(policy.publicOrigin || policy.localOnly)
-      ? holdSmallChanges(input, previous, policy)
+      ? holdSmallChanges(input, previous, policy, evidence)
       : { data: input, extra: new Set<string>() };
   const data = held.data;
-  const marks = initialMarks(data, policy, previous);
+  const marks = initialMarks(data, policy, previous, evidence);
   held.extra.forEach((m) => marks.add(m));
   while (propagate(data, marks, policy)) {
     /* converges: marks only grow and are bounded by the cell count */
@@ -46,7 +47,7 @@ export function applySuppression(
   return {
     ...data,
     periods,
-    records: suppressRecords(data, marks, policy, previous),
+    records: suppressRecords(data, marks, policy, previous, evidence),
     languages: coarsenLanguages(data, policy),
   };
 }

@@ -1,6 +1,11 @@
 import { PublicDatasetSchema, type PublicDataset } from '@byetevinn/contracts';
 import { PrivacyError, type Diagnostic, type PrivacyErrorCode } from './errors.js';
-import { DEFAULT_POLICY, validatePolicy, type SuppressionPolicy } from '../suppression/policy.js';
+import {
+  DEFAULT_POLICY,
+  validatePolicy,
+  type SuppressionEvidence,
+  type SuppressionPolicy,
+} from '../suppression/policy.js';
 import { safePath } from './safe-path.js';
 import { findSensitiveStrings } from './scan.js';
 import { canonicalDigest, deepFreeze, sealDigest, verifySeal } from './integrity.js';
@@ -87,6 +92,8 @@ export interface PublishOptions {
    * Required: omitting it would silently disable snapshot-based protections (fail-closed).
    */
   previous: PublicDataset | 'first-publication' | 'invalidated';
+  /** Private-only event-count evidence for protected metrics; never persisted in public artifacts. */
+  evidence?: SuppressionEvidence;
 }
 
 function parseStrict(input: unknown, code: PrivacyErrorCode = 'SCHEMA_INVALID'): PublicDataset {
@@ -152,7 +159,7 @@ export function publishDataset(
   const previous = resolvePrevious(options?.previous, data);
   let suppressed: PublicDataset;
   try {
-    suppressed = applySuppression(data, policy, previous);
+    suppressed = applySuppression(data, policy, previous, options?.evidence);
   } catch {
     throw new PrivacyError('SUPPRESSION_FAILED');
   }

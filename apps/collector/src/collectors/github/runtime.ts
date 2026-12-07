@@ -35,6 +35,7 @@ import { createGitFallback } from './git-fallback.js';
 import { issuesCollector } from './issues.js';
 import { repositoryLanguages } from './languages.js';
 import { officialCollector } from './official.js';
+import { createOfficialVerifier, type PublicHtmlFetcher } from './official-public.js';
 import { prCollectors } from './prs.js';
 import { createRepoSyncBatch } from './repo-sync-batch.js';
 import {
@@ -55,6 +56,8 @@ export interface LiveOptions {
   client?: GithubClient;
   /** Test seam: a fake transport; it is wrapped by the shared budget like the real one. */
   transport?: Transport;
+  /** Test seam: unauthenticated public calendar HTML fetcher. */
+  publicOfficialFetcher?: PublicHtmlFetcher;
   base: Pick<PipelineConfig, 'mode' | 'owner' | 'methodologyVersion' | 'budget' | 'dryRun'> &
     Partial<PipelineConfig>;
 }
@@ -173,6 +176,12 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       ? skipIdleSyncCommits(baseCommits, (id) => byKey.get(id)?.pushedAt)
       : baseCommits;
   const authorizedOrgLogins = new Set(auth.authorizedOrgs.map((o) => o.toLowerCase()));
+  const accountOpts = {
+    login: auth.login,
+    who,
+    ownDisclosedRepoFullNames,
+    authorizedOrgLogins,
+  };
   const collectors: Collector[] = [
     officialCollector(client, auth.login),
     scope('repo:', commits),
@@ -181,43 +190,11 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     scope('repo:', issuesCollector(client, ctx, batch ? { batch } : {})),
     ...(collect.has(accountKey)
       ? [
-          scope(
-            'account:',
-            accountCommitsCollector(client, {
-              login: auth.login,
-              who,
-              ownDisclosedRepoFullNames,
-              authorizedOrgLogins,
-            }),
-          ),
-          scope(
-            'account:',
-            accountPrsCollector(client, {
-              login: auth.login,
-              who,
-              ownDisclosedRepoFullNames,
-              authorizedOrgLogins,
-            }),
-          ),
-          scope(
-            'account:',
-            accountIssuesCollector(client, {
-              login: auth.login,
-              who,
-              ownDisclosedRepoFullNames,
-              authorizedOrgLogins,
-            }),
-          ),
-          scope(
-            'account:',
-            accountReviewsCollector(client, {
-              login: auth.login,
-              who,
-              ownDisclosedRepoFullNames,
-              authorizedOrgLogins,
-            }),
-          ),
-        ]
+          accountCommitsCollector,
+          accountPrsCollector,
+          accountIssuesCollector,
+          accountReviewsCollector,
+        ].map((fn) => scope('account:', fn(client, accountOpts)))
       : []),
   ];
   const sources: PipelineSource[] = [
@@ -232,8 +209,13 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   ];
   const today = spDay(new Date(o.now()).toISOString());
   const hasPrivateDisclosed = [...disclose].some((k) => byKey.get(k)?.private === true);
-  const allDisclosedReposOwnedByMe = areAllDisclosedReposOwnedByLogin(disclose, byKey, auth);
-  const officialVerified = disclose.has(official) && auth.officialAggregate === 'acknowledged';
+  const allDisclosedReposOwnedByMe = areAllDisclosedReposOwnedByLogin(
+    collect,
+    disclose,
+    byKey,
+    auth,
+  );
+  const officialAcknowledged = disclose.has(official) && auth.officialAggregate === 'acknowledged';
   const config: PipelineConfig = {
     ...o.base,
     fs: o.fs,
@@ -254,8 +236,15 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       minCount: 5,
       ...o.base.policy,
       ownCountsAuthorized: allDisclosedReposOwnedByMe,
-      officialPubliclyVerified: officialVerified,
+      officialPubliclyVerified: false,
     },
+    ...(officialAcknowledged && {
+      verifyOfficialPublic: createOfficialVerifier(
+        auth.login,
+        Boolean(o.transport),
+        o.publicOfficialFetcher,
+      ),
+    }),
     coverageLimits: {
       official: ['official-scope-unverified'],
       commits: auth.branches.length === 0 ? ['default-branch-only'] : [],

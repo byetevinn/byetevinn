@@ -9,7 +9,12 @@ export {
   type PublishOptions,
 } from './validation/gate.js';
 export { PrivacyError, type PrivacyErrorCode, type Diagnostic } from './validation/errors.js';
-export { DEFAULT_POLICY, PolicySchema, type SuppressionPolicy } from './suppression/policy.js';
+export {
+  DEFAULT_POLICY,
+  PolicySchema,
+  type SuppressionEvidence,
+  type SuppressionPolicy,
+} from './suppression/policy.js';
 export { findSensitiveStrings, type Finding } from './validation/scan.js';
 export { safePath } from './validation/safe-path.js';
 export { escapeXml } from './escaping/xml.js';

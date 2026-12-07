@@ -8,8 +8,13 @@ import {
   type MetricId,
   type PublicDataset,
 } from '@byetevinn/contracts';
-import type { Marks } from './marks.js';
-import { isExemptFromSmallCountSuppression, type ResolvedPolicy } from './policy.js';
+import { mark, type Marks } from './marks.js';
+import {
+  CODE_VOLUME_METRICS,
+  isExemptFromSmallCountSuppression,
+  type ResolvedPolicy,
+  type SuppressionEvidence,
+} from './policy.js';
 
 type Metrics = PublicDataset['periods'][number]['metrics'];
 type Value = NonNullable<Metrics[MetricId]>;
@@ -45,15 +50,30 @@ function held(now: Value, prev: Value): Value {
   return value === 0 ? { status: 'zero', value: 0 } : { status: 'observed', value };
 }
 
-function holdMetrics(now: Metrics, before: Metrics, policy: ResolvedPolicy): Metrics {
+function holdMetrics(
+  now: Metrics,
+  before: Metrics,
+  pKey: string,
+  policy: ResolvedPolicy,
+  synthetic: boolean,
+  evidence?: SuppressionEvidence,
+): Metrics {
   const out: Metrics = { ...now };
   const hold = new Set<MetricId>();
   for (const [id, v] of definedMetrics(now)) {
-    if (
-      !isExemptFromSmallCountSuppression(id, policy) &&
-      smallChange(METRICS[id], v, before[id], policy.minCount)
-    )
+    if (isExemptFromSmallCountSuppression(id, policy)) continue;
+    const prev = before[id];
+    const [a, b] = [live(v), live(prev)];
+    if (a === null || b === null || a === b) continue;
+    if (CODE_VOLUME_METRICS.has(id) && !synthetic) {
+      const d = evidence?.deltaEvents?.get(mark(pKey, id));
+      if (d === undefined || (d > 0 && d < policy.minCount)) hold.add(id);
+    } else if (evidence?.deltaEvents?.has(mark(pKey, id))) {
+      const d = evidence.deltaEvents.get(mark(pKey, id))!;
+      if (d > 0 && d < policy.minCount) hold.add(id);
+    } else if (smallChange(METRICS[id], v, prev, policy.minCount)) {
       hold.add(id);
+    }
   }
   // Relation members move together: a held member alone would be recoverable by difference.
   for (const rel of RELATIONS) {
@@ -81,11 +101,18 @@ export function holdSmallChanges(
   data: PublicDataset,
   previous: PublicDataset,
   policy: ResolvedPolicy,
+  evidence?: SuppressionEvidence,
 ): { data: PublicDataset; extra: Marks } {
   const before = new Map(previous.periods.map((r) => [periodKey(r.period), r]));
   const periods = data.periods.map((rec) => {
-    const prev = before.get(periodKey(rec.period));
-    return prev ? { ...rec, metrics: holdMetrics(rec.metrics, prev.metrics, policy) } : rec;
+    const key = periodKey(rec.period);
+    const prev = before.get(key);
+    return prev
+      ? {
+          ...rec,
+          metrics: holdMetrics(rec.metrics, prev.metrics, key, policy, data.synthetic, evidence),
+        }
+      : rec;
   });
   const prevRecords = new Map(previous.records.map((r) => [recordKey(r), r]));
   const records = data.records.map((r) => {
@@ -93,6 +120,14 @@ export function holdSmallChanges(
     const prev = prevRecords.get(recordKey(r));
     const family = (x: typeof r): boolean => x.status === 'observed' || x.status === 'incomplete';
     if (!prev || !family(prev) || !family(r) || prev.value === null || r.value === null) return r;
+    if (r.value === prev.value) return r;
+    const rk = recordKey(r);
+    if (CODE_VOLUME_METRICS.has(r.metric) && !data.synthetic) {
+      const d = evidence?.deltaEvents?.get(rk);
+      return d === undefined || (d > 0 && d < policy.minCount)
+        ? { ...prev, status: r.status, coverage: r.coverage }
+        : r;
+    }
     const delta = Math.abs(r.value - prev.value);
     return delta > 0 && delta < policy.minCount
       ? { ...prev, status: r.status, coverage: r.coverage }

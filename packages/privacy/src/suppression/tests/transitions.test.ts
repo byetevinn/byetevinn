@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { periodKey } from '@byetevinn/contracts';
 import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import { publishDataset, type ApprovedDataset } from '../../index.js';
 
@@ -162,34 +163,83 @@ describe('F25: public origin relaxes only the small-count/overlap rules', () => 
       return d;
     };
 
+    const rk = periodKey({
+      granularity: 'rolling',
+      asOf: base().generatedAt.slice(0, 10),
+      days: 30,
+    });
+    const ev = (commits: number, delta?: number) => ({
+      contributors: new Map([
+        [`${rk}|linesAdded`, commits],
+        [`${rk}|linesRemoved`, commits],
+        [`${rk}|linesModified`, commits],
+      ]),
+      ...(delta !== undefined && {
+        deltaEvents: new Map([
+          [`${rk}|linesAdded`, delta],
+          [`${rk}|linesRemoved`, delta],
+          [`${rk}|linesModified`, delta],
+        ]),
+      }),
+    });
+
     const prev = publishDataset(mk(180, 2, 100, 3), REAL, {
       previous: 'first-publication',
       policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
+      evidence: ev(5),
     });
     expect(prev.periods[0]!.metrics.commitsObserved).toEqual({ status: 'observed', value: 2 });
     expect(prev.periods[0]!.metrics.officialContributions).toEqual({
       status: 'observed',
       value: 3,
     });
+    expect(prev.periods[1]!.metrics.linesAdded).toEqual({ status: 'partial', value: 100 });
 
-    const next = publishDataset(mk(181, 2, 102, 4), REAL, {
+    // Increment of 1 large commit (+50,000 lines, deltaEvents=1 < minCount=5) holds lines at 100,
+    // while own count 180 -> 181 and official 3 -> 4 publish immediately.
+    const next = publishDataset(mk(181, 2, 50100, 4), REAL, {
       previous: prev,
       policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
+      evidence: ev(6, 1),
     });
     expect(next.periods[1]!.metrics.commitsObserved).toEqual({ status: 'partial', value: 181 });
     expect(next.periods[1]!.metrics.officialContributions).toEqual({ status: 'partial', value: 4 });
-    // Lines stay protected by holdSmallChanges (+2 < minCount=5 holds at 100).
     expect(next.periods[1]!.metrics.linesAdded).toEqual({ status: 'partial', value: 100 });
+
+    // 1 commit of 50,000 lines (contributors=1 < 5) or missing evidence fails closed on lines,
+    // without blocking own counts.
+    const singleBigCommit = publishDataset(mk(180, 2, 50000, 3), REAL, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
+      evidence: ev(1),
+    });
+    expect(singleBigCommit.periods[1]!.metrics.linesAdded?.status).toBe('suppressed');
+    expect(singleBigCommit.periods[1]!.metrics.commitsObserved).toEqual({
+      status: 'partial',
+      value: 180,
+    });
+
+    const noEvidence = publishDataset(mk(180, 2, 50000, 3), REAL, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
+    });
+    expect(noEvidence.periods[1]!.metrics.linesAdded?.status).toBe('suppressed');
+    expect(noEvidence.periods[1]!.metrics.commitsObserved).toEqual({
+      status: 'partial',
+      value: 180,
+    });
 
     // Recovery from a previously over-suppressed snapshot once ownCountsAuthorized is enabled.
     const overSuppressed = publishDataset(mk(180, 2, 100, 3), REAL, {
       previous: 'first-publication',
       policy: { minCount: 5 },
+      evidence: ev(5),
     });
     expect(overSuppressed.periods[1]!.metrics.commitsObserved?.status).toBe('suppressed');
     const recovered = publishDataset(mk(180, 2, 100, 3), REAL, {
       previous: overSuppressed,
       policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
+      evidence: ev(5, 0),
     });
     expect(recovered.periods[1]!.metrics.commitsObserved).toEqual({
       status: 'partial',
@@ -199,5 +249,70 @@ describe('F25: public origin relaxes only the small-count/overlap rules', () => 
       status: 'partial',
       value: 3,
     });
+  });
+
+  it('A19.7-R1: preserves explicit suppression & private daily record blocks while recovering eligible records', () => {
+    const REAL = { authorized: true };
+    const mkRec = (
+      cellStatus: 'observed' | 'suppressed',
+      recStatus: 'observed' | 'suppressed',
+      recGran: 'month' | 'day',
+    ) => {
+      const d = base();
+      d.synthetic = false;
+      d.dataScope = 'private-aggregates';
+      d.granularity = { day: 'unavailable', month: 'available', year: 'available' };
+      d.periods = [
+        {
+          period: { granularity: 'month', month: '2026-01' },
+          state: 'complete',
+          metrics: {
+            commitsObserved:
+              cellStatus === 'suppressed'
+                ? { status: 'suppressed', value: null }
+                : { status: 'observed', value: 3 },
+          },
+        },
+      ];
+      d.records = [
+        {
+          metric: 'commitsObserved',
+          window: { kind: 'history' },
+          granularity: recGran,
+          status: recStatus,
+          value: recStatus === 'suppressed' ? null : 3,
+          periods: recStatus === 'suppressed' ? [] : [recGran === 'day' ? '2026-01-10' : '2026-01'],
+          tieCount: recStatus === 'suppressed' ? 0 : 1,
+          coverage: { from: '2026-01-01', to: '2026-01-31', complete: true },
+        },
+      ];
+      return d;
+    };
+
+    // Explicit cell suppression -> overlapping month record must stay suppressed!
+    const expCell = publishDataset(mkRec('suppressed', 'observed', 'month'), REAL, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    expect(expCell.records[0]!.status).toBe('suppressed');
+
+    // Private daily record when granularity.day === 'unavailable' -> must stay suppressed!
+    const privDay = publishDataset(mkRec('observed', 'observed', 'day'), REAL, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    expect(privDay.records[0]!.status).toBe('suppressed');
+
+    // Previously suppressed eligible month record recovers once ownCountsAuthorized is true.
+    const prevSup = publishDataset(mkRec('observed', 'observed', 'month'), REAL, {
+      previous: 'first-publication',
+      policy: { minCount: 5 },
+    });
+    expect(prevSup.records[0]!.status).toBe('suppressed');
+    const recov = publishDataset(mkRec('observed', 'observed', 'month'), REAL, {
+      previous: prevSup,
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    expect(recov.records[0]).toMatchObject({ status: 'observed', value: 3 });
   });
 });

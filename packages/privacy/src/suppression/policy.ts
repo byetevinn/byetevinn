@@ -43,6 +43,23 @@ export const DEFAULT_POLICY: ResolvedPolicy = {
   accountActivity: false,
 };
 
+export interface SuppressionEvidence {
+  /** Distinct contributing events per cell/record (`periodKey|metricId` or `recordKey`). */
+  contributors?: ReadonlyMap<string, number>;
+  /** Distinct added/changed/removed events vs previous snapshot (`periodKey|metricId` or `recordKey`). */
+  deltaEvents?: ReadonlyMap<string, number>;
+}
+
+export const CODE_VOLUME_METRICS: ReadonlySet<MetricId> = new Set([
+  'linesAdded',
+  'linesRemoved',
+  'linesModified',
+  'netGrowth',
+  'rawVolume',
+  'adjustedVolume',
+  'excludedVolume',
+]);
+
 const OWN_COUNT_METRICS: ReadonlySet<MetricId> = new Set([
   'commitsObserved',
   'prsCreated',
@@ -53,14 +70,8 @@ const OWN_COUNT_METRICS: ReadonlySet<MetricId> = new Set([
   'issuesClosedAuthored',
   'issuesClosedByMe',
   'reviewsSubmitted',
-  'activeDays',
-  'currentStreak',
-  'longestStreak',
-  'avgCommitsPerActiveDay',
   'avgPrsPerWeek',
   'mergeRate',
-  'medianPrCycleSeconds',
-  'medianIssueResolutionSeconds',
 ]);
 
 const OFFICIAL_METRICS: ReadonlySet<MetricId> = new Set([
