@@ -4,12 +4,12 @@
 
 **Software Engineer & Tech Entrepreneur** · I build resilient software architectures, full-stack products, geospatial platforms and applied-AI engineering workflows.
 
-<div align="center"><a href="https://www.linkedin.com/in/stevan-santos-510851235/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/links/linkedin.dark.svg"><img alt="LinkedIn" src="assets/links/linkedin.light.svg"></picture></a>&ensp;<a href="https://github.com/byetevinn"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/links/github.dark.svg"><img alt="GitHub" src="assets/links/github.light.svg"></picture></a>&ensp;<a href="https://byetevinn.github.io/byetevinn/?lang=en"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/links/analytics.dark.svg"><img alt="Engineering Analytics" src="assets/links/analytics.light.svg"></picture></a></div>
+<div align="center"><a href="https://www.linkedin.com/in/stevansantos/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/links/linkedin.dark.svg"><img alt="LinkedIn" src="assets/links/linkedin.light.svg"></picture></a>&ensp;<a href="https://github.com/byetevinn"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/links/github.dark.svg"><img alt="GitHub" src="assets/links/github.light.svg"></picture></a>&ensp;<a href="https://byetevinn.github.io/byetevinn/?lang=en"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/links/analytics.dark.svg"><img alt="Engineering Analytics" src="assets/links/analytics.light.svg"></picture></a></div>
 
 ## Current work
 
-- **Co-Founder** · **HIGGN**
-- **Software Development** · **Added Today**
+- **Co-Founder & Tech Lead** · <a href="https://higgn.com/pt/"><strong>HIGGN</strong>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/external-link.dark.svg"><img alt="external link" src="assets/icons/external-link.light.svg" width="14"></picture></a>
+- **Software & Product Engineer** · <a href="https://www.added.today/"><strong>Added Today</strong>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/external-link.dark.svg"><img alt="external link" src="assets/icons/external-link.light.svg" width="14"></picture></a>
 
 ## Focus areas
 

@@ -26,17 +26,8 @@ export const GLYPHS = {
   profile: 'activity',
   data: 'database',
   product: 'rocket',
-  globe: 'globe',
-  sparkles: 'sparkles',
-  plug: 'plug',
-  component: 'component',
-  terminal: 'terminal',
 } as const;
 export type GlyphName = keyof typeof GLYPHS;
-/** Semantic icons used only inside technology chips (not published as standalone assets). */
-export const CHIP_ONLY_GLYPHS = ['globe', 'sparkles', 'plug', 'component', 'terminal'] as const;
-export type ChipGlyph = 'data' | (typeof CHIP_ONLY_GLYPHS)[number];
-
 /** One-colour 24x24 stroke glyph (mid teal, >= 3:1 on every surface of both themes). */
 export function glyphSvg(name: GlyphName, stroke: string, label: string): string {
   const inner = iconNodes(GLYPHS[name])
@@ -56,7 +47,12 @@ export function glyphSvg(name: GlyphName, stroke: string, label: string): string
 
 /** Same geometry as inline markup for composing other SVGs. */
 export function glyphInner(name: GlyphName): string {
-  return iconNodes(GLYPHS[name])
+  return lucideInner(GLYPHS[name]);
+}
+
+/** Same, addressed by Lucide icon name (semantic fallback chips). */
+export function lucideInner(lucide: string): string {
+  return iconNodes(lucide)
     .map(
       ([tag, attrs]) =>
         `<${tag} ${Object.entries(attrs)

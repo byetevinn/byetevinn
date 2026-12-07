@@ -1,5 +1,5 @@
 {
-  "note": "Unmodified upstream files. Logos are trademarks of their owners; not official assets of any of them. Language logos not listed here are reused from apps/dashboard/src/features/languages/logos (Devicon v2.18.0).",
+  "note": "Unmodified upstream files. Logos are trademarks of their owners; not official assets of any of them, used nominatively to identify technologies the maintainer works with. Language logos not listed here are reused from apps/dashboard/src/features/languages/logos (Devicon v2.18.0).",
   "entries": [
     {
       "file": "claude-original.svg",
@@ -67,6 +67,11 @@
       "sha256": "7e55f2779ae11a83c9dad2d0414a65d8ca7867d0716ce58bfe41ed299ae1447f"
     },
     {
+      "file": "motion-original.svg",
+      "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
+      "sha256": "7ff0a7ca4054861e3519e794301cb6377e0e375ed113f36818372ea3cb8f2abc"
+    },
+    {
       "file": "nextjs-original.svg",
       "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
       "sha256": "d9435c4ede7133b376c0173a80226bb3856729366707cd96e9a66e39448d0288"
@@ -75,6 +80,11 @@
       "file": "nodejs-original.svg",
       "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
       "sha256": "3218687c5ea24a4d4c0a33dc5c287da38c33a72dcfe9382469d7ce4e0bf661fb"
+    },
+    {
+      "file": "openai-lobehub.svg",
+      "source": "@lobehub/icons-static-svg 1.107.0 (MIT package; the OpenAI mark remains a trademark of OpenAI, used to identify the OpenAI API)",
+      "sha256": "a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186"
     },
     {
       "file": "openapi-original.svg",
@@ -120,6 +130,81 @@
       "file": "redis-original.svg",
       "source": "devicon v2.18.0 (MIT, \u00a9 2015 konpa)",
       "sha256": "4707378b190878f36f7e6e1c01fa3ee7e7884c76101809d191dddd943a2e6bdb"
+    },
+    {
+      "file": "si-arcgis.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "ad621b511c52f2473bc96d85cd84d9a019a2d822149be5cef557acfa754e3eca"
+    },
+    {
+      "file": "si-baseui.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "2117d51d2448cbd45d045841d30b108b8a19e2758d9da2a083c19f27c2453b3e"
+    },
+    {
+      "file": "si-betterauth.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "f9b4f7b42ff50cbba086f7b480e3a4a50513dcb5bd9218bf47162463b505f284"
+    },
+    {
+      "file": "si-drizzle.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "dbe13ddf4a2c69ee6379e29edcd82584c13499b59304d94b2d29631527b9a46d"
+    },
+    {
+      "file": "si-gdal.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "40079010fac5ae96660b85ca68d40f3a945a0758a5cd01e97fd703d20ff7c242"
+    },
+    {
+      "file": "si-geopandas.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "36fe387142e35189cd569a8ee54eccc280e8af6c8f050be009e0af3109b459be"
+    },
+    {
+      "file": "si-googlegemini.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "a6228d8846040401e941a39ed17459785e8324dbb7b870ce84233c9b3e9863a0"
+    },
+    {
+      "file": "si-leaflet.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "f70209b93011b4443f8a952eedb028d3d262f3d61c700980f6ed4db61267b56d"
+    },
+    {
+      "file": "si-maplibre.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "dfdba3e8f7373970a8f4a9a06f295fd423c5b3e995972e9e29c054ae1e96be19"
+    },
+    {
+      "file": "si-modelcontextprotocol.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "4796bc576053cf2ae4724ea1813d9f4ec05bc671154abdd80a18b790613c7d81"
+    },
+    {
+      "file": "si-pydantic.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "68cfc07f02413da0c03bb7f768e38dc5cf385b0b0a830909b5cb7507ad6f0c84"
+    },
+    {
+      "file": "si-qgis.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "7a6da1325256b5872a2cc62d5a4c8ad263e0a4c1822b2bc2718f831656b499a4"
+    },
+    {
+      "file": "si-radixui.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "9e1ac441029b2e0412a4d39a16f944b393d8688bbf6cbaf8ffa8555fc03c51e5"
+    },
+    {
+      "file": "si-reacthookform.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "6d6316325ba9fb4b0560776bb7eb03f5840ca33fd651610180b9dbac8abbda56"
+    },
+    {
+      "file": "si-tanstack.svg",
+      "source": "simple-icons 16.40.0 (CC0-1.0 file license; the mark itself remains a trademark of its owner; brand colour applied by the generator)",
+      "sha256": "3aa4e670b7f4fc7b097809c7057c962a8d447d816c80a105cf45bcd0b7f7143b"
     },
     {
       "file": "socketio-original.svg",

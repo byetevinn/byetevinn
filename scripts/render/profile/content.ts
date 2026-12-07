@@ -4,8 +4,11 @@ import type { Lang } from './svg-kit.js';
 
 /** Single content source for the READMEs and the Pages portfolio prototype (no copy drift between them). */
 export const PAGES_URL = 'https://byetevinn.github.io/byetevinn/';
-/** Supplied explicitly by the owner; its destination is not verifiable without a LinkedIn login. */
-export const LINKEDIN_URL = 'https://www.linkedin.com/in/stevan-santos-510851235/';
+/** Confirmed expressly by the maintainer (B18.5); not verified by an automated login. */
+export const LINKEDIN_URL = 'https://www.linkedin.com/in/stevansantos/';
+/** Company sites confirmed by the maintainer (same HIGGN /pt/ page in both languages). */
+export const HIGGN_URL = 'https://higgn.com/pt/';
+export const ADDED_TODAY_URL = 'https://www.added.today/';
 export const REPO_URL = 'https://github.com/byetevinn/byetevinn';
 export const RAW_SVG = 'https://raw.githubusercontent.com/byetevinn/byetevinn/generated/svg/';
 
@@ -18,7 +21,8 @@ interface Copy {
   role: string;
   intro: string;
   workH: string;
-  work: [string, string, string][];
+  work: { role: string; org: string; href: string }[];
+  extLink: string;
   specH: string;
   spec: { glyph: GlyphName; title: string; text: string }[];
   stackH: string;
@@ -42,9 +46,10 @@ export const COPY: Record<Lang, Copy> = {
       'I build resilient software architectures, full-stack products, geospatial platforms and applied-AI engineering workflows.',
     workH: 'Current work',
     work: [
-      ['Co-Founder', 'HIGGN', 'Co-founder'],
-      ['Software Development', 'Added Today', 'Software development'],
+      { role: 'Co-Founder & Tech Lead', org: 'HIGGN', href: HIGGN_URL },
+      { role: 'Software & Product Engineer', org: 'Added Today', href: ADDED_TODAY_URL },
     ],
+    extLink: 'external link',
     specH: 'Focus areas',
     spec: [
       {
@@ -124,9 +129,10 @@ export const COPY: Record<Lang, Copy> = {
       'Construo arquiteturas de software resilientes, produtos full-stack, plataformas geoespaciais e workflows de engenharia com IA aplicada.',
     workH: 'Atuação profissional',
     work: [
-      ['Cofundador', 'HIGGN', 'Cofundador'],
-      ['Desenvolvimento de software', 'Added Today', 'Desenvolvimento de software'],
+      { role: 'Cofundador e Tech Lead', org: 'HIGGN', href: HIGGN_URL },
+      { role: 'Engenharia de Software e Produto', org: 'Added Today', href: ADDED_TODAY_URL },
     ],
+    extLink: 'link externo',
     specH: 'Especialidades',
     spec: [
       {
