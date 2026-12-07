@@ -87,29 +87,42 @@ export function parsePublishArgs(argv: readonly string[]): PublishCliArgs {
   };
 }
 
-function loadBundle(a: PublishCliArgs, env: NodeJS.ProcessEnv, nowIso: string): Bundle {
+async function loadBundle(
+  a: PublishCliArgs,
+  env: NodeJS.ProcessEnv,
+  nowIso: string,
+): Promise<Bundle> {
   const key = env['BYETEVINN_SEAL_KEY'];
   if (!key) throw new Error('BYETEVINN_SEAL_KEY is required');
-  const read = (p: string): unknown => JSON.parse(readFileSync(join(resolve(a.state), p), 'utf8'));
-  const approved = loadSealedDataset(
-    read('published/approved.json'),
-    read('published/seal.json'),
-    key,
-    { allowLocalOnly: a.localView },
-  );
-  let previousStatus = null;
-  let previousSnapshotSha256: string | null = null;
-  if (a.repo) {
-    const p = join(resolve(a.repo), 'data/status.json');
-    if (existsSync(p)) {
-      const parsed = PublicStatusSchema.safeParse(JSON.parse(readFileSync(p, 'utf8')));
-      if (parsed.success) {
-        previousStatus = parsed.data;
-        previousSnapshotSha256 = parsed.data.snapshotSha256;
+  const fs = openStateFs(resolve(a.state), env);
+  try {
+    const read = async (p: string): Promise<unknown> => {
+      const raw = await fs.read(p);
+      if (raw === null) throw new Error(`missing state file: ${p}`);
+      return JSON.parse(raw);
+    };
+    const approved = loadSealedDataset(
+      await read('published/approved.json'),
+      await read('published/seal.json'),
+      key,
+      { allowLocalOnly: a.localView },
+    );
+    let previousStatus = null;
+    let previousSnapshotSha256: string | null = null;
+    if (a.repo) {
+      const p = join(resolve(a.repo), 'data/status.json');
+      if (existsSync(p)) {
+        const parsed = PublicStatusSchema.safeParse(JSON.parse(readFileSync(p, 'utf8')));
+        if (parsed.success) {
+          previousStatus = parsed.data;
+          previousSnapshotSha256 = parsed.data.snapshotSha256;
+        }
       }
     }
+    return buildPublicBundle({ approved, nowIso, previousStatus, previousSnapshotSha256 });
+  } finally {
+    await fs.close?.();
   }
-  return buildPublicBundle({ approved, nowIso, previousStatus, previousSnapshotSha256 });
 }
 
 const describe = (r: PublisherResult): { code: number; message: string } => {
@@ -149,7 +162,7 @@ export async function runPublish(
     };
   const key = env['BYETEVINN_SEAL_KEY'];
   if (a.command === 'validate' || a.command === 'prepare') {
-    const bundle = loadBundle(a, env, nowIso);
+    const bundle = await loadBundle(a, env, nowIso);
     const summary = `bundle ok: ${bundle.files.size} files, snapshot ${bundle.snapshotSha256.slice(0, 12)}`;
     if (a.command === 'validate') return { code: EXIT.ok, message: summary };
     for (const [p, c] of bundle.files) {
