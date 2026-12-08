@@ -2,6 +2,45 @@
   "schemaVersion": "2.0.0",
   "repository": "byetevinn/byetevinn",
   "milestone": "v1.0.0",
+  "releases": [
+    {
+      "version": "v0.7.0",
+      "milestone": 2,
+      "title": "Engenharia eficiente",
+      "issues": [253, 254, 255, 256, 257, 258, 259, 260],
+      "estimatedPoints": 29
+    },
+    {
+      "version": "v0.8.0",
+      "milestone": 3,
+      "title": "Consolidação histórica",
+      "issues": [243, 244, 245]
+    },
+    {
+      "version": "v0.9.0",
+      "milestone": 4,
+      "title": "Indicadores e operação",
+      "issues": [246, 247, 248, 249]
+    },
+    {
+      "version": "v1.0.0-rc.1",
+      "milestone": 5,
+      "title": "Homologação",
+      "issues": [250, 251]
+    },
+    {
+      "version": "v1.0.0",
+      "milestone": 1,
+      "title": "MVP estável",
+      "issues": [1, 32, 33]
+    },
+    {
+      "version": "v1.1.0",
+      "milestone": 6,
+      "title": "Pós-MVP: espanhol",
+      "issues": [175]
+    }
+  ],
   "historicalV1Baseline": {
     "percent": 48,
     "completed": 14,
@@ -97,6 +136,12 @@
       "deltaPoints": 0,
       "issues": [243, 244, 245, 246, 247, 248, 249, 250, 251],
       "reason": "A20: desdobramento corretivo aprovado de #32; nove subtarefas sem peso, mantém 221 SP / 37 entregas."
+    },
+    {
+      "date": "2026-12-08",
+      "deltaPoints": 0,
+      "issues": [253, 254, 255, 256, 257, 258, 259, 260],
+      "reason": "DEVOPS v0.7.0: oito subtarefas, estimativa separada de 29 SP; escopo V1 permanece 221 SP/37 entregas."
     }
   ],
   "items": [
@@ -755,7 +800,7 @@
       "state": "open",
       "stateReason": null,
       "needsMaintainer": false,
-      "blockedBy": [],
+      "blockedBy": [260],
       "prs": []
     },
     {
@@ -884,6 +929,150 @@
       "stateReason": null,
       "needsMaintainer": false,
       "blockedBy": [250],
+      "prs": []
+    },
+    {
+      "number": 253,
+      "title": "DEVOPS-01 — Instituir versionamento SemVer e governança de releases",
+      "type": "Task",
+      "wave": 5,
+      "priority": "P0",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": 32,
+      "nativeStatus": "Todo",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [],
+      "prs": []
+    },
+    {
+      "number": 254,
+      "title": "DEVOPS-02 — Estabilizar ambiente E2E",
+      "type": "Task",
+      "wave": 5,
+      "priority": "P0",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": 32,
+      "nativeStatus": "Todo",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [],
+      "prs": []
+    },
+    {
+      "number": 255,
+      "title": "DEVOPS-03 — Classificador central FAST/STANDARD/FULL",
+      "type": "Task",
+      "wave": 5,
+      "priority": "P0",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": 32,
+      "nativeStatus": "Todo",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [254],
+      "prs": []
+    },
+    {
+      "number": 256,
+      "title": "DEVOPS-04 — Hooks e validações locais proporcionais",
+      "type": "Task",
+      "wave": 5,
+      "priority": "P0",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": 32,
+      "nativeStatus": "Todo",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [255],
+      "prs": []
+    },
+    {
+      "number": 257,
+      "title": "DEVOPS-05 — Gate remoto fail-closed e integração de alta frequência",
+      "type": "Task",
+      "wave": 5,
+      "priority": "P0",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": 32,
+      "nativeStatus": "Todo",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [255, 256],
+      "prs": []
+    },
+    {
+      "number": 258,
+      "title": "DEVOPS-06 — Paralelismo, cache e testes afetados",
+      "type": "Task",
+      "wave": 5,
+      "priority": "P1",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": 32,
+      "nativeStatus": "Todo",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [255, 256],
+      "prs": []
+    },
+    {
+      "number": 259,
+      "title": "DEVOPS-07 — CD condicional e eliminação de redundâncias",
+      "type": "Task",
+      "wave": 5,
+      "priority": "P1",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": 32,
+      "nativeStatus": "Todo",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [257, 258],
+      "prs": []
+    },
+    {
+      "number": 260,
+      "title": "DEVOPS-08 — Homologação de eficiência e operação multiagente",
+      "type": "Task",
+      "wave": 5,
+      "priority": "P1",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": 32,
+      "nativeStatus": "Todo",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [253, 254, 255, 256, 257, 258, 259],
+      "prs": []
+    },
+    {
+      "number": 175,
+      "title": "Feature — Internacionalização completa em espanhol (ES): dashboard, READMEs e assets",
+      "type": "Feature",
+      "wave": 5,
+      "priority": "P2",
+      "weight": null,
+      "includedInDenominator": false,
+      "parent": null,
+      "nativeStatus": "Backlog",
+      "state": "open",
+      "stateReason": null,
+      "needsMaintainer": false,
+      "blockedBy": [],
       "prs": []
     }
   ]

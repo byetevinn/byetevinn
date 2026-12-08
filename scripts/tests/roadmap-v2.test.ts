@@ -34,6 +34,23 @@ describe('roadmap v2 governance', () => {
     expect(cfg.items.find((i) => i.number === 32)?.blockedBy).toContain(162);
   });
 
+  it('keeps DEVOPS effort separate from V1 and validates milestone mapping', () => {
+    const cfg = loadRepoConfig();
+    const { summary, errors } = validateRoadmapConfig(cfg);
+    expect(errors).toEqual([]);
+    expect(summary.totalPoints).toBe(221);
+    expect(summary.totalDeliveries).toBe(37);
+    expect(cfg.releases?.find((r) => r.version === 'v0.7.0')).toMatchObject({
+      estimatedPoints: 29,
+      issues: [253, 254, 255, 256, 257, 258, 259, 260],
+    });
+    expect(cfg.items.find((i) => i.number === 243)?.blockedBy).toContain(260);
+    expect(renderRoadmapMarkdown(cfg, summary)).toContain('Progresso por versão');
+    const invalid = structuredClone(cfg);
+    invalid.releases![0]!.issues.push(99999);
+    expect(validateRoadmapConfig(invalid).errors.some((e) => e.includes('#99999'))).toBe(true);
+  });
+
   it('rejects non-Fibonacci weights and dependency cycles', () => {
     const cfg = loadRepoConfig();
     const badWeight = structuredClone(cfg);

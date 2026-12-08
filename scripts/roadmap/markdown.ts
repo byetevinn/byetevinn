@@ -8,7 +8,7 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
   const lines: string[] = [
     '# Roadmap — Engineering Analytics (v2)',
     '',
-    'Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn/issues/1), milestone `v1.0.0`, Relationships nativos e configuração versionada [roadmap-config.json](governance/roadmap-config.json).',
+    'Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn/issues/1), escopo cumulativo `v1.0.0`, milestones por versão, Relationships nativos e configuração versionada [roadmap-config.json](governance/roadmap-config.json).',
     '',
     '## Progresso formal (Roadmap v2)',
     '',
@@ -21,6 +21,26 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
       .map(([k, v]) => `${k}: **${v}**`)
       .join(' · ')}.`,
     '',
+    ...(config.releases?.length
+      ? [
+          '## Progresso por versão',
+          '',
+          'Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separado do denominador V1. [Política de versionamento](governance/versioning.md).',
+          '',
+          '| Versão | Entrega | Issues aceitas | Esforço DEVOPS |',
+          '| --- | --- | ---: | ---: |',
+          ...config.releases.map((r) => {
+            const done = config.items.filter(
+              (i) =>
+                r.issues.includes(i.number) &&
+                i.state === 'closed' &&
+                i.stateReason === 'completed',
+            ).length;
+            return `| [${r.version}](https://github.com/byetevinn/byetevinn/milestone/${r.milestone}) | ${r.title} | ${done}/${r.issues.length} | ${r.estimatedPoints ?? '—'} |`;
+          }),
+          '',
+        ]
+      : []),
     '## Visão por onda',
     '',
     '| Onda | Entregas | Aceitas | Pontos (SP) | Concluídos (SP) |',
@@ -88,7 +108,7 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     ...config.items
       .filter((i) => i.parent === 32)
       .flatMap((i) => [
-        `  I${i.number}["#${i.number} A20.${String(i.number - 242).padStart(2, '0')}"]`,
+        `  I${i.number}["#${i.number} ${i.number >= 253 ? `DEVOPS-${String(i.number - 252).padStart(2, '0')}` : `A20.${String(i.number - 242).padStart(2, '0')}`}"]`,
         ...i.blockedBy.map((d) => `  I${d} --> I${i.number}`),
       ]),
     ...(config.items.some((i) => i.number === 251) ? ['  I251 --> I32'] : []),

@@ -18,9 +18,11 @@ Aprovado pelo mantenedor em 08/12/2026. Esta onda encerra o escopo aprovado; nã
 | EP-31 Homologação formal        | #32                                                       | #251 e dependências anteriores | Mantenedor/orquestração                                                     |
 | EP-32 Release                   | #33                                                       | #32 aceita                     | Execução autorizada + aceite                                                |
 
-Todas as nove tarefas são Task, milestone v1.0.0, parent #32, assignee byetevinn, Wave 5. Fora do denominador (weight null, sem novos SP), pois desdobram critérios já ponderados. #1 fecha por último. #175 fica no backlog futuro, sem dependência de release. Não criar duplicatas nem reabrir entregas sem finding comprovado. Se critério de entrega fechada falhar, registrar em tarefa corretiva vinculada, corrigir e reconciliar aceite; reabrir somente quando a conclusão formal estiver de fato invalidada, mantendo pesos.
+Todas as nove tarefas são Task, milestones v0.8.0 (#243–#245), v0.9.0 (#246–#249) e v1.0.0-rc.1 (#250–#251), parent #32, assignee byetevinn, Wave 5. Fora do denominador (weight null, sem novos SP), pois desdobram critérios já ponderados. #1 fecha por último. #175 fica no backlog futuro, sem dependência de release. Não criar duplicatas nem reabrir entregas sem finding comprovado. Se critério de entrega fechada falhar, registrar em tarefa corretiva vinculada, corrigir e reconciliar aceite; reabrir somente quando a conclusão formal estiver de fato invalidada, mantendo pesos.
 
 ## Fluxo de execução e gates
+
+Pré-requisito: [DEVOPS v0.7.0](../quality/devops-01-plan.md), #260 aceita; #243 depende de #260. Nenhuma A20 antes da autorização de nova missão. Ver [versionamento](../governance/versioning.md).
 
 1. **G1 inventário** (#243): comparar fontes, integridade, baseline, lacunas e conflitos. Não importar antes de compreender a diferença.
 2. **G2 histórico** (#244–#245): consolidar em cópia, corrigir identidade/proveniência, recuperar todo histórico verificável, idempotência e fila de lacunas. Não aceitar mera implementação de coletor como dados recuperados.

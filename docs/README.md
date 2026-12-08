@@ -18,3 +18,7 @@
 - [Regras de negócio aprovadas](product/v1-business-rules.md) · [Plano mestre](product/a20-execution-plan.md) · [Recuperação histórica](product/historical-recovery.md) · [Sincronização incremental](product/incremental-sync.md) · [Aceite e release](product/v1-acceptance.md).
 
 Planejamento: [`roadmap.md`](roadmap.md) (progresso ponderado, melhorias transversais). Contribuição: [`../CONTRIBUTING.md`](../CONTRIBUTING.md). Segurança: [`../SECURITY.md`](../SECURITY.md).
+
+## Engenharia e releases
+
+- [Política CI/CD](quality/ci-cd-policy.md) · [Plano DEVOPS](quality/devops-01-plan.md) · [Benchmark](quality/ci-benchmark.md) · [Versionamento](governance/versioning.md).
