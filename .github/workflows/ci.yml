@@ -88,10 +88,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - if: needs.classify.outputs.profile == 'FAST' && github.event_name != 'push'
+        env:
+          BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
         run: pnpm check:changed
       - if: needs.classify.outputs.profile == 'STANDARD' && github.event_name != 'push' && matrix.node == 24
+        env:
+          BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
         run: pnpm check:affected
       - if: needs.classify.outputs.profile == 'STANDARD' && github.event_name != 'push' && matrix.node == 22
+        env:
+          BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
         run: pnpm test:affected
       - if: needs.classify.outputs.profile == 'FULL' || github.event_name == 'push'
         run: pnpm check:full

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 
-export type GitDiffMode = 'range' | 'staged' | 'working';
+export type GitDiffMode = 'range' | 'staged' | 'working' | 'local-union';
 
 const ZERO_SHA = /^0+$/;
 
@@ -39,8 +39,8 @@ function runGit(args: string[], cwd?: string): string {
 }
 
 /**
- * Lists changed paths for `staged`, `working`, or commit `range`.
- * Returns `null` on missing/zero/invalid refs or git failures (triggers FULL fallback).
+ * Lists changed paths for `staged`, `working`, `local-union` (merge-base..HEAD + staged + unstaged + untracked),
+ * or commit `range`. Returns `null` on missing/zero/invalid refs or git failures (triggers FULL fallback).
  */
 export function listGitChangedPaths(
   mode: GitDiffMode,
@@ -56,6 +56,27 @@ export function listGitChangedPaths(
       const untracked = runGit(['ls-files', '--others', '--exclude-standard', '-z'], options.cwd);
       const extra = untracked.split('\0').filter((s) => s.length > 0);
       return [...new Set([...parseNameStatusZ(tracked), ...extra])];
+    }
+    if (mode === 'local-union') {
+      const baseRef = options.base ?? 'origin/main';
+      const mergeBase = runGit(['merge-base', baseRef, 'HEAD'], options.cwd).trim();
+      if (!mergeBase) return null;
+      const committed = runGit(
+        ['diff', '--name-status', '-z', '-M', mergeBase, 'HEAD'],
+        options.cwd,
+      );
+      const staged = runGit(['diff', '--cached', '--name-status', '-z', '-M'], options.cwd);
+      const unstaged = runGit(['diff', '--name-status', '-z', '-M'], options.cwd);
+      const untracked = runGit(['ls-files', '--others', '--exclude-standard', '-z'], options.cwd);
+      const extra = untracked.split('\0').filter((s) => s.length > 0);
+      return [
+        ...new Set([
+          ...parseNameStatusZ(committed),
+          ...parseNameStatusZ(staged),
+          ...parseNameStatusZ(unstaged),
+          ...extra,
+        ]),
+      ];
     }
     const { base, head, cwd } = options;
     if (!base || !head || ZERO_SHA.test(base) || ZERO_SHA.test(head)) return null;

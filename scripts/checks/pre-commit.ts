@@ -7,6 +7,7 @@ const CODE_EXT = /\.(ts|tsx|js|mjs|cjs)$/;
 const EXEMPT_LINES = [/pnpm-lock\.yaml$/, /\.generated\./];
 const PRETTIER_EXT = /\.(ts|tsx|js|mjs|cjs|json|md|yml|yaml|css|html)$/;
 const ESLINT_EXT = /\.(ts|tsx|js|mjs|cjs)$/;
+const MAX_TEXT_BYTES = 2_000_000;
 
 export interface StagedEntry {
   status: string;
@@ -26,7 +27,7 @@ export function listStagedEntries(cwd = '.'): StagedEntry[] {
     const status = tokens[i++] ?? '';
     if (!status) continue;
     if (status[0] === 'R' || status[0] === 'C') {
-      i++; // skip old path
+      i++;
       const newPath = tokens[i++] ?? '';
       if (newPath) entries.push({ status: status[0], path: newPath });
     } else {
@@ -41,7 +42,8 @@ function readStagedBlob(path: string, cwd: string): Buffer | null {
   try {
     return execFileSync('git', ['show', `:0:${path}`], {
       cwd,
-      maxBuffer: 4 * 1024 * 1024,
+      maxBuffer: 8 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
     });
   } catch {
     return null;
@@ -59,11 +61,17 @@ export function runStagedPreCommit(cwd = '.'): { ok: boolean; errors: string[] }
 
   for (const { path } of entries) {
     const buf = readStagedBlob(path, cwd);
-    if (!buf) continue;
-    const text = buf.toString('utf8');
+    if (!buf) {
+      errors.push(`${path}: não foi possível ler blob staged (fail-closed)`);
+      continue;
+    }
 
-    const leaks = findContentLeaks(path, text);
-    errors.push(...leaks);
+    const isBinary = buf.includes(0);
+    const isTooLarge = buf.byteLength > MAX_TEXT_BYTES;
+    const text = isBinary || isTooLarge ? '' : buf.toString('utf8');
+
+    errors.push(...findContentLeaks(path, text));
+    if (isBinary || isTooLarge) continue;
 
     if (CODE_EXT.test(path) && !EXEMPT_LINES.some((r) => r.test(path))) {
       const lines = text.split('\n').length;

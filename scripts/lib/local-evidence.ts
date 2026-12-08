@@ -11,28 +11,51 @@ export interface EvidenceReceipt {
 }
 
 const CACHE_DIR = '.cache/byetevinn-checks';
-const BASE_CONFIG_FILES = ['pnpm-lock.yaml', 'package.json', 'tsconfig.json', 'tsconfig.base.json'];
+const CLASSIFIER_VERSION = '1.0.0';
+const NON_CACHEABLE_COMMANDS = new Set(['full', 'release']);
+const BASE_CONFIG_FILES = [
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'package.json',
+  'tsconfig.json',
+  'tsconfig.base.json',
+  'vitest.config.ts',
+];
 
-function safeHead(root: string): string {
+function gitCapture(args: string[], root: string): string | null {
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], {
+    return execFileSync('git', args, {
       cwd: root,
       encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
+    });
   } catch {
-    return 'no-head';
+    return null;
   }
 }
 
+/**
+ * Computes a fail-closed SHA-256 fingerprint covering runtime, HEAD, git index/status,
+ * global configs, and relevant file contents. Returns `null` if git/file inspection fails.
+ */
 export function computeInputFingerprint(
   root: string,
   command: string,
   relevantPaths: readonly string[],
-): string {
+): string | null {
+  if (NON_CACHEABLE_COMMANDS.has(command)) return null;
+
+  const head = gitCapture(['rev-parse', 'HEAD'], root);
+  const status = gitCapture(['status', '--porcelain=v1', '-z'], root);
+  const lsTree = gitCapture(['ls-files', '-s', '-z'], root);
+  if (head === null || status === null || lsTree === null) return null;
+
   const hash = createHash('sha256');
-  hash.update(`${command}\0${process.version}\0${process.platform}\0${process.arch}\0`);
-  hash.update(`${safeHead(root)}\0`);
+  hash.update(
+    `${command}\0${CLASSIFIER_VERSION}\0${process.version}\0${process.platform}\0${process.arch}\0`,
+  );
+  hash.update(`${head.trim()}\0${status}\0${lsTree}\0`);
 
   const files = [...new Set([...BASE_CONFIG_FILES, ...relevantPaths])].sort();
   for (const rel of files) {
@@ -42,7 +65,7 @@ export function computeInputFingerprint(
       try {
         hash.update(readFileSync(abs));
       } catch {
-        hash.update('UNREADABLE');
+        return null;
       }
     } else {
       hash.update('MISSING');
@@ -55,9 +78,16 @@ export function computeInputFingerprint(
 export function readValidEvidence(
   root: string,
   command: string,
-  fingerprint: string,
+  fingerprint: string | null,
 ): EvidenceReceipt | null {
-  if (process.env['CI'] === 'true' || process.env['BYETEVINN_NO_CACHE'] === '1') return null;
+  if (
+    !fingerprint ||
+    NON_CACHEABLE_COMMANDS.has(command) ||
+    process.env['CI'] === 'true' ||
+    process.env['BYETEVINN_NO_CACHE'] === '1'
+  ) {
+    return null;
+  }
   const file = join(root, CACHE_DIR, `${command.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
   if (!existsSync(file)) return null;
   try {
@@ -72,10 +102,10 @@ export function readValidEvidence(
 export function writeEvidence(
   root: string,
   command: string,
-  fingerprint: string,
+  fingerprint: string | null,
   durationMs: number,
 ): void {
-  if (process.env['CI'] === 'true') return;
+  if (!fingerprint || NON_CACHEABLE_COMMANDS.has(command) || process.env['CI'] === 'true') return;
   const dir = join(root, CACHE_DIR);
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${command.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
