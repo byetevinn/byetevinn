@@ -4,6 +4,17 @@ Histórico de releases do BYETEVINN. Versões seguem a [política SemVer](docs/g
 
 ## Unreleased
 
+## v0.7.1 - 2026-12-08
+
+Rodada corretiva de hardening DEVOPS (`COR-01..COR-05` / `#270–#274`, findings `F01–F09`; escopo V1 preservado em `210/221 SP` / `35/37` entregas).
+
+- Registro da milestone `v0.7.1` (#7), reconciliação de `#253–#260` e remoção de hardcode de issues no DAG ([#276](https://github.com/byetevinn/byetevinn/pull/276)).
+- Fronteira confiável e gate fail-closed (`COR-01` / `#270`): `planDigest` SHA-256, validação de `baseSha`, `headSha`, ancestralidade git, bloqueio do caso sintético da auditoria e execução de classificador/gate a partir da `base.sha` protegida ([#277](https://github.com/byetevinn/byetevinn/pull/277)).
+- Fingerprint seguro, plano único e classificação (`COR-02` / `#271`): desativação de cache em `full`/`release`, fingerprint com árvore/status/index git e verificação pós-execução, união local `local-union`, detecção de ciclos no grafo, mapeamento de scripts transversais e `pre-commit` fail-closed ([#278](https://github.com/byetevinn/byetevinn/pull/278)).
+- CD protegido e eliminação de CI redundante na `main` (`COR-03` / `#272`): `deploy-pages.yml` vinculado a `workflow_run` (`ci` verde em `push` `main`), bloqueio de SHA atrás do topo da `main`, `isDashboardDeployEligible(null) === true` e checkpoint `FULL` determinístico a cada 5 merges `STANDARD` ([#279](https://github.com/byetevinn/byetevinn/pull/279)).
+- Paralelismo DAG pnpm nativo, suíte `test:e2e:affected`, declaração de `@byetevinn/svg-renderer` em `devDependencies` do dashboard e provas reais `FAST` (39s) e `STANDARD` (2m39s) (`COR-04` / `#273`, [#280](https://github.com/byetevinn/byetevinn/pull/280), [#281](https://github.com/byetevinn/byetevinn/pull/281), [#283](https://github.com/byetevinn/byetevinn/pull/283), [#282](https://github.com/byetevinn/byetevinn/pull/282)).
+- Homologação final, deploy real do GitHub Pages com smoke de produção e pré-release `v0.7.1` (`COR-05` / `#274`).
+
 ## v0.7.0 - 2026-12-08
 
 Pré-lançamento de engenharia eficiente (DEVOPS `#253–#260`; escopo V1 preservado em 221 SP / 37 entregas).
