@@ -1,7 +1,7 @@
 # AGENTS.md — Regras operacionais do projeto
 
 Consulta **obrigatória** antes de qualquer tarefa, por humanos e agentes.
-Fonte de verdade do escopo: issues do repositório e roadmap mestre (#1). Não recriar planejamento nem duplicar issues.
+Fonte de verdade do escopo: issues do repositório e roadmap mestre (#1). Não recriar planejamento nem duplicar issues. Para a A20/v1.0.0, consultar obrigatoriamente [regras de negócio aprovadas](docs/product/v1-business-rules.md), [plano mestre](docs/product/a20-execution-plan.md) e [aceite](docs/product/v1-acceptance.md). O mantenedor/orquestração decide regras de negócio, escopo, autorização, arquitetura funcional e aceite; agentes executam e escolhem detalhes técnicos dentro dessas regras. Não iniciar execução da A20 antes do prompt mestre explícito.
 
 ## 1. Autonomia
 
@@ -85,7 +85,7 @@ Nunca inventar dados. Distinguir zero observado, indisponível, incompleto, parc
 
 ## 11. Status e fechamento de issues
 
-Toda nova tarefa aprovada vira issue (ou critério em issue existente) **antes** da implementação, com `byetevinn`, tipo nativo (`Task`/`Feature`/`Bug`), milestone `v1.0.0`, onda/domínio, prioridade, peso Fibonacci e `parent`/`blocked_by` via Relationships (API `sub_issues` e `dependencies/blocked_by`, DAG acíclico). Ciclo nativo: `Backlog` → `Todo` → `In progress` → `In review` → `Done` (somente com aceite, merge e evidência comprovada) ou `Not planned` / `Duplicate` (com motivo e vínculo original). Não usar labels para status; não fechar `#131–#134` apenas pelo merge de PR parcial. Novo finding: corrigir na issue existente se for escopo; senão criar issue complementar vinculada ao roadmap (evitando duplicação).
+Toda nova tarefa aprovada vira issue (ou critério em issue existente) **antes** da implementação, com `byetevinn`, tipo nativo (`Task`/`Feature`/`Bug`), milestone `v1.0.0`, onda/domínio, prioridade, peso Fibonacci e `parent`/`blocked_by` via Relationships (API `sub_issues` e `dependencies/blocked_by`, DAG acíclico). Ciclo nativo: `Backlog` → `Todo` → `In progress` → `In review` → `Done` (somente com aceite, merge e evidência comprovada) ou `Not planned` / `Duplicate` (com motivo e vínculo original). Não usar labels para status; não fechar `#131–#134` apenas pelo merge de PR parcial. Novo finding: corrigir na issue existente se for escopo; senão criar issue complementar vinculada ao roadmap (evitando duplicação). Exceção de peso aprovada: subtarefas corretivas A20 #243–#251 desdobram #32 e não somam novos SP; continuam com critérios de aceite obrigatórios.
 
 ## 12. Definition of Done
 
@@ -100,7 +100,7 @@ Toda nova tarefa aprovada vira issue (ou critério em issue existente) **antes**
 
 Controle ponderado por **issue** (escala Fibonacci `1/2/3/5/8/13` de complexidade relativa, nunca horas, linhas ou tokens), com configuração versionada e validada em `docs/governance/roadmap-config.json` e `pnpm roadmap:validate`:
 
-- **Denominador v2**: 36 entregas ponderadas (32 EPs `#2–#33` + 4 incrementais `#131–#134`), total **213 SP**. A epic `#1` e a histórica transversal `#64` ficam fora do denominador.
+- **Denominador v2 vigente**: 37 entregas ponderadas (32 EPs `#2–#33` + 4 incrementais `#131–#134` + `#162`), total **221 SP**. Baseline inicial de 36/213 preservada. Epic `#1`, transversais `#64/#167` e subtarefas A20 `#243–#251` (parent #32) ficam fora do denominador, com peso nulo. #175 é evolução futura, fora da v1.0.0.
 - **Baseline formal v2 (04/12/2026)**: **85 SP** formalmente aceitos (`14/36` entregas = **39,91%**), com **128 SP** restantes. Preservar **48,00%** (`14/32` pelos pesos antigos por frente) apenas como baseline histórica da metodologia v1, sem comparação direta nem retroatividade.
 - **Regras de contagem**: contam somente issues com conclusão formal (`Done` / fechada por `completed`, nunca `not_planned`/`duplicate`). Alterações de escopo/peso somam apenas o delta aprovado e são registradas com data e motivo. Sem GitHub Projects; campos personalizados nativos ficam em fallback no corpo/config/labels até autorização específica do mantenedor. Ver `docs/roadmap.md` e `docs/governance/roadmap-v2.md`.
 
@@ -136,7 +136,7 @@ Vale para **todos** os workspaces atuais e futuros e para todos os agentes; não
 - **Testes — colocação híbrida**: testes unitários e de componentes ficam em `tests/` **dentro do domínio/feature** (`src/<domínio>/tests/*.test.ts[x]`), irmã da implementação; nunca misturados com arquivos de implementação; nome `tests/` (não `__tests__/`); sem pastas vazias; helpers específicos ficam no mesmo `tests/`. Integração transversal em `<workspace>/tests/integration/`, E2E (Playwright, `*.spec.ts[x]`, config própria) em `<workspace>/tests/e2e/`, fixtures e helpers compartilhados em `<workspace>/tests/fixtures/` e `tests/helpers/`. Não espelhar `src/` numa árvore global de testes nem criar workspace global de testes.
 - **Build**: builds excluem `**/tests/**`, `*.test.*`, `*.spec.*`; typecheck inclui `src` e `tests`; suporte exclusivo de testes não pode ser importado por código de produção nem entrar em `dist` ou no bundle (`verify:build` falha se `dist` contiver testes). Fixtures de desenvolvimento/preview têm API explícita e isolada e são sempre identificadas como sintéticas.
 - **Limites**: 300 linhas (implementação) e 400 (testes, incluindo `tests/**`, `.spec.*`).
-- **Docs** em `docs/{architecture,data,decisions,design,governance,guides,quality,security}` com índice em `docs/README.md` (caminhos estáveis: `docs/roadmap.md`, `docs/decisions/`). **Scripts** em `scripts/{bench,checks,diagnostics,lib,tests}`; comandos `pnpm` são estáveis.
+- **Docs** em `docs/{architecture,data,decisions,design,governance,guides,product,quality,security}` com índice em `docs/README.md` (caminhos estáveis: `docs/roadmap.md`, `docs/decisions/`). **Scripts** em `scripts/{bench,checks,diagnostics,lib,tests}`; comandos `pnpm` são estáveis.
 - Mudanças estruturais usam `git mv`, ficam em PRs separados de mudanças de lógica e preservam o histórico.
 
 ## 18. Engenharia visual e skills de design

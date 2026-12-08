@@ -13,4 +13,8 @@
 | [Segurança](security/)         | [Privacidade](security/privacy.md) · [Autenticação e permissões](security/auth.md) · [Advisory i18next](security/i18next-advisory.md)                                                                                                      |
 | [Design](design/)              | [Design System](design/design-system.md) · [Direção visual](../DESIGN.md) · [Skills de engenharia visual](design/agent-skills.md) · [Divulgação progressiva](design/progressive-disclosure.md) · [Séries agrupadas e separadas](design/grouped-visualization.md) · [Conteúdo profissional (preview)](design/profile-content.md) · [Mapeamento dos READMEs](preview/README-mapping.md) |
 
+## Produto — v1.0.0 / A20
+
+- [Regras de negócio aprovadas](product/v1-business-rules.md) · [Plano mestre](product/a20-execution-plan.md) · [Recuperação histórica](product/historical-recovery.md) · [Sincronização incremental](product/incremental-sync.md) · [Aceite e release](product/v1-acceptance.md).
+
 Planejamento: [`roadmap.md`](roadmap.md) (progresso ponderado, melhorias transversais). Contribuição: [`../CONTRIBUTING.md`](../CONTRIBUTING.md). Segurança: [`../SECURITY.md`](../SECURITY.md).

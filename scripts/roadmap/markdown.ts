@@ -60,6 +60,12 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '',
     '## Caminho crítico e dependências principais',
     '',
+    ...(config.items.some((i) => i.number === 243)
+      ? [
+          'A20 — [plano mestre de conclusão](product/a20-execution-plan.md), [regras aprovadas](product/v1-business-rules.md) e [aceite](product/v1-acceptance.md). Nove subtarefas de #32, sem SP adicionais; #175 permanece evolução futura.',
+        ]
+      : []),
+    '',
     '```mermaid',
     'flowchart LR',
     '  I7["#7 Credenciais/Autorização (needs:maintainer)"] --> I3["#3 Viabilidade API"]',
@@ -79,6 +85,13 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '  I28["#28 Exportação e navegação"] --> I162',
     '  I134 --> I162',
     '  I162 --> I32',
+    ...config.items
+      .filter((i) => i.parent === 32)
+      .flatMap((i) => [
+        `  I${i.number}["#${i.number} A20.${String(i.number - 242).padStart(2, '0')}"]`,
+        ...i.blockedBy.map((d) => `  I${d} --> I${i.number}`),
+      ]),
+    ...(config.items.some((i) => i.number === 251) ? ['  I251 --> I32'] : []),
     '  I32 --> I33["#33 Release v1.0.0"]',
     '```',
     '',
@@ -110,11 +123,11 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '1. **#7** — Definir autorização por fonte/finalidade e credenciais de produção (`docs/security/auth.md`); coleta local própria não autoriza publicação ou terceiros.',
     '2. **#9** — Escolher a licença do projeto.',
     '3. **#20** — Confirmar dados/conteúdo profissional público.',
-    '4. **#32 e #33** — Homologação final, ativação de automação (Wave 04 desativada) e release `v1.0.0`.',
+    '4. **#32 e #33** — Homologação final, comprovação operacional da automação e release `v1.0.0`.',
     '',
     '## Consolidação técnica e ampliação do escopo',
     '',
-    'Consultar estados, PRs e dependências da tabela acima. Comparação existente permanece na #26/#28; dados locais na #134; evolução multidimensional na #162. A homologação global #32 sucede o aceite individual. Nenhuma ativação de produção antecipada.',
+    'Consultar estados, PRs e dependências da tabela acima. Comparação existente permanece na #26/#28; dados locais na #134; evolução multidimensional na #162. A homologação global #32 sucede o aceite individual. A20 exige validação da produção existente, sem declarar aceite antes das evidências.',
   );
 
   return lines.join('\n') + '\n';

@@ -1,5 +1,7 @@
 # Privacidade
 
+> A20: [RN12](../product/v1-business-rules.md) complementa esta política sem relaxar gates de segurança. A projeção account-first autorizada e o calendário oficial público independente já são a direção aprovada; as descrições históricas de etapas/limites abaixo devem ser reconciliadas com a implementação comprovada. Nenhuma autorização adicional decorre deste registro.
+
 O repositório é público; privacidade por padrão. Permissão técnica de leitura **não** implica autorização de divulgação.
 
 ## Contrato público (`packages/contracts`)
