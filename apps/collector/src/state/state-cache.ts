@@ -19,14 +19,38 @@ import {
   type StoredEvent,
 } from '@byetevinn/storage';
 import type { Authorization } from '../collectors/types.js';
+import {
+  isAccountSourceClassEligible,
+  type SourceClassPolicy,
+} from '../collectors/github/account-classify.js';
+
+/** Fail-closed filter for `account:*` events in `public` aggregated mode. */
+export function accountEventFilter(
+  policy: SourceClassPolicy | undefined,
+): ((e: EventLike) => boolean) | undefined {
+  if (!policy) return undefined;
+  return (e) =>
+    !e.sourceId.startsWith('account:') || isAccountSourceClassEligible(e.sourceClass, policy);
+}
 
 const CACHE = 'indexes/day-state.json';
 const LAYOUT = 2;
 
 /** Private digest of the disclosure allowlist: the list itself never reaches the public dataset. */
-export const authFingerprint = (a: Authorization, authorized: boolean): string =>
+export const authFingerprint = (
+  a: Authorization,
+  authorized: boolean,
+  sourceClassPolicy?: SourceClassPolicy,
+): string =>
   createHash('sha256')
-    .update(JSON.stringify([[...a.collect].sort(), [...a.disclose].sort(), authorized]))
+    .update(
+      JSON.stringify([
+        [...a.collect].sort(),
+        [...a.disclose].sort(),
+        authorized,
+        sourceClassPolicy ?? null,
+      ]),
+    )
     .digest('hex');
 
 interface Cache {
@@ -38,8 +62,11 @@ interface Cache {
   days: Array<[string, unknown]>;
 }
 
-const toEvents = (xs: readonly StoredEvent[], disclosed: ReadonlySet<string>): EventLike[] =>
-  selectDisclosable(parseEvents([...xs]), disclosed);
+const toEvents = (
+  xs: readonly StoredEvent[],
+  disclosed: ReadonlySet<string>,
+  eventFilter?: (e: EventLike) => boolean,
+): EventLike[] => selectDisclosable(parseEvents([...xs]), disclosed, eventFilter);
 
 /** Months (UTC) whose partitions can hold events of the given SP days (a SP day spans two UTC days). */
 function monthsFor(days: ReadonlySet<string>): { fromYm: string; toYm: string } | null {
@@ -62,6 +89,7 @@ export async function loadDayState(
   methodologyVersion: string,
   baseGeneration: number,
   delta: readonly Delta[],
+  eventFilter?: (e: EventLike) => boolean,
 ): Promise<{ state: DayState; rebuilt: boolean }> {
   const raw = await fs.read(CACHE);
   let cache: Cache | null = null;
@@ -83,22 +111,24 @@ export async function loadDayState(
     const before = toEvents(
       delta.flatMap((d) => (d.before ? [d.before] : [])),
       disclosed,
+      eventFilter,
     );
     const after = toEvents(
       delta.flatMap((d) => (d.after ? [d.after] : [])),
       disclosed,
+      eventFilter,
     );
     const days = new Set<string>();
     [...before, ...after].forEach((e) => daysOf(e).forEach((d) => days.add(d)));
     const range = monthsFor(days);
     if (range) {
-      const all = toEvents(await store.loadEvents(range), disclosed);
+      const all = toEvents(await store.loadEvents(range), disclosed, eventFilter);
       state = incrementalAggregate(state, days, (ds) =>
         all.filter((e) => daysOf(e).some((d) => ds.has(d))),
       );
     }
   } else {
-    state = fullAggregate(toEvents(await store.loadEvents(), disclosed));
+    state = fullAggregate(toEvents(await store.loadEvents(), disclosed, eventFilter));
     rebuilt = true;
   }
   const next: Cache = {
@@ -110,6 +140,33 @@ export async function loadDayState(
   };
   await fs.writeAtomic(CACHE, canonical(next));
   return { state, rebuilt };
+}
+
+/** Computes fingerprint and loads/rebuilds the disclosable day state for a pipeline run. */
+export async function loadPipelineDayState(
+  fs: StateFs,
+  store: Store,
+  cfg: {
+    authorization: Authorization;
+    authorized: boolean;
+    methodologyVersion: string;
+    sourceClassPolicy?: SourceClassPolicy;
+  },
+  baseGeneration: number,
+  deltas: readonly Delta[],
+): Promise<{ state: DayState; rebuilt: boolean; fingerprint: string }> {
+  const fingerprint = authFingerprint(cfg.authorization, cfg.authorized, cfg.sourceClassPolicy);
+  const { state, rebuilt } = await loadDayState(
+    fs,
+    store,
+    cfg.authorization.disclose,
+    fingerprint,
+    cfg.methodologyVersion,
+    baseGeneration,
+    deltas,
+    accountEventFilter(cfg.sourceClassPolicy),
+  );
+  return { state, rebuilt, fingerprint };
 }
 
 /** Clones state, caches, and publication artifacts into an isolated memory filesystem for dry-run. */

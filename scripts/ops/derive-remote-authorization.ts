@@ -13,11 +13,12 @@ function main(): number {
       in: { type: 'string' },
       out: { type: 'string' },
       'ack-official': { type: 'boolean', default: false },
+      'account-aggregates': { type: 'boolean', default: false },
     },
   });
   if (!values.in || !values.out) {
     console.error(
-      'usage: derive-remote-authorization --in <local authorization.json> --out <new private file> [--ack-official]',
+      'usage: derive-remote-authorization --in <local authorization.json> --out <new private file> [--ack-official] [--account-aggregates]',
     );
     return 64;
   }
@@ -30,6 +31,7 @@ function main(): number {
       JSON.parse(readFileSync(values.in, 'utf8')),
       {
         acknowledgeOfficial: values['ack-official'] === true,
+        allowAccountAggregates: values['account-aggregates'] === true,
       },
     );
     writeFileSync(values.out, `${JSON.stringify(auth)}\n`, { mode: 0o600, flag: 'wx' });

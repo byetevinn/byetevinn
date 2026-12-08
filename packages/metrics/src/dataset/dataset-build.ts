@@ -42,12 +42,38 @@ export interface BuildInput {
   granularity?: PublicDataset['granularity'];
 }
 
-/** Authorization first: collection-only events are dropped before any aggregation. */
+function nativeIdOf(id: string): string {
+  const idx = id.lastIndexOf(':');
+  return idx === -1 ? id : id.slice(idx + 1);
+}
+
+/**
+ * Authorization first: collection-only and filtered events are dropped, then deduplicated across
+ * sources (`repo:` vs `account:`) by stable `(kind, nativeId)` keeping richer `repo:` metadata
+ * (such as code-volume stats) and newer `updatedAt`.
+ */
 export function selectDisclosable(
   events: readonly EventLike[],
   disclosed: ReadonlySet<string>,
+  eventFilter?: (e: EventLike) => boolean,
 ): EventLike[] {
-  return events.filter((e) => disclosed.has(e.sourceId));
+  const byIdentity = new Map<string, EventLike>();
+  for (const e of events) {
+    if (!disclosed.has(e.sourceId)) continue;
+    if (eventFilter && !eventFilter(e)) continue;
+    const key = `${e.kind}:${nativeIdOf(e.id)}`;
+    const prev = byIdentity.get(key);
+    if (!prev) {
+      byIdentity.set(key, e);
+      continue;
+    }
+    const prevRepo = prev.sourceId.startsWith('repo:');
+    const nextRepo = e.sourceId.startsWith('repo:');
+    if ((nextRepo && !prevRepo) || (nextRepo === prevRepo && e.updatedAt > prev.updatedAt)) {
+      byIdentity.set(key, e);
+    }
+  }
+  return [...byIdentity.values()];
 }
 
 export interface Built {

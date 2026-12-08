@@ -5,6 +5,8 @@ type Auth = ReturnType<typeof AuthorizationFileSchema.parse>;
 export interface DeriveOptions {
   /** Explicit acknowledgement of the official-calendar limitation (never implied). */
   acknowledgeOfficial?: boolean;
+  /** Explicit opt-in to disclose verified, non-identifying account-first aggregates (`purpose: public`). */
+  allowAccountAggregates?: boolean;
 }
 
 export interface DeriveSummary {
@@ -30,7 +32,8 @@ export function deriveRemoteAuthorization(
 ): { auth: Auth; summary: DeriveSummary } {
   const local = AuthorizationFileSchema.parse(input);
   if (!local.authorized) throw new DeriveError('local authorization is not authorized');
-  const keep = (k: string): boolean => !k.startsWith('account:');
+  const keepAccount = opts.allowAccountAggregates === true && local.accountActivity === true;
+  const keep = (k: string): boolean => keepAccount || !k.startsWith('account:');
   const collect = local.collect.filter(keep);
   const disclose = local.disclose.filter(keep);
   if (disclose.some((k) => !collect.includes(k)))
@@ -57,7 +60,8 @@ export function deriveRemoteAuthorization(
     purpose: 'public',
     accountActivity: false,
     discloseOwnPrivateAggregates: privateRepos > 0,
-    authorizedOrgs: [],
+    discloseAccountAggregates: keepAccount && disclose.some((k) => k.startsWith('account:')),
+    authorizedOrgs: keepAccount ? local.authorizedOrgs : [],
   };
   AuthorizationFileSchema.parse(auth);
   return {

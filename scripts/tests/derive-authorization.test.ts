@@ -70,4 +70,23 @@ describe('deriveRemoteAuthorization (fail-closed)', () => {
       /account:|local-only|\/x/,
     );
   });
+
+  it('preserves account-first aggregated opt-in when allowAccountAggregates is requested', () => {
+    const { auth, summary } = deriveRemoteAuthorization(base, {
+      acknowledgeOfficial: true,
+      allowAccountAggregates: true,
+    });
+    expect(auth).toMatchObject({
+      purpose: 'public',
+      accountActivity: false,
+      dailyGranularity: false,
+      officialAggregate: 'acknowledged',
+      discloseOwnPrivateAggregates: true,
+      discloseAccountAggregates: true,
+      authorizedOrgs: ['some-org'],
+    });
+    expect(auth.collect).toContain('account:me');
+    expect(auth.disclose).toContain('account:me');
+    expect(summary.dropped.account).toBe(0);
+  });
 });
