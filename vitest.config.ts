@@ -18,5 +18,8 @@ export default defineConfig({
       },
     ],
   },
-  test: { include: ['{apps,packages,scripts}/**/*.test.{ts,tsx}'] },
+  test: {
+    include: ['{apps,packages,scripts}/**/*.test.{ts,tsx}'],
+    maxWorkers: process.env['CI'] ? 2 : 4,
+  },
 });
