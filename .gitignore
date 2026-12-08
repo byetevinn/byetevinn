@@ -22,3 +22,5 @@ playwright-report/
 generated/
 # Evidências locais de homologação visual (screenshots sintéticas; nunca versionadas)
 .evidence/
+# Cache local determinístico de evidências de verificação
+.cache/

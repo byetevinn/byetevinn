@@ -1,7 +1,18 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { classifyRepository, type ClassificationPlan } from './classify-ci.ts';
+import {
+  computeInputFingerprint,
+  readValidEvidence,
+  writeEvidence,
+} from '../lib/local-evidence.ts';
+import { buildWorkspaceGraph } from '../lib/workspace-graph.ts';
+
+type CheckMode = 'auto' | 'changed' | 'affected' | 'full' | 'release' | 'test-affected';
 
 /** Order matters: build before typecheck (workspace types resolve to dist). */
-const STEPS: Array<[string, string[]]> = [
+const FULL_STEPS: Array<[string, string[]]> = [
   ['format', ['format:check']],
   ['lint', ['lint']],
   ['build', ['build']],
@@ -18,12 +29,119 @@ const STEPS: Array<[string, string[]]> = [
   ['roadmap', ['roadmap:validate']],
 ];
 
-for (const [name, args] of STEPS) {
+function runPnpm(name: string, args: string[], env?: NodeJS.ProcessEnv): void {
   console.log(`\n==> ${name}`);
-  const res = spawnSync('pnpm', args, { stdio: 'inherit', shell: process.platform === 'win32' });
+  const res = spawnSync('pnpm', args, {
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+    env: env ? { ...process.env, ...env } : process.env,
+  });
   if (res.status !== 0) {
     console.error(`\ncheck falhou na etapa: ${name}`);
     process.exit(res.status ?? 1);
   }
 }
-console.log('\npnpm check OK');
+
+function runSteps(steps: Array<[string, string[]]>): void {
+  for (const [name, args] of steps) runPnpm(name, args);
+}
+
+function resolvePlan(): ClassificationPlan {
+  const working = classifyRepository({ mode: 'working' });
+  if (working.changedPaths.length > 0) return working;
+  return classifyRepository({ mode: 'range', base: 'origin/main', head: 'HEAD' });
+}
+
+function runProportional(
+  mode: Exclude<CheckMode, 'full' | 'release'>,
+  plan: ClassificationPlan,
+): void {
+  const existingChanged = plan.changedPaths.filter((p) => existsSync(p));
+  const graph = buildWorkspaceGraph('.');
+
+  if (mode === 'test-affected') {
+    const dirs = plan.affectedWorkspaces
+      .map((name) => graph?.get(name)?.dir)
+      .filter((d): d is string => Boolean(d));
+    if (dirs.length === 0) {
+      console.log('test:affected — nenhum workspace afetado; nada a executar.');
+      return;
+    }
+    runPnpm('test:affected', ['exec', 'vitest', 'run', ...dirs]);
+    return;
+  }
+
+  if (plan.profile === 'FAST') {
+    if (existingChanged.length > 0)
+      runPnpm('format:changed', ['exec', 'prettier', '--check', ...existingChanged]);
+    runSteps([
+      ['lines', ['check:lines']],
+      ['privacy', ['check:privacy']],
+      ['links', ['check:links']],
+    ]);
+    if (plan.runRoadmapChecks) {
+      runPnpm('roadmap', ['roadmap:validate']);
+      runPnpm('roadmap:test', ['exec', 'vitest', 'run', 'scripts/tests/roadmap-v2.test.ts']);
+    }
+    return;
+  }
+
+  if (existingChanged.length > 0) {
+    runPnpm('format:changed', ['exec', 'prettier', '--check', ...existingChanged]);
+    const lintable = existingChanged.filter((p) => /\.(ts|tsx|js|mjs|cjs)$/.test(p));
+    if (lintable.length > 0) runPnpm('lint:changed', ['exec', 'eslint', ...lintable]);
+  }
+  for (const ws of plan.buildOrderWorkspaces) runPnpm(`build:${ws}`, ['--filter', ws, 'build']);
+  for (const ws of plan.affectedWorkspaces)
+    runPnpm(`typecheck:${ws}`, ['--filter', ws, 'typecheck']);
+  const dirs = plan.affectedWorkspaces
+    .map((name) => graph?.get(name)?.dir)
+    .filter((d): d is string => Boolean(d));
+  if (dirs.length > 0) runPnpm('test:affected', ['exec', 'vitest', 'run', ...dirs]);
+  runSteps([
+    ['lines', ['check:lines']],
+    ['privacy', ['check:privacy']],
+    ['workflows', ['check:workflows']],
+    ['version', ['check:version']],
+  ]);
+}
+
+const arg = (process.argv[2] ?? 'auto') as CheckMode;
+const mode: CheckMode = process.env['CI'] === 'true' && arg === 'auto' ? 'full' : arg;
+const root = resolve('.');
+const startedAt = Date.now();
+
+if (mode === 'release') {
+  runSteps(FULL_STEPS);
+  runPnpm('version:release', ['check:version', '--release', '--check-tag']);
+  runPnpm('dashboard:prod-build', ['--filter', '@byetevinn/dashboard', 'build'], {
+    VITE_BASE_PATH: '/byetevinn/',
+    VITE_PREVIEW_FIXTURE: '',
+  });
+  runPnpm('verify-build:prod', ['verify:build']);
+  console.log('\npnpm check:release OK');
+  process.exit(0);
+}
+
+const plan = mode === 'full' ? null : resolvePlan();
+const effectiveMode = plan?.profile === 'FULL' && mode !== 'test-affected' ? 'full' : mode;
+const relevant = plan ? plan.changedPaths : [];
+const fingerprint = computeInputFingerprint(root, effectiveMode, relevant);
+const cached = readValidEvidence(root, effectiveMode, fingerprint);
+
+if (cached) {
+  console.log(
+    `check (${effectiveMode}): reutilizando evidência local válida (${fingerprint.slice(0, 12)})`,
+  );
+  process.exit(0);
+}
+
+if (effectiveMode === 'full' || !plan) {
+  runSteps(FULL_STEPS);
+} else {
+  console.log(`check (${effectiveMode}): perfil ${plan.profile} (${plan.reason})`);
+  runProportional(effectiveMode, plan);
+}
+
+writeEvidence(root, effectiveMode, fingerprint, Date.now() - startedAt);
+console.log(`\npnpm check (${effectiveMode}) OK`);
