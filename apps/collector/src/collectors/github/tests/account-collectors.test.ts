@@ -104,6 +104,58 @@ describe('account-first Search collectors', () => {
     expect(out.events.map((e) => e.id)).toEqual(['commit.authored:global:sha-org-commit']);
   });
 
+  it('enriches eligible account commits with bounded code stats and skips third-party private', async () => {
+    const detailCalls: string[] = [];
+    const transport: Transport = async (req) => {
+      if (req.url === '/search/commits') {
+        return ok({
+          total_count: 3,
+          incomplete_results: false,
+          items: [
+            {
+              sha: 'sha-1',
+              repository: { full_name: 'my-org/app', private: true },
+              commit: { message: 'feat: one', author: { date: '2026-03-01T10:00:00Z' } },
+              author: { login: 'me' },
+              committer: { login: 'me' },
+            },
+            {
+              sha: 'sha-2',
+              repository: { full_name: 'my-org/app', private: true },
+              commit: { message: 'feat: two', author: { date: '2026-03-01T11:00:00Z' } },
+              author: { login: 'me' },
+              committer: { login: 'me' },
+            },
+            {
+              sha: 'sha-priv-3p',
+              repository: { full_name: 'other/priv', private: true },
+              commit: { message: 'feat: priv', author: { date: '2026-03-01T12:00:00Z' } },
+              author: { login: 'me' },
+              committer: { login: 'me' },
+            },
+          ],
+        });
+      }
+      detailCalls.push(req.url);
+      return ok({
+        stats: { additions: 10, deletions: 2 },
+        files: [{ filename: 'src/index.ts', additions: 10, deletions: 2 }],
+      });
+    };
+    const out = await drain(
+      (c) =>
+        accountCommitsCollector(c, {
+          ...opts({ authorizedOrgLogins: new Set(['my-org']) }),
+          enrichCodeStats: { methodologyVersion: 'v1', maxPerRun: 1 },
+        }),
+      transport,
+    );
+    expect(detailCalls).toEqual(['/repos/my-org/app/commits/sha-1']);
+    expect(out.events.find((e) => e.id.endsWith('sha-1'))?.code?.adjAdded).toBe(10);
+    expect(out.events.find((e) => e.id.endsWith('sha-2'))?.code).toBeUndefined();
+    expect(out.events.find((e) => e.id.endsWith('sha-priv-3p'))?.code).toBeUndefined();
+  });
+
   it('records an explicit gap when an indivisible <=1s window still hits search-limit or incomplete', async () => {
     const transport: Transport = async () =>
       ok({ total_count: 1200, incomplete_results: true, items: [] });

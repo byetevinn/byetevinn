@@ -64,6 +64,14 @@ describe('code filters', () => {
       excluded: false,
       rule: 'handwritten-sql-migrations',
     });
+    expect(isExcluded('db/backup-dump.sql')).toEqual({
+      excluded: true,
+      rule: 'sql-dumps',
+    });
+    expect(isExcluded('var/prod.dump.gz')).toEqual({
+      excluded: true,
+      rule: 'sql-dumps',
+    });
   });
   it('sums raw and adjusted separately with a version and never adds binary files', () => {
     const s = codeStats([

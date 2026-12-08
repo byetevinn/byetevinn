@@ -18,7 +18,13 @@ import {
 import { canonical, commitFiles, sha256, type StateFs, type TxnFiles } from '@byetevinn/storage';
 import { effectivePrevious, readInvalidation } from './disclosure.js';
 import { ensureSeal } from './seal.js';
-import { buildCodeVolumeEvidence, EVIDENCE_FILE, type PersistedEvidence } from './evidence.js';
+import {
+  buildCodeVolumeEvidence,
+  EVIDENCE_FILE,
+  readEvidence,
+  type CodeEventRef,
+  type PersistedEvidence,
+} from './evidence.js';
 import { randomBytes } from 'node:crypto';
 import type { AnchorStore } from './anchor.js';
 import {
@@ -70,6 +76,7 @@ export interface PublishInput {
   bootstrap?: boolean | undefined;
   /** Durable reference outside the state directory (see anchor.ts). */
   anchor?: AnchorStore | undefined;
+  codeEvents?: readonly (CodeEventRef & { id: string })[] | undefined;
   dryRun: boolean;
 }
 
@@ -96,7 +103,11 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   const prevHashes = prior?.hashes ?? null;
   // The gate's history is what was EFFECTIVELY disclosed (or may have been: pending push), never a
   // merely approved candidate. A different authorization/methodology, or an invalidation, invalidates it.
-  const [eff, invalidation] = await Promise.all([effectivePrevious(i.fs), readInvalidation(i.fs)]);
+  const [eff, invalidation, prevEvidence] = await Promise.all([
+    effectivePrevious(i.fs),
+    readInvalidation(i.fs),
+    readEvidence(i.fs),
+  ]);
   const gatePrevious =
     eff === null
       ? ('first-publication' as const)
@@ -161,7 +172,7 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   let lastPersistedEvidence: PersistedEvidence | null = null;
   const run = (changed: boolean): PublicDataset => {
     const candidate = candidateFor(changed);
-    const ev = buildCodeVolumeEvidence(candidate, i.state);
+    const ev = buildCodeVolumeEvidence(candidate, i.state, prevEvidence, i.codeEvents);
     lastPersistedEvidence = ev.persisted;
     return publishDataset(
       candidate,
