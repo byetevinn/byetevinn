@@ -149,15 +149,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(JSON.stringify({ confirmed: true }));
     process.exit(0);
   }
+  const signalSecret =
+    process.env['PUBLIC_SIGNAL_SECRET'] ?? process.env['BYETEVINN_SIGNAL_SECRET'];
   const out = await runPrivateDetect({
     login: values.login ?? 'byetevinn',
     cacheFile,
     ...(process.env['SOURCE_READ_TOKEN'] !== undefined && {
       token: process.env['SOURCE_READ_TOKEN'],
     }),
-    ...(process.env['BYETEVINN_SIGNAL_SECRET'] !== undefined && {
-      signalSecret: process.env['BYETEVINN_SIGNAL_SECRET'],
-    }),
+    ...(signalSecret !== undefined && { signalSecret }),
   });
   console.log(JSON.stringify(out));
 }

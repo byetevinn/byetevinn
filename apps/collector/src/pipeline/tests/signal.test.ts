@@ -128,4 +128,67 @@ describe('opaque detector signal', () => {
       }),
     ).toEqual({ dispatch: false, pendingDispatch: true, reason: 'daily-cap' });
   });
+
+  it('enforces combined durable cooldown and 12/day quota across public and private origins', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bv-signal-quota-'));
+    try {
+      let t = Date.parse('2026-12-08T01:00:00Z');
+      const now = () => t;
+      const secret = 'test-signal-secret-0123456789abcdef';
+      const fs = openStateFs(dir, { BYETEVINN_STATE_BACKEND: 'sqlite' });
+
+      const s1 = createOpaqueSignal({ now, secret, origin: 'public-detector' });
+      const r1 = await consumeOpaqueSignal(fs, s1, {
+        now,
+        secret,
+        requireHmac: true,
+        enforceQuota: true,
+      });
+      expect(r1).toMatchObject({ ok: true, dispatchesToday: 1 });
+
+      // Private signal within 15 min cooldown is rejected without incrementing daily count
+      t += 5 * 60 * 1000;
+      const s2 = createOpaqueSignal({ now, secret, origin: 'private-detector' });
+      expect(
+        await consumeOpaqueSignal(fs, s2, { now, secret, requireHmac: true, enforceQuota: true }),
+      ).toEqual({ ok: false, reason: 'cooldown' });
+
+      // Advance past cooldown and exhaust combined 12/day quota alternating origins
+      for (let i = 2; i <= 12; i++) {
+        t += 16 * 60 * 1000;
+        const origin = i % 2 === 0 ? 'private-detector' : 'public-detector';
+        const sig = createOpaqueSignal({ now, secret, origin });
+        const res = await consumeOpaqueSignal(fs, sig, {
+          now,
+          secret,
+          requireHmac: true,
+          enforceQuota: true,
+        });
+        expect(res).toMatchObject({ ok: true, dispatchesToday: i });
+      }
+
+      // 13th signal on the same UTC day hits daily-cap
+      t += 16 * 60 * 1000;
+      const s13 = createOpaqueSignal({ now, secret, origin: 'private-detector' });
+      expect(
+        await consumeOpaqueSignal(fs, s13, { now, secret, requireHmac: true, enforceQuota: true }),
+      ).toEqual({ ok: false, reason: 'daily-cap' });
+
+      // Next UTC day resets daily quota
+      t = Date.parse('2026-12-09T00:05:00Z');
+      const nextDay = createOpaqueSignal({ now, secret, origin: 'public-detector' });
+      expect(
+        await consumeOpaqueSignal(fs, nextDay, {
+          now,
+          secret,
+          requireHmac: true,
+          enforceQuota: true,
+        }),
+      ).toMatchObject({ ok: true, dispatchesToday: 1 });
+
+      await fs.close?.();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

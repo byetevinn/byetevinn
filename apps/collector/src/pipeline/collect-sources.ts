@@ -1,5 +1,7 @@
-import type { Checkpoint, Delta, Store } from '@byetevinn/storage';
+import type { Checkpoint, Delta, StateFs, Store } from '@byetevinn/storage';
 import type { Collector, Gap, PipelineSource } from '../collectors/types.js';
+import type { SourceClassPolicy } from '../collectors/github/account-classify.js';
+import { recoverAccountSources } from './account-recovery.js';
 import { reconcileSource, type ReconcileTotals } from './reconcile.js';
 import { backfillSource, syncSource, type Outcome, type RunCtx } from './runner.js';
 import { mapPool, mergeReconcileTotals } from './runner-support.js';
@@ -13,6 +15,8 @@ export interface CollectBatchOptions {
   reconcileDays?: number | undefined;
   initialDays?: number | undefined;
   overlapHours?: number | undefined;
+  fs?: StateFs | undefined;
+  sourceClassPolicy?: SourceClassPolicy | undefined;
 }
 
 export interface CollectBatchResult {
@@ -69,6 +73,16 @@ export async function collectSources(
       deltas.push(...hit.out.delta);
       gaps.push(...hit.out.gaps);
     }
+  }
+  if (opts.mode !== 'backfill' && opts.fs) {
+    const rec = await recoverAccountSources(
+      opts.fs,
+      ctx,
+      opts.collectors,
+      opts.eligible,
+      opts.sourceClassPolicy,
+    );
+    deltas.push(...rec.deltas);
   }
   return { outcomes, deltas, gaps, ...(reconcile && { reconcile }) };
 }

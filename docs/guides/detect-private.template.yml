@@ -1,14 +1,20 @@
 # Template para o repositório PRIVADO de estado (NUNCA copiar para o repositório público).
 # Requer no repositório privado:
-#   secrets.SOURCE_READ_TOKEN        (PAT read-only para /users/<login>/events)
-#   secrets.BYETEVINN_SIGNAL_SECRET  (HMAC >= 16 chars para anti-replay)
+#   secrets.SOURCE_READ_TOKEN      (PAT read-only para /users/<login>/events)
+#   secrets.PUBLIC_SIGNAL_SECRET   (HMAC >= 16 chars para anti-replay, mesmo segredo do receptor)
+#   secrets.STATE_DISPATCH_TOKEN   (PAT mínimo com permissão de repository_dispatch como ator byetevinn)
+#   vars.BYETEVINN_CODE_SHA        (SHA imutável de 40 hex da main de byetevinn/byetevinn)
 #   vars.BYETEVINN_PRIVATE_DETECT_ENABLED == 'true'
+#
+# ATENÇÃO DE CUSTO (GitHub Free = 2000 min/mês em repo privado):
+# NÃO habilitar cron '*/15 * * * *' em repositório privado (~2880 runs/mês excede a franquia gratuita).
+# Para cadência sem custo, usar `detect-public.yml` (grátis no repo público) + fallback 6h em `collect-publish.yml`.
 name: detect-private
 
 on:
-  schedule:
-    - cron: '*/15 * * * *'
   workflow_dispatch:
+  # schedule:
+  #   - cron: '*/15 * * * *' # Somente com orçamento pago/dedicado aprovado
 
 permissions:
   contents: read
@@ -20,17 +26,24 @@ concurrency:
 jobs:
   detect:
     name: detect-private
-    if: vars.BYETEVINN_PRIVATE_DETECT_ENABLED == 'true'
+    if: github.event.repository.private == true && vars.BYETEVINN_PRIVATE_DETECT_ENABLED == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    env:
+      CODE_REF: ${{ vars.BYETEVINN_CODE_SHA }}
     steps:
+      - name: Validar SHA imutável
+        run: |
+          [[ "$CODE_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "BYETEVINN_CODE_SHA deve ser SHA imutável de 40 hex"; exit 64; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: byetevinn/byetevinn
-          ref: main
+          ref: ${{ env.CODE_REF }}
           persist-credentials: false
           path: runner
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: runner/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -49,28 +62,32 @@ jobs:
         working-directory: runner
         env:
           SOURCE_READ_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
-          BYETEVINN_SIGNAL_SECRET: ${{ secrets.BYETEVINN_SIGNAL_SECRET }}
+          PUBLIC_SIGNAL_SECRET: ${{ secrets.PUBLIC_SIGNAL_SECRET }}
         run: |
           [ -n "$SOURCE_READ_TOKEN" ] || { echo "SOURCE_READ_TOKEN ausente"; exit 1; }
-          [ -n "$BYETEVINN_SIGNAL_SECRET" ] || { echo "BYETEVINN_SIGNAL_SECRET ausente"; exit 1; }
+          [ -n "$PUBLIC_SIGNAL_SECRET" ] || { echo "PUBLIC_SIGNAL_SECRET ausente"; exit 1; }
           out=$(pnpm exec tsx scripts/ops/detect-private.ts --login byetevinn --cache ../.cache/private-probe.json)
           dispatch=$(node -e "const d=JSON.parse(process.argv[1]); console.log(d.dispatch ? 'true' : 'false');" "$out")
           reason=$(node -e "const d=JSON.parse(process.argv[1]); console.log(d.reason);" "$out")
           echo "dispatch=$dispatch" >> "$GITHUB_OUTPUT"
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
           if [ "$dispatch" = "true" ]; then
-            node -e "const d=JSON.parse(process.argv[1]); console.log(JSON.stringify(d.signal));" "$out" > ../.cache/private-signal.json
+            node -e "const d=JSON.parse(process.argv[1]); console.log(JSON.stringify({event_type:'metrics-private-signal',client_payload:d.signal}));" "$out" > ../.cache/private-signal.json
           fi
           echo "probe: dispatch=$dispatch reason=$reason"
-      - name: Verificar sinal anti-replay e disparar coleta privada (single-writer)
+      - name: Disparar sinal opaco autenticado (repository_dispatch para collect-publish.yml)
         if: steps.probe.outputs.dispatch == 'true'
         working-directory: runner
         env:
-          GH_TOKEN: ${{ github.token }}
-          BYETEVINN_SIGNAL_SECRET: ${{ secrets.BYETEVINN_SIGNAL_SECRET }}
+          DISPATCH_TOKEN: ${{ secrets.STATE_DISPATCH_TOKEN }}
         run: |
-          gh workflow run collect-and-publish.yml --repo "${{ github.repository }}" \
-            -f signal="$(cat ../.cache/private-signal.json)"
+          [ -n "$DISPATCH_TOKEN" ] || { echo "STATE_DISPATCH_TOKEN ausente"; exit 1; }
+          curl -sfS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $DISPATCH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/dispatches" \
+            -d @../.cache/private-signal.json
           rm -f ../.cache/private-signal.json
           pnpm exec tsx scripts/ops/detect-private.ts --confirm --cache ../.cache/private-probe.json
       - name: Persistir cache do detector privado

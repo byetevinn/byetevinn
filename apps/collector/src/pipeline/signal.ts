@@ -7,6 +7,7 @@ export const SIGNAL_MAX_AGE_MS = 15 * 60 * 1000;
 export const DISPATCH_COOLDOWN_MS = 15 * 60 * 1000;
 export const MAX_DISPATCHES_PER_DAY = 12;
 export const SEEN_SIGNALS_PATH = 'signals/seen.json';
+export const DISPATCH_QUOTA_PATH = 'signals/quota.json';
 
 export const OpaqueSignalSchema = z
   .object({
@@ -52,7 +53,7 @@ export function createOpaqueSignal(
 }
 
 export type SignalVerifyResult =
-  | { ok: true; signal: OpaqueSignal }
+  | { ok: true; signal: OpaqueSignal; dispatchesToday?: number }
   | {
       ok: false;
       reason:
@@ -62,7 +63,9 @@ export type SignalVerifyResult =
         | 'replay'
         | 'bad-hmac'
         | 'missing-hmac'
-        | 'missing-secret';
+        | 'missing-secret'
+        | 'cooldown'
+        | 'daily-cap';
     };
 
 /** Verifies origin, freshness, anti-replay deduplication, and optional/required HMAC on an opaque signal. */
@@ -110,7 +113,7 @@ export function verifyOpaqueSignal(
   return { ok: true, signal: s };
 }
 
-/** Verifies an opaque signal and durably persists its ID under the F49 state lock for anti-replay. */
+/** Verifies an opaque signal, persists anti-replay ID, and optionally enforces global combined dispatch quota. */
 export async function consumeOpaqueSignal(
   fs: StateFs,
   raw: unknown,
@@ -120,6 +123,9 @@ export async function consumeOpaqueSignal(
     requireHmac?: boolean;
     maxAgeMs?: number;
     owner?: string;
+    enforceQuota?: boolean;
+    cooldownMs?: number;
+    maxDispatchesPerDay?: number;
   } = {},
 ): Promise<SignalVerifyResult> {
   const now = opts.now ?? Date.now;
@@ -148,7 +154,52 @@ export async function consumeOpaqueSignal(
     if (!res.ok) return res;
     entries.push({ id: res.signal.signalId, expiresAt: nowMs + maxAge });
     await fenced.writeAtomic(SEEN_SIGNALS_PATH, JSON.stringify(entries));
-    return res;
+    if (!opts.enforceQuota) return res;
+
+    const today = new Date(nowMs).toISOString().slice(0, 10);
+    const rawQuota = await fenced.read(DISPATCH_QUOTA_PATH);
+    let lastDispatchAtMs: number | null = null;
+    let dispatchesToday = 0;
+    if (rawQuota !== null) {
+      try {
+        const q = JSON.parse(rawQuota) as {
+          lastDispatchAtMs?: unknown;
+          dispatchWindowDate?: unknown;
+          dispatchesToday?: unknown;
+        };
+        if (typeof q.lastDispatchAtMs === 'number' && Number.isFinite(q.lastDispatchAtMs)) {
+          lastDispatchAtMs = q.lastDispatchAtMs;
+        }
+        if (
+          q.dispatchWindowDate === today &&
+          typeof q.dispatchesToday === 'number' &&
+          Number.isFinite(q.dispatchesToday)
+        ) {
+          dispatchesToday = Math.max(0, Math.floor(q.dispatchesToday));
+        }
+      } catch {
+        lastDispatchAtMs = null;
+        dispatchesToday = 0;
+      }
+    }
+    const cooldown = opts.cooldownMs ?? DISPATCH_COOLDOWN_MS;
+    if (lastDispatchAtMs !== null && nowMs - lastDispatchAtMs < cooldown) {
+      return { ok: false, reason: 'cooldown' };
+    }
+    const maxPerDay = opts.maxDispatchesPerDay ?? MAX_DISPATCHES_PER_DAY;
+    if (dispatchesToday >= maxPerDay) {
+      return { ok: false, reason: 'daily-cap' };
+    }
+    const nextCount = dispatchesToday + 1;
+    await fenced.writeAtomic(
+      DISPATCH_QUOTA_PATH,
+      JSON.stringify({
+        lastDispatchAtMs: nowMs,
+        dispatchWindowDate: today,
+        dispatchesToday: nextCount,
+      }),
+    );
+    return { ok: true, signal: res.signal, dispatchesToday: nextCount };
   });
 }
 

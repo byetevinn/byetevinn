@@ -9,7 +9,7 @@ name: private-collect-publish
 # - Recorrência (`schedule` / `repository_dispatch`): exige `BYETEVINN_AUTOMATION_ENABLED == 'true'`.
 on:
   repository_dispatch:
-    types: [metrics-public-signal]
+    types: [metrics-public-signal, metrics-private-signal]
   schedule:
     # Verificação privada leve complementar (6 h, minuto 23) para atividade exclusivamente privada dentro da franquia Free.
     - cron: '23 */6 * * *'
@@ -71,6 +71,7 @@ jobs:
       CODE_REF: ${{ vars.BYETEVINN_CODE_SHA }}
       AUTOMATION_ENABLED: ${{ vars.BYETEVINN_AUTOMATION_ENABLED }}
       MANUAL_PUBLISH_ENABLED: ${{ vars.BYETEVINN_MANUAL_PUBLISH_ENABLED }}
+      ACCOUNT_AGGREGATES_ENABLED: ${{ vars.BYETEVINN_ACCOUNT_AGGREGATES }}
     steps:
       - name: Validar entradas, SHA imutável e origem confiável
         run: |
@@ -134,8 +135,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
           BYETEVINN_SEAL_KEY: ${{ secrets.PUBLICATION_SEAL_KEY }}
           BYETEVINN_AUTHORIZATION_JSON: ${{ secrets.BYETEVINN_AUTHORIZATION_JSON }}
+          BYETEVINN_ACCOUNT_AUTHORIZATION_JSON: ${{ secrets.BYETEVINN_ACCOUNT_AUTHORIZATION_JSON }}
+          BYETEVINN_ACCOUNT_AGGREGATES: ${{ env.ACCOUNT_AGGREGATES_ENABLED }}
           BYETEVINN_STATE_SERIALIZED: '1'
         run: |
+          pnpm exec tsx scripts/ops/select-authorization.ts
+          if [ "$BYETEVINN_ACCOUNT_AGGREGATES" = "true" ]; then
+            export BYETEVINN_AUTHORIZATION_JSON="$BYETEVINN_ACCOUNT_AUTHORIZATION_JSON"
+          fi
+          unset BYETEVINN_ACCOUNT_AUTHORIZATION_JSON
           args=(--state-dir ../.private-state --budget "$BUDGET_INPUT" --anchor-file ../.private-state/anchor/publication.json --json)
           [ "$DRY_RUN_INPUT" = true ] && args+=(--dry-run)
           [ "$BOOTSTRAP_INPUT" = true ] && args+=(--bootstrap)

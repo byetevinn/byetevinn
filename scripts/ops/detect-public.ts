@@ -109,7 +109,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(JSON.stringify({ confirmed: true }));
     process.exit(0);
   }
-  const secret = process.env['BYETEVINN_SIGNAL_SECRET'];
+  const secret = process.env['PUBLIC_SIGNAL_SECRET'] ?? process.env['BYETEVINN_SIGNAL_SECRET'];
   const out = await runPublicDetect({
     login: values.login ?? 'byetevinn',
     cacheFile,
