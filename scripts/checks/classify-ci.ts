@@ -28,6 +28,8 @@ export function classifyRepository(options: {
   base?: string | undefined;
   head?: string | undefined;
   root?: string | undefined;
+  repository?: string | undefined;
+  eventName?: string | undefined;
 }): ClassificationPlan {
   const mode = options.mode ?? 'range';
   const root = options.root ?? '.';
@@ -40,6 +42,8 @@ export function classifyRepository(options: {
   return classifyChanges(changed, graph, {
     baseSha: options.base ?? null,
     headSha: options.head ?? null,
+    repository: options.repository ?? process.env['GITHUB_REPOSITORY'] ?? 'byetevinn/byetevinn',
+    eventName: options.eventName ?? process.env['GITHUB_EVENT_NAME'] ?? 'pull_request',
   });
 }
 
@@ -47,18 +51,21 @@ function parseArgs(argv: readonly string[]): {
   mode: GitDiffMode;
   base?: string | undefined;
   head?: string | undefined;
+  root?: string | undefined;
 } {
   let mode: GitDiffMode = 'range';
   let base = process.env['CI_BASE_SHA'];
   let head = process.env['CI_HEAD_SHA'];
+  let root: string | undefined;
   for (const arg of argv) {
     if (arg.startsWith('--mode=')) {
       const val = arg.slice('--mode='.length);
       if (val === 'staged' || val === 'working' || val === 'range') mode = val;
     } else if (arg.startsWith('--base=')) base = arg.slice('--base='.length);
     else if (arg.startsWith('--head=')) head = arg.slice('--head='.length);
+    else if (arg.startsWith('--root=')) root = arg.slice('--root='.length);
   }
-  return { mode, base, head };
+  return { mode, base, head, root };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -66,15 +73,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const plan = classifyRepository(args);
   const ghOut = process.env['GITHUB_OUTPUT'];
   if (ghOut) {
-    const nodeMatrix = plan.profile === 'FAST' ? '[24]' : '[22,24]';
     const lines = [
       `mode=${plan.legacyMode}`,
       `profile=${plan.profile}`,
       `run_e2e=${String(plan.runE2e)}`,
       `e2e_suite=${plan.e2eSuite}`,
       `run_node22=${String(plan.runNode22)}`,
-      `node_matrix=${nodeMatrix}`,
+      `node_matrix=${JSON.stringify(plan.nodeMatrix)}`,
       `affected=${plan.affectedWorkspaces.join(',')}`,
+      `plan_digest=${plan.planDigest}`,
       `plan=${JSON.stringify(plan)}`,
     ];
     appendFileSync(ghOut, `${lines.join('\n')}\n`, 'utf8');
