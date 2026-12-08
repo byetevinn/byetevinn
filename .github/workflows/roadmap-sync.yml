@@ -43,6 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          pnpm exec prettier --write docs/governance/roadmap-config.json docs/roadmap.md
           if [ -z "$(git status --porcelain)" ]; then
             echo "Nenhuma alteração de governança necessária."
             exit 0
@@ -51,8 +52,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           BRANCH="chore/roadmap-sync"
           git checkout -B "$BRANCH"
-          pnpm exec prettier --write docs/governance/roadmap-config.json docs/roadmap.md
           git add docs/governance/roadmap-config.json docs/roadmap.md docs/governance/roadmap-burnup.svg docs/governance/roadmap-burndown.svg
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteração de governança necessária após formatação."
+            exit 0
+          fi
           git commit -m "chore(roadmap): sincronizar estado e gráficos do roadmap"
           git push --force-with-lease origin "$BRANCH"
           OPEN_PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
