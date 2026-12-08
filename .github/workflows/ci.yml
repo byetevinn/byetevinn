@@ -23,7 +23,9 @@ jobs:
       mode: ${{ steps.cls.outputs.mode }}
       profile: ${{ steps.cls.outputs.profile }}
       run_e2e: ${{ steps.cls.outputs.run_e2e }}
+      e2e_suite: ${{ steps.cls.outputs.e2e_suite }}
       run_node22: ${{ steps.cls.outputs.run_node22 }}
+      node_matrix: ${{ steps.cls.outputs.node_matrix }}
       affected: ${{ steps.cls.outputs.affected }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,7 +45,9 @@ jobs:
             echo "mode=governance" >> "$GITHUB_OUTPUT"
             echo "profile=DRAFT" >> "$GITHUB_OUTPUT"
             echo "run_e2e=false" >> "$GITHUB_OUTPUT"
+            echo "e2e_suite=none" >> "$GITHUB_OUTPUT"
             echo "run_node22=false" >> "$GITHUB_OUTPUT"
+            echo "node_matrix=[24]" >> "$GITHUB_OUTPUT"
             echo "affected=" >> "$GITHUB_OUTPUT"
             echo "PR em rascunho (draft): jobs pesados dispensados até ready_for_review." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -59,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        node: ${{ fromJson(needs.classify.outputs.node_matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,23 +74,21 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - if: needs.classify.outputs.mode == 'governance'
-        run: |
-          pnpm format:check
-          pnpm check:links
-          pnpm check:privacy
-          pnpm check:workflows
-          pnpm roadmap:validate
-          pnpm exec vitest run scripts/tests/roadmap-v2.test.ts scripts/tests/classify-ci.test.ts
-      - if: needs.classify.outputs.mode != 'governance'
-        run: pnpm check
+      - if: needs.classify.outputs.profile == 'FAST' && github.event_name != 'push'
+        run: pnpm check:changed
+      - if: needs.classify.outputs.profile == 'STANDARD' && github.event_name != 'push' && matrix.node == 24
+        run: pnpm check:affected
+      - if: needs.classify.outputs.profile == 'STANDARD' && github.event_name != 'push' && matrix.node == 22
+        run: pnpm test:affected
+      - if: needs.classify.outputs.profile == 'FULL' || github.event_name == 'push'
+        run: pnpm check:full
 
   # Smoke visual focado (dados sintéticos de prévia): todas as áreas, EN/PT-BR, claro/escuro, 5 larguras,
   # sem overflow e contraste WCAG AA automatizado. Em PRs estritamente de governança, valida o roadmap offline.
   e2e:
     name: e2e (dashboard smoke)
     needs: classify
-    if: github.event.pull_request.draft != true
+    if: github.event.pull_request.draft != true && (needs.classify.outputs.run_e2e == 'true' || needs.classify.outputs.profile == 'FULL' || github.event_name == 'push')
     # Imagem oficial Playwright 1.65.2 (Ubuntu 24.04 Noble) fixada por digest: elimina APT repetitivo.
     # Fallback documentado em docs/quality/ci-benchmark.md caso a imagem oficial fique indisponível.
     runs-on: ubuntu-24.04
@@ -103,15 +105,14 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - if: needs.classify.outputs.mode == 'governance'
-        run: |
-          pnpm roadmap:validate
-          echo "E2E browser smoke dispensado: PR classificado estritamente como governança." >> "$GITHUB_STEP_SUMMARY"
-      - if: needs.classify.outputs.mode != 'governance'
-        run: pnpm build
+      - run: pnpm build
         env:
           VITE_PREVIEW_FIXTURE: 'true'
-      - if: needs.classify.outputs.mode != 'governance'
+      - if: needs.classify.outputs.e2e_suite == 'smoke' && github.event_name != 'push'
+        run: pnpm --filter @byetevinn/dashboard test:e2e:smoke
+        env:
+          CI: 'true'
+      - if: needs.classify.outputs.e2e_suite != 'smoke' || github.event_name == 'push'
         run: pnpm --filter @byetevinn/dashboard test:e2e
         env:
           CI: 'true'

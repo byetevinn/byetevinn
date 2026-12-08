@@ -8,7 +8,11 @@
     "preview:app": "vite preview",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test tests/e2e/smoke.spec.ts tests/e2e/areas.spec.ts tests/e2e/shell.spec.ts",
+    "test:e2e:visual": "playwright test tests/e2e/contrast.spec.ts tests/e2e/geometry.spec.ts tests/e2e/grouped-visual.spec.ts tests/e2e/tech-glass.spec.ts",
+    "test:e2e:regression": "playwright test",
+    "test:e2e:release": "playwright test"
   },
   "dependencies": {
     "@byetevinn/contracts": "workspace:*",

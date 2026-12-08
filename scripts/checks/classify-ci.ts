@@ -66,11 +66,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const plan = classifyRepository(args);
   const ghOut = process.env['GITHUB_OUTPUT'];
   if (ghOut) {
+    const nodeMatrix = plan.profile === 'FAST' ? '[24]' : '[22,24]';
     const lines = [
       `mode=${plan.legacyMode}`,
       `profile=${plan.profile}`,
       `run_e2e=${String(plan.runE2e)}`,
+      `e2e_suite=${plan.e2eSuite}`,
       `run_node22=${String(plan.runNode22)}`,
+      `node_matrix=${nodeMatrix}`,
       `affected=${plan.affectedWorkspaces.join(',')}`,
       `plan=${JSON.stringify(plan)}`,
     ];
