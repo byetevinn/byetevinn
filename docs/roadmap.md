@@ -7,7 +7,7 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 - **Progresso ponderado atual**: **95,02%** (**210 / 221 SP** Fibonacci; **35/37** entregas formalmente aceitas; **11 SP** restantes).
 - **Baseline histórica v1 (preservada para referência)**: **48,00%** (14/32). Metodologia v1 por frentes preservada apenas como referência histórica.
 - **Estrutura verificada**: **58** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **39** sub-issues diretas de #1 e **121** relações `blocked_by` acíclicas.
-- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **1** · Done: **37** · Todo: **18** · Backlog: **2**.
+- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **1** · Done: **45** · Todo: **10** · Backlog: **2**.
 
 ## Progresso por versão
 
@@ -15,7 +15,7 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 
 | Versão                                                            | Entrega                | Issues aceitas | Esforço DEVOPS |
 | ----------------------------------------------------------------- | ---------------------- | -------------: | -------------: |
-| [v0.7.0](https://github.com/byetevinn/byetevinn/milestone/2)      | Engenharia eficiente   |            0/8 |             29 |
+| [v0.7.0](https://github.com/byetevinn/byetevinn/milestone/2)      | Engenharia eficiente   |            8/8 |             29 |
 | [v0.8.0](https://github.com/byetevinn/byetevinn/milestone/3)      | Consolidação histórica |            0/3 |              — |
 | [v0.9.0](https://github.com/byetevinn/byetevinn/milestone/4)      | Indicadores e operação |            0/4 |              — |
 | [v1.0.0-rc.1](https://github.com/byetevinn/byetevinn/milestone/5) | Homologação            |            0/2 |              — |
@@ -88,14 +88,14 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 - **#249** — A20.07 — Implantar base consolidada e automação privada segura (`Todo`; deps: #247, #248).
 - **#250** — A20.08 — Homologar produto integral com dados reais (`Todo`; deps: #249).
 - **#251** — A20.09 — Reconciliar roadmap e preparar aceite final (`Todo`; deps: #250).
-- **#253** — DEVOPS-01 — Instituir versionamento SemVer e governança de releases (`Todo`).
-- **#254** — DEVOPS-02 — Estabilizar ambiente E2E (`Todo`).
-- **#255** — DEVOPS-03 — Classificador central FAST/STANDARD/FULL (`Todo`; deps: #254).
-- **#256** — DEVOPS-04 — Hooks e validações locais proporcionais (`Todo`; deps: #255).
-- **#257** — DEVOPS-05 — Gate remoto fail-closed e integração de alta frequência (`Todo`; deps: #255, #256).
-- **#258** — DEVOPS-06 — Paralelismo, cache e testes afetados (`Todo`; deps: #255, #256).
-- **#259** — DEVOPS-07 — CD condicional e eliminação de redundâncias (`Todo`; deps: #257, #258).
-- **#260** — DEVOPS-08 — Homologação de eficiência e operação multiagente (`Todo`; deps: #253, #254, #255, #256, #257, #258, #259).
+- **#253** — DEVOPS-01 — Instituir versionamento SemVer e governança de releases (`Done`).
+- **#254** — DEVOPS-02 — Estabilizar ambiente E2E (`Done`).
+- **#255** — DEVOPS-03 — Classificador central FAST/STANDARD/FULL (`Done`; deps: #254).
+- **#256** — DEVOPS-04 — Hooks e validações locais proporcionais (`Done`; deps: #255).
+- **#257** — DEVOPS-05 — Gate remoto fail-closed e integração de alta frequência (`Done`; deps: #255, #256).
+- **#258** — DEVOPS-06 — Paralelismo, cache e testes afetados (`Done`; deps: #255, #256).
+- **#259** — DEVOPS-07 — CD condicional e eliminação de redundâncias (`Done`; deps: #257, #258).
+- **#260** — DEVOPS-08 — Homologação de eficiência e operação multiagente (`Done`; deps: #253, #254, #255, #256, #257, #258, #259).
 - **#175** — Feature — Internacionalização completa em espanhol (ES): dashboard, READMEs e assets (`Backlog`).
 
 ## Caminho crítico e dependências principais
