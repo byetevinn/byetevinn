@@ -121,6 +121,7 @@ export function evaluateCheckpointCount(
   let standardCount = 0;
   let lastFullSha: string | null = null;
   let lastVerifiedMainSha: string | null = null;
+  let hasUnknownIntermediate = false;
 
   for (let i = 0; i < historyNewestFirst.length; i++) {
     const entry = historyNewestFirst[i]!;
@@ -134,11 +135,23 @@ export function evaluateCheckpointCount(
       lastFullSha = entry.sha;
       break;
     }
+    if (i > 0 && entry.profile === 'UNKNOWN') {
+      hasUnknownIntermediate = true;
+    }
     if (entry.profile === 'STANDARD') {
       standardCount++;
     }
   }
 
+  if (hasUnknownIntermediate) {
+    return {
+      checkpointDue: true,
+      standardCount,
+      lastFullSha,
+      lastVerifiedMainSha,
+      reason: 'unknown-intermediate-commit-forces-full',
+    };
+  }
   if (!lastFullSha) {
     return {
       checkpointDue: true,

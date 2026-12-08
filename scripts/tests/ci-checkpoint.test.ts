@@ -127,11 +127,19 @@ describe('true checkpoint detection and counter (A03 / A04)', () => {
     expect(cpAfter.lastFullSha).toBe('s5');
   });
 
-  it('falls back conservatively to checkpointDue when baseline history is missing', () => {
+  it('falls back conservatively to checkpointDue when baseline history is missing or has UNKNOWN intermediate commit', () => {
     const cp = evaluateCheckpointCount([
       { sha: 'c1', profile: 'FAST', fullCiSuccess: false, anyCiSuccess: true },
     ]);
     expect(cp.checkpointDue).toBe(true);
     expect(cp.lastFullSha).toBeNull();
+
+    const withUnknown = evaluateCheckpointCount([
+      { sha: 's2', profile: 'STANDARD', fullCiSuccess: false, anyCiSuccess: true },
+      { sha: 'unk', profile: 'UNKNOWN', fullCiSuccess: false, anyCiSuccess: false },
+      { sha: 'full-ok', profile: 'FULL', fullCiSuccess: true, anyCiSuccess: true },
+    ]);
+    expect(withUnknown.checkpointDue).toBe(true);
+    expect(withUnknown.reason).toBe('unknown-intermediate-commit-forces-full');
   });
 });

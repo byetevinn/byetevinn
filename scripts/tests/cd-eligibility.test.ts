@@ -107,12 +107,33 @@ describe('CD eligibility, provenance & cumulative baseline (COR-03 / R03 / A05)'
       }).ok,
     ).toBe(false);
 
-    // Manual dispatch requires both ciWorkflowConclusion and gateCheckConclusion
+    // Missing gateCheckConclusion on workflow_run
+    expect(
+      evaluateCdPreconditions({
+        pagesEnabled: true,
+        repository: 'byetevinn/byetevinn',
+        eventName: 'workflow_run',
+        workflowPath: '.github/workflows/ci.yml',
+        workflowRunId: 123,
+        workflowRunAttempt: 1,
+        workflowRunEvent: 'push',
+        workflowRunBranch: 'main',
+        workflowRunConclusion: 'success',
+        targetSha: SHA_C,
+        mainTipSha: SHA_C,
+      }).ok,
+    ).toBe(false);
+
+    // Manual dispatch requires both ciWorkflowConclusion and gateCheckConclusion + runId/attempt
     expect(
       evaluateCdPreconditions({
         pagesEnabled: true,
         repository: 'byetevinn/byetevinn',
         eventName: 'workflow_dispatch',
+        targetSha: SHA_C,
+        mainTipSha: SHA_C,
+        workflowRunId: 123,
+        workflowRunAttempt: 1,
         ciWorkflowConclusion: 'failure',
         gateCheckConclusion: 'success',
       }).ok,

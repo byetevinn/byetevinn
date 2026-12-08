@@ -44,6 +44,7 @@ function normalInput(overrides: Partial<MergeGuardInput> = {}): MergeGuardInput 
       conclusion: 'success',
       gateConclusion: 'success',
       requiredJobsAndStepsOk: true,
+      testedTreeBoundToRun: true,
     },
     ...overrides,
   };
@@ -98,6 +99,25 @@ describe('deterministic merge guard (R01 / A02)', () => {
     const otherRepo = evaluateMergeGuard(normalInput({ headRepoFullName: 'other/byetevinn' }));
     expect(otherRepo.status).toBe('REVIEW_REQUIRED');
     expect(otherRepo.autoMergeAllowed).toBe(false);
+
+    const unboundTree = evaluateMergeGuard(
+      normalInput({
+        ciRun: {
+          id: 12345,
+          attempt: 1,
+          workflowPath: '.github/workflows/ci.yml',
+          headSha: HEAD,
+          status: 'completed',
+          conclusion: 'success',
+          gateConclusion: 'success',
+          requiredJobsAndStepsOk: true,
+          testedTreeBoundToRun: false,
+        },
+      }),
+    );
+    expect(unboundTree.status).toBe('REVIEW_REQUIRED');
+    expect(unboundTree.command).toBeNull();
+    expect(unboundTree.autoMergeAllowed).toBe(false);
   });
 
   it.each([
@@ -131,6 +151,7 @@ describe('deterministic merge guard (R01 / A02)', () => {
           conclusion: 'success',
           gateConclusion: 'success',
           requiredJobsAndStepsOk: false,
+          testedTreeBoundToRun: true,
         },
       },
     ],

@@ -77,6 +77,7 @@ export interface MergeGuardInput {
     conclusion: string | null;
     gateConclusion: string | null;
     requiredJobsAndStepsOk: boolean;
+    testedTreeBoundToRun: boolean;
   };
   allowedAuthors?: readonly string[] | undefined;
 }
@@ -185,7 +186,8 @@ export function evaluateMergeGuard(input: MergeGuardInput): MergeGuardResult {
       ? ['<unavailable-or-empty-diff>']
       : [...new Set(changed.filter((p) => isTrustSurfacePath(p)))].sort();
 
-  const reviewRequired = !isInternalRepo || trustPaths.length > 0;
+  const unprovenRunBinding = !ci.testedTreeBoundToRun;
+  const reviewRequired = !isInternalRepo || trustPaths.length > 0 || unprovenRunBinding;
   if (!isInternalRepo) {
     reasons.push(
       `external or non-matching head repository (${input.headRepoFullName ?? 'unknown'}) requires independent review`,
@@ -194,6 +196,11 @@ export function evaluateMergeGuard(input: MergeGuardInput): MergeGuardResult {
   if (trustPaths.length > 0) {
     reasons.push(
       `trust-surface or unknown paths require independent review: ${trustPaths.join(', ')}`,
+    );
+  }
+  if (unprovenRunBinding) {
+    reasons.push(
+      'tested merge-tree cannot be unambiguously bound to CI run/attempt without run receipt (conservative REVIEW_REQUIRED)',
     );
   }
 

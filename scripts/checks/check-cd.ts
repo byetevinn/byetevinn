@@ -95,18 +95,38 @@ const rawDeployments =
 const deployments: DeploymentRecord[] = rawDeployments.map((d) => {
   const statuses =
     ghJson<Array<{ state: string }>>(`repos/${repo}/deployments/${d.id}/statuses?per_page=5`) ?? [];
-  const ciForDeploy = ghJson<{
-    workflow_runs: Array<{ path: string; status: string; conclusion: string | null }>;
-  }>(`repos/${repo}/actions/runs?head_sha=${d.sha}&per_page=10`);
-  const verifiedDeployRun = Boolean(
-    ciForDeploy?.workflow_runs.some(
-      (r) =>
-        (r.path === '.github/workflows/deploy-pages.yml' ||
-          r.path === '.github/workflows/ci.yml') &&
-        r.status === 'completed' &&
-        r.conclusion === 'success',
-    ),
-  );
+  const deployRuns = ghJson<{
+    workflow_runs: Array<{
+      id: number;
+      run_attempt: number;
+      path: string;
+      head_branch: string;
+      head_sha: string;
+      status: string;
+      conclusion: string | null;
+    }>;
+  }>(`repos/${repo}/actions/runs?head_sha=${d.sha}&branch=main&per_page=10`);
+
+  let verifiedDeployRun = false;
+  for (const r of deployRuns?.workflow_runs ?? []) {
+    if (
+      r.path !== '.github/workflows/deploy-pages.yml' ||
+      r.head_branch !== 'main' ||
+      r.head_sha !== d.sha ||
+      r.status !== 'completed' ||
+      r.conclusion !== 'success'
+    ) {
+      continue;
+    }
+    const jobs = ghJson<{
+      jobs: Array<{ name: string; status: string; conclusion: string | null }>;
+    }>(`repos/${repo}/actions/runs/${r.id}/attempts/${r.run_attempt || 1}/jobs?per_page=10`);
+    const deployJob = jobs?.jobs.find((j) => j.name === 'deploy');
+    if (deployJob?.status === 'completed' && deployJob.conclusion === 'success') {
+      verifiedDeployRun = true;
+      break;
+    }
+  }
   return {
     id: d.id,
     sha: d.sha,

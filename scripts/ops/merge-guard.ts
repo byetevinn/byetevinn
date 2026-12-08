@@ -122,16 +122,43 @@ if (ciRun) {
   const gateJob = byName.get('gate');
   gateConclusion = gateJob?.conclusion ?? null;
 
-  const clsJob = byName.get('classify');
-  const n24Job = byName.get('check (node 24)');
-  const hasStep = (job: typeof n24Job, prefix: string): boolean =>
-    Boolean(job?.steps?.some((s) => s.name.startsWith(prefix) && s.conclusion === 'success'));
-  const clsOk = clsJob?.status === 'completed' && clsJob.conclusion === 'success';
-  const n24Ok =
-    n24Job?.status === 'completed' &&
-    n24Job.conclusion === 'success' &&
-    hasStep(n24Job, 'Run pnpm check:');
-  requiredJobsAndStepsOk = Boolean(clsOk && n24Ok);
+  const hasStep = (job: typeof gateJob, exact: string): boolean =>
+    Boolean(
+      job?.status === 'completed' &&
+      job.conclusion === 'success' &&
+      job.steps?.some((s) => s.name === exact && s.conclusion === 'success'),
+    );
+
+  const clsOk = hasStep(byName.get('classify'), 'Classify repository changes');
+  const n24 = byName.get('check (node 24)');
+  const n22 = byName.get('check (node 22)');
+  const e2e = byName.get('e2e (dashboard smoke)');
+  const gateOk = hasStep(gateJob, 'Evaluate fail-closed gate');
+  const n24Tree = hasStep(n24, 'Checkout tested SHA and verify tree');
+
+  if (clsOk && gateOk && n24Tree) {
+    if (hasStep(n24, 'Run pnpm check:changed')) {
+      requiredJobsAndStepsOk = true;
+    } else if (hasStep(n24, 'Run pnpm check:full')) {
+      requiredJobsAndStepsOk =
+        hasStep(n22, 'Checkout tested SHA and verify tree') &&
+        hasStep(n22, 'Run pnpm check:full') &&
+        hasStep(e2e, 'Checkout tested SHA and verify tree') &&
+        hasStep(e2e, 'Run pnpm build (fixture)') &&
+        hasStep(e2e, 'Run pnpm test:e2e');
+    } else if (hasStep(n24, 'Run pnpm check:affected')) {
+      const n22Ok =
+        hasStep(n22, 'Checkout tested SHA and verify tree') &&
+        hasStep(n22, 'Run pnpm test:affected');
+      const e2eOk =
+        Boolean(e2e) &&
+        hasStep(e2e, 'Checkout tested SHA and verify tree') &&
+        hasStep(e2e, 'Run pnpm build (fixture)') &&
+        (hasStep(e2e, 'Run pnpm test:e2e:affected') || hasStep(e2e, 'Run pnpm test:e2e'));
+      // Without reading classify's plan output, only mark proven when E2E also ran and succeeded.
+      requiredJobsAndStepsOk = n22Ok && e2eOk;
+    }
+  }
 }
 
 const gateCheck = protection.required_status_checks?.checks?.find((c) => c.context === 'gate');
@@ -176,6 +203,8 @@ const result = evaluateMergeGuard({
     conclusion: ciRun?.conclusion ?? null,
     gateConclusion,
     requiredJobsAndStepsOk,
+    // GitHub pulls/{pr}.merge_commit_sha is not cryptographically bound to ciRun without a run receipt.
+    testedTreeBoundToRun: false,
   },
 });
 

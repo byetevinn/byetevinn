@@ -114,7 +114,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (plan.eventName === 'push' && plan.headSha) {
     const pushHeadSha = plan.headSha;
     const cp = resolveMainCheckpointViaApi(plan.repository, root, pushHeadSha, plan.profile);
-    if (
+    if (!cp.lastVerifiedMainSha && plan.profile !== 'FULL') {
+      plan = classifyChanges(null, buildWorkspaceGraph(root), {
+        baseSha: plan.baseSha,
+        headSha: plan.headSha,
+        testedSha: plan.testedSha,
+        testedTreeSha: plan.testedTreeSha,
+        policyRevision: plan.policyRevision,
+        baseRef: plan.baseRef,
+        repository: plan.repository,
+        eventName: 'push',
+      });
+    } else if (
       cp.lastVerifiedMainSha &&
       cp.lastVerifiedMainSha !== plan.baseSha &&
       plan.profile !== 'FULL'

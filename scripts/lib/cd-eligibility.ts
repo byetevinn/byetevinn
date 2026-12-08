@@ -61,13 +61,8 @@ export function selectLastSuccessfulDeployment(
     if (d.environment !== 'github-pages') continue;
     if (!SHA_RE.test(d.sha) || ZERO_SHA.test(d.sha)) continue;
     if (d.latestStatus !== 'success') continue;
-    if (
-      d.creatorLogin !== undefined &&
-      (!d.creatorLogin || !ALLOWED_DEPLOY_CREATORS.has(d.creatorLogin))
-    ) {
-      continue;
-    }
-    if (d.verifiedDeployRun === false) continue;
+    if (!d.creatorLogin || !ALLOWED_DEPLOY_CREATORS.has(d.creatorLogin)) continue;
+    if (d.verifiedDeployRun !== true) continue;
     if (!isAncestor(d.sha)) continue;
     return d;
   }
@@ -103,15 +98,13 @@ export function evaluateCdPreconditions(input: CdGateCheck): { ok: boolean; reas
   if (input.repository !== 'byetevinn/byetevinn') {
     return { ok: false, reason: `unexpected repository: ${input.repository}` };
   }
-  if (input.mainTipSha !== undefined) {
-    if (!SHA_RE.test(input.mainTipSha) || ZERO_SHA.test(input.mainTipSha)) {
-      return { ok: false, reason: 'main tip SHA is empty or invalid' };
-    }
-    if (input.targetSha && input.targetSha !== input.mainTipSha) {
-      return { ok: false, reason: 'target SHA is behind origin/main (stale deploy blocked)' };
-    }
+  if (!input.targetSha || !SHA_RE.test(input.targetSha) || ZERO_SHA.test(input.targetSha)) {
+    return { ok: false, reason: 'target SHA is empty or invalid' };
   }
-  if (input.isTipOfMain === false) {
+  if (!input.mainTipSha || !SHA_RE.test(input.mainTipSha) || ZERO_SHA.test(input.mainTipSha)) {
+    return { ok: false, reason: 'main tip SHA is empty or invalid' };
+  }
+  if (input.targetSha !== input.mainTipSha || input.isTipOfMain === false) {
     return { ok: false, reason: 'target SHA is behind origin/main (stale deploy blocked)' };
   }
 
@@ -148,13 +141,24 @@ export function evaluateCdPreconditions(input: CdGateCheck): { ok: boolean; reas
     ) {
       return { ok: false, reason: 'missing valid CI workflow_run id or attempt' };
     }
-    if (input.gateCheckConclusion !== undefined && input.gateCheckConclusion !== 'success') {
+    if (input.gateCheckConclusion !== 'success') {
       return {
         ok: false,
-        reason: `CI run gate job did not succeed (${input.gateCheckConclusion})`,
+        reason: `CI run gate job did not succeed (${input.gateCheckConclusion ?? 'missing'})`,
       };
     }
   } else if (input.eventName === 'workflow_dispatch') {
+    if (
+      !input.workflowRunId ||
+      input.workflowRunId < 1 ||
+      !input.workflowRunAttempt ||
+      input.workflowRunAttempt < 1
+    ) {
+      return {
+        ok: false,
+        reason: 'manual dispatch requires verified CI workflow run id and attempt',
+      };
+    }
     if (input.ciWorkflowConclusion !== 'success') {
       return {
         ok: false,
