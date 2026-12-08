@@ -3,6 +3,7 @@ name: ci
 # CI de PRs e da main. Sem secrets de coleta e com permissões mínimas (ADR 0005).
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
 
@@ -10,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,6 +21,10 @@ jobs:
     timeout-minutes: 5
     outputs:
       mode: ${{ steps.cls.outputs.mode }}
+      profile: ${{ steps.cls.outputs.profile }}
+      run_e2e: ${{ steps.cls.outputs.run_e2e }}
+      run_node22: ${{ steps.cls.outputs.run_node22 }}
+      affected: ${{ steps.cls.outputs.affected }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,13 +35,25 @@ jobs:
           node-version: 24
       - id: cls
         env:
+          IS_DRAFT: ${{ github.event.pull_request.draft || false }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: node --experimental-strip-types scripts/checks/classify-ci.ts
+        run: |
+          if [ "$IS_DRAFT" = "true" ]; then
+            echo "mode=governance" >> "$GITHUB_OUTPUT"
+            echo "profile=DRAFT" >> "$GITHUB_OUTPUT"
+            echo "run_e2e=false" >> "$GITHUB_OUTPUT"
+            echo "run_node22=false" >> "$GITHUB_OUTPUT"
+            echo "affected=" >> "$GITHUB_OUTPUT"
+            echo "PR em rascunho (draft): jobs pesados dispensados até ready_for_review." >> "$GITHUB_STEP_SUMMARY"
+          else
+            node --experimental-strip-types scripts/checks/classify-ci.ts
+          fi
 
   check:
     name: check (node ${{ matrix.node }})
     needs: classify
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -69,6 +86,7 @@ jobs:
   e2e:
     name: e2e (dashboard smoke)
     needs: classify
+    if: github.event.pull_request.draft != true
     # Imagem oficial Playwright 1.65.2 (Ubuntu 24.04 Noble) fixada por digest: elimina APT repetitivo.
     # Fallback documentado em docs/quality/ci-benchmark.md caso a imagem oficial fique indisponível.
     runs-on: ubuntu-24.04
@@ -97,3 +115,29 @@ jobs:
         run: pnpm --filter @byetevinn/dashboard test:e2e
         env:
           CI: 'true'
+
+  gate:
+    name: gate
+    needs: [classify, check, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Evaluate fail-closed gate
+        env:
+          IS_DRAFT: ${{ github.event.pull_request.draft || false }}
+          CLS_RESULT: ${{ needs.classify.result }}
+          CLS_PROFILE: ${{ needs.classify.outputs.profile }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          RUN_E2E: ${{ needs.classify.outputs.run_e2e }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          IS_EXTERNAL_PR: ${{ github.event.pull_request.head.repo.fork || false }}
+        run: node --experimental-strip-types scripts/checks/ci-gate.ts
