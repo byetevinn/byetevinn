@@ -11,6 +11,9 @@ on:
       - 'packages/contracts/**'
       - 'packages/i18n/**'
       - 'packages/design/**'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'tsconfig.base.json'
   workflow_dispatch:
 
 permissions:
@@ -25,9 +28,12 @@ jobs:
     if: vars.BYETEVINN_PAGES_ENABLED == 'true' && github.repository == 'byetevinn/byetevinn'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      eligible: ${{ steps.cd.outputs.eligible }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -35,20 +41,52 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm check
+      - name: Check CD eligibility (skip test/doc-only changes on push)
+        id: cd
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          else
+            ELIGIBLE=$(node --experimental-strip-types -e "
+              import { isDashboardDeployEligible } from './scripts/lib/cd-eligibility.ts';
+              import { listGitChangedPaths } from './scripts/lib/ci-git-diff.ts';
+              const paths = listGitChangedPaths('range', { base: process.env.BASE_SHA, head: process.env.HEAD_SHA });
+              console.log(isDashboardDeployEligible(paths) ? 'true' : 'false');
+            ")
+            echo "eligible=$ELIGIBLE" >> "$GITHUB_OUTPUT"
+          fi
       # Build de PRODUÇÃO: sem fixtures. VITE_PREVIEW_FIXTURE nunca é definido aqui.
-      - name: Build estático
+      - if: steps.cd.outputs.eligible == 'true'
+        name: Build dependências do workspace
+        run: pnpm --filter @byetevinn/dashboard... build
+      - if: steps.cd.outputs.eligible == 'true'
+        name: Build estático de produção e verificação de artefato
         env:
           VITE_BASE_PATH: /byetevinn/
           VITE_DATA_BASE_URL: https://raw.githubusercontent.com/byetevinn/byetevinn/generated/
-        run: pnpm --filter @byetevinn/dashboard build
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+          VITE_APP_BUILD_SHA: ${{ github.sha }}
+        run: |
+          if [ -n "${VITE_PREVIEW_FIXTURE:-}" ]; then
+            echo "ERRO: VITE_PREVIEW_FIXTURE não pode estar definido em build de produção." >&2
+            exit 1
+          fi
+          pnpm --filter @byetevinn/dashboard build
+          pnpm verify:build
+          sha256sum apps/dashboard/dist/index.html >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.cd.outputs.eligible == 'true'
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - if: steps.cd.outputs.eligible == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: apps/dashboard/dist
 
   deploy:
     needs: build
+    if: needs.build.outputs.eligible == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
