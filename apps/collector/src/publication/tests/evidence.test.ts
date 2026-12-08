@@ -142,4 +142,50 @@ describe('buildCodeVolumeEvidence (per-event deltaEvents)', () => {
     expect(aligned.values[`${pk}|linesAdded`]).toBeUndefined();
     expect(aligned.contributors[`${pk}|linesAdded`]).toBeUndefined();
   });
+
+  it('accumulates small deltas against last published baseline across held snapshots', () => {
+    const refs1 = makeCodeRefs(6, 'v1');
+    const s1 = makeState(6, 100);
+    const ev1 = buildCodeVolumeEvidence(monthDataset(s1), s1, null, refs1);
+    const app1 = publishDataset(
+      monthDataset(s1),
+      { authorized: true },
+      { previous: 'first-publication', evidence: ev1.suppression },
+    );
+    const p1 = alignEvidenceToApproved(ev1.persisted, app1, null);
+
+    // Add 2 events -> held at 100, baseline periodEvents must stay at refs1
+    const refs2 = [
+      ...refs1,
+      { id: 'c-7', day: '2026-02-17', digest: 'v2' },
+      { id: 'c-8', day: '2026-02-18', digest: 'v2' },
+    ];
+    const s2 = makeState(8, 200);
+    const ev2 = buildCodeVolumeEvidence(monthDataset(s2), s2, p1, refs2);
+    const app2 = publishDataset(
+      monthDataset(s2),
+      { authorized: true },
+      { previous: app1, evidence: ev2.suppression },
+    );
+    expect(app2.periods[0]!.metrics.linesAdded?.value).toBe(100);
+    const p2 = alignEvidenceToApproved(ev2.persisted, app2, p1);
+    expect(Object.keys(p2.periodEvents![pk]!)).toHaveLength(6);
+
+    // Add 3 more events -> total delta vs p1 is 5 >= minCount -> releases 350!
+    const refs3 = [
+      ...refs2,
+      { id: 'c-9', day: '2026-02-19', digest: 'v3' },
+      { id: 'c-10', day: '2026-02-20', digest: 'v3' },
+      { id: 'c-11', day: '2026-02-21', digest: 'v3' },
+    ];
+    const s3 = makeState(11, 350);
+    const ev3 = buildCodeVolumeEvidence(monthDataset(s3), s3, p2, refs3);
+    expect(ev3.suppression.deltaEvents?.get(`${pk}|linesAdded`)).toBe(5);
+    const app3 = publishDataset(
+      monthDataset(s3),
+      { authorized: true },
+      { previous: app2, evidence: ev3.suppression },
+    );
+    expect(app3.periods[0]!.metrics.linesAdded?.value).toBe(350);
+  });
 });
