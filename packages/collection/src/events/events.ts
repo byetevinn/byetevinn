@@ -22,7 +22,13 @@ export const EVENT_KINDS = [
 
 export type EventKind = (typeof EVENT_KINDS)[number];
 
-export const SOURCE_CLASSES = ['own-personal', 'org-authorized', 'third-party', 'unknown'] as const;
+export const SOURCE_CLASSES = [
+  'own-personal',
+  'org-authorized',
+  'third-party-public',
+  'third-party',
+  'unknown',
+] as const;
 
 export type SourceClass = (typeof SOURCE_CLASSES)[number];
 

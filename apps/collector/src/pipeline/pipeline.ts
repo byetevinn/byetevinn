@@ -17,7 +17,8 @@ import { collectSources, loadCheckpoints } from './collect-sources.js';
 import { errorCode, type RunCtx } from './runner.js';
 import { serializeStoreCommits, summarizeDelta, summarizeOutcomes } from './runner-support.js';
 import type { ReconcileTotals } from './reconcile.js';
-import { authFingerprint, cloneToMemory, loadDayState } from '../state/state-cache.js';
+import { cloneToMemory, loadPipelineDayState } from '../state/state-cache.js';
+import type { SourceClassPolicy } from '../collectors/github/account-classify.js';
 import {
   createBudget,
   type Budget,
@@ -73,6 +74,8 @@ export interface PipelineConfig {
   localOnly?: boolean;
   /** Account-first local-only provenance scope (never publishable remotely). */
   activityScope?: PublicDataset['activityScope'];
+  /** Fail-closed eligibility policy for `account:*` events in `public` aggregated mode. */
+  sourceClassPolicy?: SourceClassPolicy;
   /** Emits every covered month since `firstDay` (used by local-only view). */
   allMonths?: boolean;
   /** Scope restrictions that remain even when coverage is complete (e.g. default branch only). */
@@ -167,14 +170,11 @@ async function execute(
   });
   const collectorsMs = Math.round(performance.now() - tCollectors);
   const checkpoints = await loadCheckpoints(store, cfg.collectors, cfg.sources);
-  const fingerprint = authFingerprint(cfg.authorization, cfg.authorized);
   const tState = performance.now();
-  const { state, rebuilt } = await loadDayState(
+  const { state, rebuilt, fingerprint } = await loadPipelineDayState(
     fs,
     store,
-    cfg.authorization.disclose,
-    fingerprint,
-    cfg.methodologyVersion,
+    cfg,
     baseGeneration,
     deltas,
   );

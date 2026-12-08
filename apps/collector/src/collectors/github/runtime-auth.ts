@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { canCollect, type Baseline, type InventoryEntry } from '@byetevinn/collection';
+import type { GithubClient } from '@byetevinn/github-client';
+import type { Budget } from '../../collectors/types.js';
+import { splitName } from './common.js';
 
 /** Maintainer-owned authorization, kept in PRIVATE state (`authorization.json`); never created by the tool. */
 export const AuthorizationFileSchema = z
@@ -35,6 +38,8 @@ export const AuthorizationFileSchema = z
     accountActivity: z.boolean().default(false),
     /** Explicit opt-in to disclose aggregated metrics from own allowlisted private repos without daily granularity. */
     discloseOwnPrivateAggregates: z.boolean().default(false),
+    /** Explicit opt-in to disclose verified, non-identifying account-first aggregates in `public` purpose. */
+    discloseAccountAggregates: z.boolean().default(false),
     /** Explicitly authorized organization logins for incremental account-activity classification. */
     authorizedOrgs: z.array(z.string().min(1)).default([]),
   })
@@ -50,9 +55,12 @@ export function areAllDisclosedReposOwnedByLogin(
   auth: AuthorizationFile,
 ): boolean {
   const repos = [...disclose].filter((k) => k.startsWith('repo:'));
+  const accountAllowed =
+    !disclose.has(`account:${auth.login}`) ||
+    (auth.purpose === 'public' && auth.discloseAccountAggregates);
   return (
     repos.length > 0 &&
-    !disclose.has(`account:${auth.login}`) &&
+    accountAllowed &&
     repos.every((k) => {
       const e = byKey.get(k);
       const b = auth.baselines[k];
@@ -93,4 +101,63 @@ export function filterDisclosedRepos(
       );
     }),
   );
+}
+
+const RepoVisibilitySchema = z.object({ private: z.boolean() });
+
+/** Cached per-run repository visibility lookup; fails closed (`undefined`) on errors or low budget. */
+export function createRepoVisibilityLookup(
+  client: GithubClient,
+  byKey: ReadonlyMap<string, InventoryEntry>,
+  budget: Budget,
+): (repoFullName: string) => Promise<boolean | undefined> {
+  const byFull = new Map<string, boolean>();
+  for (const e of byKey.values()) byFull.set(e.fullName.toLowerCase(), e.private);
+  const pending = new Map<string, Promise<boolean | undefined>>();
+  return (repoFullName: string) => {
+    const key = repoFullName.toLowerCase();
+    if (byFull.has(key)) return Promise.resolve(byFull.get(key));
+    const inflight = pending.get(key);
+    if (inflight) return inflight;
+    const parts = splitName(repoFullName);
+    if (!parts || budget.remaining() <= 1) return Promise.resolve(undefined);
+    const p = client
+      .rest(`/repos/${parts[0]}/${parts[1]}`, {}, RepoVisibilitySchema)
+      .then((res) => {
+        byFull.set(key, res.data.private);
+        return res.data.private;
+      })
+      .catch(() => undefined);
+    pending.set(key, p);
+    return p;
+  };
+}
+
+/** Resolves `sourceClassPolicy` for `public` account-first aggregated mode, or `undefined`. */
+export function accountSourceClassPolicy(auth: AuthorizationFile) {
+  if (auth.purpose !== 'public' || !auth.discloseAccountAggregates) return undefined;
+  return {
+    allowOwnPersonal: auth.discloseOwnPrivateAggregates,
+    allowAuthorizedOrgs: auth.authorizedOrgs.length > 0,
+    allowThirdPartyPublic: true,
+  };
+}
+
+/** Compact non-sensitive inventory summary for `LiveReport`. */
+export function summarizeInventory(
+  total: number,
+  diff: {
+    added: readonly unknown[];
+    inaccessible: readonly unknown[];
+    visibilityChanged: readonly unknown[];
+    ownerChanged: readonly unknown[];
+  },
+) {
+  return {
+    total,
+    added: diff.added.length,
+    inaccessible: diff.inaccessible.length,
+    visibilityChanged: diff.visibilityChanged.length,
+    ownerChanged: diff.ownerChanged.length,
+  };
 }

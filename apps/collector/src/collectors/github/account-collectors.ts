@@ -1,14 +1,9 @@
-import {
-  eventId,
-  isMe,
-  normalizeReview,
-  type Identity,
-  type NormalizedEvent,
-} from '@byetevinn/collection';
+import { eventId, isMe, normalizeReview, type NormalizedEvent } from '@byetevinn/collection';
 import { GithubError, type GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest, Collector, Gap } from '../types.js';
 import { splitName } from './common.js';
-import { classifyAccountSource } from './account-classify.js';
+import { classifyAccountSourceAsync, type AccountCollectorOptions } from './account-classify.js';
+export type { AccountCollectorOptions };
 import {
   CommitSearchSchema,
   cycleSec,
@@ -20,15 +15,6 @@ import {
   unpackSearchCursor,
   type SearchSlice,
 } from './account-search.js';
-
-export interface AccountCollectorOptions {
-  login: string;
-  who: Identity;
-  /** Full names (`owner/repo`) already collected & disclosed by `repo-owned` (skipped here to avoid duplicate IDs/overwriting stats). */
-  ownDisclosedRepoFullNames?: ReadonlySet<string>;
-  /** Explicitly authorized organization logins (lowercase). */
-  authorizedOrgLogins?: ReadonlySet<string>;
-}
 
 /** Account-first commit counter via `/search/commits`; preserves `known` commits (e.g. own-repo commits with line stats). */
 export function accountCommitsCollector(
@@ -60,14 +46,21 @@ export function accountCommitsCollector(
           const events: NormalizedEvent[] = [];
           for (const item of items) {
             const id = eventId('commit.authored', 'global', item.sha);
-            if (existing.has(id)) continue;
+            const prev = existing.get(id);
+            if (prev && (prev.sourceId.startsWith('repo:') || prev.sourceClass !== undefined))
+              continue;
             const dt = toUtcIso(item.commit.author.date);
+            const sourceClass = await classifyAccountSourceAsync(
+              item.repository?.full_name,
+              opts,
+              item.repository?.private,
+            );
             events.push({
               id,
               kind: 'commit.authored',
               occurredAt: dt,
               sourceId: req.sourceId,
-              sourceClass: classifyAccountSource(item.repository?.full_name, opts),
+              sourceClass,
               updatedAt: dt,
             });
           }
@@ -109,12 +102,12 @@ export function accountPrsCollector(
         schema: IssueSearchSchema,
         budget: req.budget,
         signal: req.signal,
-        onItems: (slice, items) => {
+        onItems: async (slice, items) => {
           const events: NormalizedEvent[] = [];
           for (const item of items) {
             const full = repoFullNameFromApiUrl(item.repository_url);
             if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
-            const sourceClass = classifyAccountSource(full, opts);
+            const sourceClass = await classifyAccountSourceAsync(full, opts);
             const mergedAt = item.pull_request?.merged_at ?? null;
             if (slice.kind === 'created') {
               events.push({
@@ -183,12 +176,12 @@ export function accountIssuesCollector(
         schema: IssueSearchSchema,
         budget: req.budget,
         signal: req.signal,
-        onItems: (slice, items) => {
+        onItems: async (slice, items) => {
           const events: NormalizedEvent[] = [];
           for (const item of items) {
             const full = repoFullNameFromApiUrl(item.repository_url);
             if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
-            const sourceClass = classifyAccountSource(full, opts);
+            const sourceClass = await classifyAccountSourceAsync(full, opts);
             if (slice.kind === 'created') {
               events.push({
                 id: eventId('issue.created', req.sourceId, item.id),
@@ -245,7 +238,7 @@ export function accountReviewsCollector(
           for (const item of items) {
             const full = repoFullNameFromApiUrl(item.repository_url);
             if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
-            const sourceClass = classifyAccountSource(full, opts);
+            const sourceClass = await classifyAccountSourceAsync(full, opts);
             const parts = splitName(full);
             if (!parts || req.budget.remaining() <= 0) continue;
             try {

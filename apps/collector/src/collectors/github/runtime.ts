@@ -1,8 +1,11 @@
 import type { z } from 'zod';
 import {
   AuthorizationFileSchema,
+  accountSourceClassPolicy,
   areAllDisclosedReposOwnedByLogin,
+  createRepoVisibilityLookup,
   filterDisclosedRepos,
+  summarizeInventory,
 } from './runtime-auth.js';
 export { AuthorizationFileSchema } from './runtime-auth.js';
 import {
@@ -142,7 +145,9 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
   const disclose = filterDisclosedRepos(rawDisclose, byKey, baselines, auth);
   if (officialAcknowledged) disclose.add(officialSourceId);
   const accountKey = `account:${auth.login}`;
-  const accountEnabled = auth.purpose === 'local-only' && auth.accountActivity;
+  const accountLocalOnlyEnabled = auth.purpose === 'local-only' && auth.accountActivity;
+  const accountAggregatesEnabled = auth.purpose === 'public' && auth.discloseAccountAggregates;
+  const accountEnabled = accountLocalOnlyEnabled || accountAggregatesEnabled;
   if (accountEnabled && allow.disclose.has(accountKey)) disclose.add(accountKey);
   // Collection: only allowlisted, still accessible, non-fork repositories (a new source is never added automatically).
   const collect = new Set([
@@ -182,12 +187,14 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     o.base.mode === 'sync'
       ? skipIdleSyncCommits(baseCommits, (id) => byKey.get(id)?.pushedAt)
       : baseCommits;
-  const authorizedOrgLogins = new Set(auth.authorizedOrgs.map((o) => o.toLowerCase()));
   const accountOpts = {
     login: auth.login,
     who,
     ownDisclosedRepoFullNames,
-    authorizedOrgLogins,
+    authorizedOrgLogins: new Set(auth.authorizedOrgs.map((o) => o.toLowerCase())),
+    ...(accountAggregatesEnabled && {
+      isRepoPrivate: createRepoVisibilityLookup(client, byKey, budget),
+    }),
   };
   const collectors: Collector[] = [
     useDirectPublicOfficial
@@ -227,6 +234,19 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     auth,
   );
   const officialPubliclyVerified = officialAcknowledged && useDirectPublicOfficial;
+  const onFinish = o.base.dryRun
+    ? undefined
+    : async (fencedFs: StateFs) => {
+        await fencedFs.writeAtomic(INVENTORY, JSON.stringify(inventory));
+        if (etagStore)
+          await savePersistedEtagStore(
+            fencedFs,
+            etagStore,
+            o.base.methodologyVersion,
+            authHash,
+            auth.purpose,
+          );
+      };
   const config: PipelineConfig = {
     ...o.base,
     fs: o.fs,
@@ -236,13 +256,17 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     authorization: { collect, disclose },
     sharedBudget: budget,
     dailyGranularity:
-      auth.purpose === 'public' && hasPrivateDisclosed ? false : auth.dailyGranularity,
-    // Public only when every disclosed repository is public and the (possibly private-including)
-    // official calendar is not disclosed.
+      auth.purpose === 'public' && (hasPrivateDisclosed || accountAggregatesEnabled)
+        ? false
+        : auth.dailyGranularity,
     publicOrigin:
       disclose.size > 0 &&
       !disclose.has(officialSourceId) &&
+      !disclose.has(accountKey) &&
       [...disclose].every((k) => byKey.get(k)?.private === false),
+    ...(accountSourceClassPolicy(auth) && {
+      sourceClassPolicy: accountSourceClassPolicy(auth),
+    }),
     policy: {
       minCount: 5,
       ...o.base.policy,
@@ -256,34 +280,16 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     authorized: auth.authorized,
     synthetic: false,
     ...(auth.purpose === 'local-only' && { localOnly: true, allMonths: true }),
-    ...(disclose.has(accountKey) && { activityScope: 'account-activity' as const }),
+    ...(accountLocalOnlyEnabled &&
+      disclose.has(accountKey) && { activityScope: 'account-activity' as const }),
     concurrency: o.base.budget > 4 ? 4 : 1,
     languagesProvider: () => repositoryLanguages(client, ctx, repoKeys(disclose), today),
     telemetry: () => client.telemetry(),
-    ...(!o.base.dryRun && {
-      onFinish: async (fencedFs) => {
-        await fencedFs.writeAtomic(INVENTORY, JSON.stringify(inventory));
-        if (etagStore) {
-          await savePersistedEtagStore(
-            fencedFs,
-            etagStore,
-            o.base.methodologyVersion,
-            authHash,
-            auth.purpose,
-          );
-        }
-      },
-    }),
+    ...(onFinish && { onFinish }),
   } as PipelineConfig;
   return {
     config,
     suspended: suspended.length,
-    inventory: {
-      total: inventory.length,
-      added: diff.added.length,
-      inaccessible: diff.inaccessible.length,
-      visibilityChanged: diff.visibilityChanged.length,
-      ownerChanged: diff.ownerChanged.length,
-    },
+    inventory: summarizeInventory(inventory.length, diff),
   };
 }

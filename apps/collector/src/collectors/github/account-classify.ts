@@ -1,10 +1,33 @@
-import type { SourceClass } from '@byetevinn/collection';
+import type { Identity, SourceClass } from '@byetevinn/collection';
 import { splitName } from './common.js';
 
 export interface AccountClassifyContext {
   login: string;
   ownDisclosedRepoFullNames?: ReadonlySet<string>;
   authorizedOrgLogins?: ReadonlySet<string>;
+  isRepoPrivate?: (repoFullName: string) => Promise<boolean | undefined>;
+}
+
+export interface AccountCollectorOptions extends AccountClassifyContext {
+  who: Identity;
+}
+
+/** Classifies a repository, resolving visibility lazily only for non-own/non-org repos. */
+export async function classifyAccountSourceAsync(
+  repoFullName: string | undefined,
+  ctx: AccountClassifyContext,
+  knownPrivate?: boolean,
+): Promise<SourceClass> {
+  const initial = classifyAccountSource(repoFullName, ctx, knownPrivate);
+  if (
+    initial !== 'third-party' ||
+    knownPrivate !== undefined ||
+    !repoFullName ||
+    !ctx.isRepoPrivate
+  )
+    return initial;
+  const isPriv = await ctx.isRepoPrivate(repoFullName);
+  return classifyAccountSource(repoFullName, ctx, isPriv);
 }
 
 /**
@@ -15,6 +38,7 @@ export interface AccountClassifyContext {
 export function classifyAccountSource(
   repoFullName: string | undefined,
   ctx: AccountClassifyContext,
+  isPrivate?: boolean,
 ): SourceClass {
   const parts = splitName(repoFullName);
   if (!parts) return 'unknown';
@@ -22,18 +46,20 @@ export function classifyAccountSource(
   if (owner.toLowerCase() === ctx.login.toLowerCase()) return 'own-personal';
   if (repoFullName && ctx.ownDisclosedRepoFullNames?.has(repoFullName)) return 'own-personal';
   if (ctx.authorizedOrgLogins?.has(owner.toLowerCase())) return 'org-authorized';
+  if (isPrivate === false) return 'third-party-public';
   return 'third-party';
 }
 
 export interface SourceClassPolicy {
   allowOwnPersonal?: boolean;
   allowAuthorizedOrgs?: boolean;
+  allowThirdPartyPublic?: boolean;
 }
 
 /**
  * Fail-closed eligibility check for a `SourceClass`. Unclassified opaque history (`undefined`),
- * `unknown`, and `third-party` are never eligible; `own-personal` and `org-authorized` require
- * explicit opt-in flags.
+ * `unknown`, and private/unverified `third-party` are never eligible; `own-personal`,
+ * `org-authorized`, and verified `third-party-public` require explicit opt-in flags.
  */
 export function isAccountSourceClassEligible(
   sourceClass: SourceClass | undefined,
@@ -41,5 +67,6 @@ export function isAccountSourceClassEligible(
 ): boolean {
   if (sourceClass === 'own-personal') return policy.allowOwnPersonal === true;
   if (sourceClass === 'org-authorized') return policy.allowAuthorizedOrgs === true;
+  if (sourceClass === 'third-party-public') return policy.allowThirdPartyPublic === true;
   return false;
 }
