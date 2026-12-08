@@ -71,13 +71,24 @@ export function initialMarks(
         marks.add(mark(key, d.derived));
     }
   }
-  const state = new Map(data.periods.map((r) => [periodKey(r.period), r.state]));
+  const currentByKey = new Map(data.periods.map((r) => [periodKey(r.period), r]));
   for (const rec of previous?.periods ?? []) {
     const key = periodKey(rec.period);
-    if (state.get(key) === 'partial' || state.get(key) === undefined) continue;
+    const curRec = currentByKey.get(key);
+    if (!curRec || curRec.state === 'partial') continue;
     for (const [id, v] of definedMetrics(rec.metrics)) {
-      if (v.status === 'suppressed' && !isExemptFromSmallCountSuppression(id, policy))
-        marks.add(mark(key, id));
+      if (v.status !== 'suppressed' || isExemptFromSmallCountSuppression(id, policy)) continue;
+      // Do not perpetuate an overlap-propagated suppression on a closed period that had 0 commits
+      // in both snapshots and currently has 0 value (avoids permanent lock on rolling 30d/90d).
+      if (
+        CODE_VOLUME_METRICS.has(id) &&
+        rec.metrics.commitsObserved?.value === 0 &&
+        curRec.metrics.commitsObserved?.value === 0 &&
+        curRec.metrics[id]?.value === 0
+      ) {
+        continue;
+      }
+      marks.add(mark(key, id));
     }
   }
   return marks;

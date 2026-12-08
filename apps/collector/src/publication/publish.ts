@@ -210,7 +210,7 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
       sequence: (prior?.marker.sequence ?? 0) + 1,
     };
     const persistedEvidence = lastPersistedEvidence
-      ? alignEvidenceToApproved(lastPersistedEvidence, approved)
+      ? alignEvidenceToApproved(lastPersistedEvidence, approved, prevEvidence)
       : null;
     const files: TxnFiles = [
       [APPROVED, canonical(approved)],

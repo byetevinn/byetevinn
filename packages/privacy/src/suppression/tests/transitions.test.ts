@@ -315,4 +315,59 @@ describe('F25: public origin relaxes only the small-count/overlap rules', () => 
     });
     expect(recov.records[0]).toMatchObject({ status: 'observed', value: 3 });
   });
+
+  it('unlocks closed 0-commit month previously suppressed by overlap without unlocking 1..4-commit months', () => {
+    const REAL = { authorized: true };
+    const mkOverlap = (novLines: { status: 'zero' | 'suppressed'; value: number | null }) => {
+      const d = base();
+      d.synthetic = false;
+      d.dataScope = 'private-aggregates';
+      d.granularity = { day: 'unavailable', month: 'available', year: 'available' };
+      d.periods = [
+        {
+          period: { granularity: 'month' as const, month: '2026-01' },
+          state: 'complete' as const,
+          metrics: {
+            commitsObserved: { status: 'zero' as const, value: 0 },
+            linesAdded: novLines,
+          },
+        },
+        {
+          period: {
+            granularity: 'rolling' as const,
+            days: 30 as const,
+            asOf: d.generatedAt.slice(0, 10),
+          },
+          state: 'partial' as const,
+          metrics: {
+            commitsObserved: { status: 'partial' as const, value: 50 },
+            linesAdded: { status: 'partial' as const, value: 1000 },
+          },
+        },
+      ];
+      return d;
+    };
+    const ev = {
+      contributors: new Map([
+        ['month:2026-01|linesAdded', 0],
+        ['rolling:30:2026-02-05|linesAdded', 50],
+      ]),
+      deltaEvents: new Map([
+        ['month:2026-01|linesAdded', 0],
+        ['rolling:30:2026-02-05|linesAdded', 50],
+      ]),
+    };
+    const prevSup = publishDataset(mkOverlap({ status: 'suppressed', value: null }), REAL, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true },
+      evidence: ev,
+    });
+    const unlocked = publishDataset(mkOverlap({ status: 'zero', value: 0 }), REAL, {
+      previous: prevSup,
+      policy: { minCount: 5, ownCountsAuthorized: true },
+      evidence: ev,
+    });
+    expect(unlocked.periods[0]!.metrics.linesAdded).toEqual({ status: 'zero', value: 0 });
+    expect(unlocked.periods[1]!.metrics.linesAdded).toEqual({ status: 'partial', value: 1000 });
+  });
 });
