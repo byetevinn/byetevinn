@@ -1,14 +1,43 @@
 # Baseline CI/CD — DEVOPS v0.7.0
 
-Registro inicial; não é benchmark pós-implementação. Pesquisa relatou 49 runs, mediana 182s, P90 376s, P95 804s, máximo 933s; baseline histórica 92s com amostra/escopo diferentes. Confirmar amostra, filtro e comparabilidade antes de usar como ganho comprovado.
+Registro inicial e medições observadas durante a entrega DEVOPS `v0.7.0`. Pesquisa inicial relatou 49 runs, mediana 182s, P90 376s, P95 804s, máximo 933s; baseline histórica 92s com amostra/escopo diferentes.
 
-Evidência direta: PR #252, run 48098720995: E2E cancelado durante APT no Ubuntu 26.04. Run 48104780853, job 147613584637, Ubuntu 24.04: Playwright setup ~841s, build ~12s, 30/127 testes aprovados em ~26s antes de timeout; não é E2E aprovado. Node 22/24 verdes. APT foi gargalo, não regressão comprovada do dashboard.
+## Baseline direta (#252)
 
-Run 48139274604 (PR #252, HEAD `889b43f9f94e00a10cd077c687b80b41a4963f07`): `classify` 7s, `check (node 24)` 1m55s, `check (node 22)` 2m12s, `e2e (dashboard smoke)` 3m19s (127/127 testes em 2.1m com cache frio de APT/Chromium).
+- Run `48098720995` (Ubuntu 26.04): E2E cancelado durante APT.
+- Run `48104780853`, job `147613584637` (Ubuntu 24.04): Playwright setup ~841s, build ~12s, 30/127 testes aprovados em ~26s antes de timeout. Node 22/24 verdes.
+- Run `48139274604` (HEAD `889b43f`): `classify` 7s, `check (node 24)` 1m55s, `check (node 22)` 2m12s, `e2e (dashboard smoke)` 3m19s (127/127 testes em 2.1m com APT).
 
 ## Ambiente E2E (#254)
 
 - Imagem oficial fixada: `mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5` (Playwright 1.65.2 em Ubuntu 24.04 Noble), eliminando APT repetitivo e download de browser no job E2E.
 - Fallback documentado: caso a imagem oficial fique indisponível ou desalinhada, retornar para `runs-on: ubuntu-24.04` com `actions/cache` em `~/.cache/ms-playwright` e APT limitado (`Acquire::Retries "2"`, `Timeout "15"`, `Languages "none"`) + `playwright install --with-deps chromium`.
 
-Coletar antes/depois por classe, cold/warm, SHA/run: fila, setup, cache, build, testes, E2E, wall-clock, minutos acumulados, falha/cancelamento/flakiness, CPU/RAM local. Metas 15–45s FAST, 45–120s STANDARD, 3–5min FULL e release 10–15min são hipóteses. Sem acesso a billing, não afirmar economia faturável. Comparar escopo equivalente; não inventar amostra ou redução. Resultados e limitações serão registrados na #260.
+## Medições pós-mudança observadas (classe FULL)
+
+Todas as entregas `#254–#259` alteraram workflows, classificadores, hooks ou configurações globais e foram executadas na classe `FULL`:
+
+| PR / Issue  | Run           | `classify` | `check (node 24)` | `check (node 22)` | `e2e` | `gate` |
+| ----------- | ------------- | ---------: | ----------------: | ----------------: | ----: | -----: |
+| #261 (#254) | `48140784039` |         8s |             2m25s |             2m00s | 2m41s |      — |
+| #262 (#253) | `48142536993` |         8s |             2m01s |             2m17s | 2m25s |      — |
+| #263 (#255) | `48144074193` |         8s |             1m50s |             2m08s | 3m13s |      — |
+| #264 (#256) | `48146718813` |         9s |             1m56s |             2m16s | 3m05s |      — |
+| #265 (#257) | `48148062828` |         8s |             2m10s |             1m45s | 3m06s |     8s |
+| #266 (#258) | `48149601598` |         7s |             2m39s |             2m05s | 2m25s |     8s |
+| #267 (#259) | `48150932803` |        16s |             2m03s |             2m55s | 2m22s |     6s |
+
+Medições locais observadas:
+
+- `pnpm build`: ~11.8s (DAG nativo do pnpm).
+- `pnpm check:full`: 1m18s–1m34s (125 arquivos de teste, 1028 testes, duplicação 1.16%).
+
+## Branch protection (antes e depois)
+
+- Antes: `strict: true`, `enforce_admins: true`, `required_linear_history: true`, `contexts: ["check (node 22)", "check (node 24)", "classify", "e2e (dashboard smoke)"]`.
+- Depois: `strict: true`, `enforce_admins: true`, `required_linear_history: true`, `contexts: ["gate"]`.
+
+## Limitações documentadas
+
+- Como os PRs `#254–#259` foram todos `FULL`, amostras em produção das classes `FAST` e `STANDARD` (P50/P95) ainda não foram acumuladas aqui e serão registradas após os primeiros PRs de documentação/UI/coletor.
+- Sem acesso a billing, não há afirmação de economia faturável; comparações distinguem wall-clock do job mais longo versus soma de minutos de runners.
