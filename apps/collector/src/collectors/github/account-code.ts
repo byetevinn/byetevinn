@@ -3,16 +3,18 @@ import { GithubError, type GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest } from '../types.js';
 import { splitName } from './common.js';
 import { fetchCommitFiles } from './commits.js';
-import { codeStats } from './filters.js';
+import { CODE_FILTER_VERSION, codeStats } from './filters.js';
 
 export interface CommitCodeEnrichOptions {
   methodologyVersion: string;
   maxPerRun?: number;
+  counter?: { count: number } | undefined;
 }
 
 /**
  * Bounded per-run code-stats enrichment for eligible `account:` commits.
- * Reuses existing `prevCode` and stops before exhausting the shared request budget.
+ * Reuses `prev.code` only when `filterVersion` matches `CODE_FILTER_VERSION` and stops before
+ * exhausting the shared request budget.
  */
 export async function enrichCode(
   client: GithubClient,
@@ -23,7 +25,9 @@ export async function enrichCode(
   req: Pick<CollectRequest, 'budget' | 'signal'>,
   counter: { count: number },
 ): Promise<NormalizedEvent['code'] | undefined> {
-  if (prev?.code !== undefined) return prev.code;
+  if (prev?.code !== undefined && prev.code.filterVersion === CODE_FILTER_VERSION) {
+    return prev.code;
+  }
   const enrich = opts.enrichCodeStats;
   const max = enrich?.maxPerRun ?? 15;
   const repoFullName = item.repository?.full_name;
@@ -35,17 +39,17 @@ export async function enrichCode(
     counter.count >= max ||
     req.budget.remaining() <= 10
   )
-    return undefined;
+    return prev?.code;
   const parts = splitName(repoFullName);
-  if (!parts) return undefined;
+  if (!parts) return prev?.code;
   counter.count++;
   try {
     const api = await fetchCommitFiles(client, parts[0], parts[1], item.sha, req.signal);
     return api.kind === 'ok'
       ? { ...codeStats(api.files), methodologyVersion: enrich.methodologyVersion }
-      : undefined;
+      : prev?.code;
   } catch (e) {
-    if (e instanceof GithubError && e.kind === 'budget-exhausted') return undefined;
+    if (e instanceof GithubError && e.kind === 'budget-exhausted') return prev?.code;
     throw e;
   }
 }

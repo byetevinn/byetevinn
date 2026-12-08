@@ -56,13 +56,14 @@ describe('code filters', () => {
     for (const f of [
       'drizzle/0001_add_users.sql',
       'db/migrations/0002_hand.sql',
-      'src/index.ts',
-      'README.md',
+      'migrations/20261208_init.sql',
+      '20261208_create_schema.sql',
     ])
-      expect(isExcluded(f).excluded, f).toBe(false);
-    expect(isExcluded('drizzle/0001_add_users.sql')).toMatchObject({
-      excluded: false,
-      rule: 'handwritten-sql-migrations',
+      expect(isExcluded(f).excluded, f).toBe(true);
+    for (const f of ['src/index.ts', 'README.md']) expect(isExcluded(f).excluded, f).toBe(false);
+    expect(isExcluded('drizzle/0001_add_users.sql')).toEqual({
+      excluded: true,
+      rule: 'migrations-db',
     });
     expect(isExcluded('db/backup-dump.sql')).toEqual({
       excluded: true,
@@ -129,9 +130,9 @@ describe('commits collector', () => {
     expect(a1.code).toMatchObject({
       rawAdded: 514,
       rawRemoved: 402,
-      adjAdded: 14,
+      adjAdded: 10,
       adjRemoved: 2,
-      filterVersion: 'cf1',
+      filterVersion: 'cf2',
     });
     expect(r.gaps).toEqual([]);
     expect(JSON.stringify(r)).not.toContain('ghp_');

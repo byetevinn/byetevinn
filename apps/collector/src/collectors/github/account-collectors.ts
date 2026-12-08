@@ -27,13 +27,13 @@ export function accountCommitsCollector(
   client: GithubClient,
   opts: AccountCollectorOptions,
 ): Collector {
+  const counter = opts.enrichCodeStats?.counter ?? { count: 0 };
   return {
     name: 'account-commits',
     kind: 'commits',
     kinds: ['commit.authored'],
     authoritativeDelete: false,
     async collect(req: CollectRequest) {
-      const counter = { count: 0 };
       const stack = unpackSearchCursor(req.cursor, [
         { kind: 'commits', from: req.window.from, to: req.window.to, page: 1 },
       ]);
@@ -69,7 +69,8 @@ export function accountCommitsCollector(
             const sourceRef = sourceRefFor(sourceClass, item.repository?.full_name, opts.login);
             const code = await enrichCode(client, item, sourceClass, prev, opts, req, counter);
             const same = prev?.sourceClass === sourceClass && prev.sourceRef === sourceRef;
-            if (same && (prev.code !== undefined || !code)) {
+            const codeUpToDate = prev?.code !== undefined && prev.code === code;
+            if (same && (codeUpToDate || !code)) {
               observedIds.push(id);
               continue;
             }
