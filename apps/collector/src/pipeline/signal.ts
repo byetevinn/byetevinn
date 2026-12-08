@@ -11,7 +11,7 @@ export const SEEN_SIGNALS_PATH = 'signals/seen.json';
 export const OpaqueSignalSchema = z
   .object({
     version: z.literal(1),
-    origin: z.literal('public-detector'),
+    origin: z.enum(['public-detector', 'private-detector']),
     signalId: z.string().regex(/^[0-9a-f]{32}$/),
     issuedAt: z.string().datetime(),
     nonce: z.string().regex(/^[0-9a-f]{16}$/),
@@ -31,12 +31,16 @@ function signPayload(s: Omit<OpaqueSignal, 'hmac'>, secret: string): string {
 
 /** Builds a minimal opaque dispatch signal with no private identifiers, repos, or event payloads. */
 export function createOpaqueSignal(
-  opts: { now?: () => number; secret?: string } = {},
+  opts: {
+    now?: () => number;
+    secret?: string;
+    origin?: 'public-detector' | 'private-detector';
+  } = {},
 ): OpaqueSignal {
   const nowMs = (opts.now ?? Date.now)();
   const base: Omit<OpaqueSignal, 'hmac'> = {
     version: 1,
-    origin: 'public-detector',
+    origin: opts.origin ?? 'public-detector',
     signalId: randomBytes(16).toString('hex'),
     issuedAt: new Date(nowMs).toISOString(),
     nonce: randomBytes(8).toString('hex'),
