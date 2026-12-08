@@ -9,7 +9,7 @@ name: private-collect-publish
 # - Recorrência (`schedule` / `repository_dispatch`): exige `BYETEVINN_AUTOMATION_ENABLED == 'true'`.
 on:
   repository_dispatch:
-    types: [metrics-public-signal, metrics-private-signal]
+    types: [metrics-public-signal, metrics-private-signal, metrics-heartbeat-signal]
   schedule:
     # Verificação privada leve complementar (6 h, minuto 23) para atividade exclusivamente privada dentro da franquia Free.
     - cron: '23 */6 * * *'

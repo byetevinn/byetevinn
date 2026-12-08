@@ -26,6 +26,7 @@ export async function runPublicDetect(opts: {
   now?: () => number;
   signalSecret?: string;
   maxDispatchesPerDay?: number;
+  heartbeatIntervalMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<DetectResult> {
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(opts.login)) {
@@ -60,6 +61,9 @@ export async function runPublicDetect(opts: {
     ...(opts.maxDispatchesPerDay !== undefined && {
       maxDispatchesPerDay: opts.maxDispatchesPerDay,
     }),
+    ...(opts.heartbeatIntervalMs !== undefined && {
+      heartbeatIntervalMs: opts.heartbeatIntervalMs,
+    }),
     selfPublicationOnly,
   });
 
@@ -77,11 +81,12 @@ export async function runPublicDetect(opts: {
   if (decision.dispatch) {
     const signal = createOpaqueSignal({
       now,
+      origin: decision.reason === 'heartbeat' ? 'public-heartbeat' : 'public-detector',
       ...(opts.signalSecret !== undefined && { secret: opts.signalSecret }),
     });
     return {
       dispatch: true,
-      pendingDispatch: true,
+      pendingDispatch: decision.pendingDispatch,
       reason: decision.reason,
       httpStatus: res.status,
       signal,
@@ -101,6 +106,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       login: { type: 'string', default: 'byetevinn' },
       cache: { type: 'string', default: '.cache/public-probe.json' },
       confirm: { type: 'boolean', default: false },
+      'heartbeat-hours': { type: 'string' },
     },
   });
   const cacheFile = values.cache ?? '.cache/public-probe.json';
@@ -110,10 +116,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(0);
   }
   const secret = process.env['PUBLIC_SIGNAL_SECRET'] ?? process.env['BYETEVINN_SIGNAL_SECRET'];
+  const hbHours = values['heartbeat-hours'] ? Number(values['heartbeat-hours']) : undefined;
   const out = await runPublicDetect({
     login: values.login ?? 'byetevinn',
     cacheFile,
     ...(secret !== undefined && { signalSecret: secret }),
+    ...(hbHours !== undefined &&
+      Number.isFinite(hbHours) &&
+      hbHours > 0 && {
+        heartbeatIntervalMs: hbHours * 60 * 60 * 1000,
+      }),
   });
   console.log(JSON.stringify(out));
 }

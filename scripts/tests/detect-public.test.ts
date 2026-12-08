@@ -159,4 +159,62 @@ describe('runPublicDetect', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('emits public-heartbeat after interval without public activity and coalesces with recent events', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bv-hb-'));
+    try {
+      const cacheFile = join(dir, 'hb-probe.json');
+      let nowMs = Date.parse('2026-12-08T00:00:00Z');
+      const now = () => nowMs;
+      const secret = 'test-signal-secret-0123456789abcdef';
+      const hbMs = 3 * 60 * 60 * 1000;
+
+      // Initial public event at 00:00
+      const e1 = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile,
+        now,
+        signalSecret: secret,
+        heartbeatIntervalMs: hbMs,
+        fetchImpl: async () =>
+          new Response('[{"type":"PushEvent","payload":{"ref":"refs/heads/main"}}]', {
+            status: 200,
+            headers: { etag: '"e1"' },
+          }),
+      });
+      expect(e1.dispatch).toBe(true);
+      expect(e1.signal?.origin).toBe('public-detector');
+      confirmPublicDispatch(cacheFile, nowMs);
+
+      // 1h later, 304 Not Modified -> coalesced, no heartbeat yet
+      nowMs += 60 * 60 * 1000;
+      const e2 = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile,
+        now,
+        signalSecret: secret,
+        heartbeatIntervalMs: hbMs,
+        fetchImpl: async () => new Response(null, { status: 304, headers: { etag: '"e1"' } }),
+      });
+      expect(e2.dispatch).toBe(false);
+      expect(e2.reason).toBe('not-modified');
+
+      // 3h after last dispatch, 304 Not Modified -> triggers public-heartbeat
+      nowMs += 2 * 60 * 60 * 1000;
+      const hb = await runPublicDetect({
+        login: 'byetevinn',
+        cacheFile,
+        now,
+        signalSecret: secret,
+        heartbeatIntervalMs: hbMs,
+        fetchImpl: async () => new Response(null, { status: 304, headers: { etag: '"e1"' } }),
+      });
+      expect(hb.dispatch).toBe(true);
+      expect(hb.reason).toBe('heartbeat');
+      expect(hb.signal?.origin).toBe('public-heartbeat');
+      expect(hb.signal?.hmac).toMatch(/^[0-9a-f]{64}$/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
