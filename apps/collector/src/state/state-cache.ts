@@ -30,7 +30,8 @@ export function accountEventFilter(
 ): ((e: EventLike) => boolean) | undefined {
   if (!policy) return undefined;
   return (e) =>
-    !e.sourceId.startsWith('account:') || isAccountSourceClassEligible(e.sourceClass, policy);
+    !e.sourceId.startsWith('account:') ||
+    isAccountSourceClassEligible(e.sourceClass, policy, (e as { sourceRef?: string }).sourceRef);
 }
 
 const CACHE = 'indexes/day-state.json';
@@ -154,7 +155,12 @@ export async function loadPipelineDayState(
   },
   baseGeneration: number,
   deltas: readonly Delta[],
-): Promise<{ state: DayState; rebuilt: boolean; fingerprint: string }> {
+): Promise<{
+  state: DayState;
+  rebuilt: boolean;
+  fingerprint: string;
+  pendingAccountProvenance: boolean;
+}> {
   const fingerprint = authFingerprint(cfg.authorization, cfg.authorized, cfg.sourceClassPolicy);
   const { state, rebuilt } = await loadDayState(
     fs,
@@ -166,7 +172,22 @@ export async function loadPipelineDayState(
     deltas,
     accountEventFilter(cfg.sourceClassPolicy),
   );
-  return { state, rebuilt, fingerprint };
+  let pendingAccountProvenance = false;
+  if (
+    cfg.sourceClassPolicy &&
+    [...cfg.authorization.disclose].some((k) => k.startsWith('account:'))
+  ) {
+    const all = await store.loadEvents();
+    pendingAccountProvenance = all.some(
+      (e) =>
+        typeof e['sourceId'] === 'string' &&
+        e['sourceId'].startsWith('account:') &&
+        cfg.authorization.disclose.has(e['sourceId']) &&
+        (e['sourceClass'] === undefined ||
+          (e['sourceClass'] === 'org-authorized' && !e['sourceRef'])),
+    );
+  }
+  return { state, rebuilt, fingerprint, pendingAccountProvenance };
 }
 
 /** Clones state, caches, and publication artifacts into an isolated memory filesystem for dry-run. */

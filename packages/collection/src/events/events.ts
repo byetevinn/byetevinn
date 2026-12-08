@@ -43,6 +43,8 @@ export const EventSchema = z
     sourceId: z.string(),
     /** Incremental classification for account-search events (private state only; never published). */
     sourceClass: z.enum(SOURCE_CLASSES).optional(),
+    /** Opaque non-identifying provenance hash for granular org/source revocation (private state only). */
+    sourceRef: z.string().optional(),
     /** Last update seen upstream; newer wins on merge. */
     updatedAt: z.iso.datetime(),
     /** Official calendar day (`YYYY-MM-DD`, GitHub's own semantics); only `contribution.official`. */

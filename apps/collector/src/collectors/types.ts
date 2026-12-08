@@ -26,6 +26,8 @@ export interface CollectRequest {
 
 export interface CollectResult {
   events: NormalizedEvent[];
+  /** Event IDs observed upstream but intentionally not re-emitted (e.g. richer `repo:` record kept). */
+  observedIds?: string[];
   /** Events known to be gone upstream (only trusted when the whole window was enumerated). */
   remove: Array<{ id: string; occurredAt: string }>;
   /** Next page, or null when the window is exhausted. */

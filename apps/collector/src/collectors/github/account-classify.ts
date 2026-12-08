@@ -1,5 +1,27 @@
+import { createHash } from 'node:crypto';
 import type { Identity, SourceClass } from '@byetevinn/collection';
 import { splitName } from './common.js';
+
+const refHash = (prefix: string, value: string): string =>
+  `${prefix}:${createHash('sha256').update(value.toLowerCase()).digest('hex').slice(0, 16)}`;
+
+/** Opaque non-identifying organization provenance reference (private state only). */
+export const orgRef = (orgLogin: string): string => refHash('org', orgLogin);
+
+/** Opaque non-identifying provenance reference for an account-classified event. */
+export function sourceRefFor(
+  sourceClass: SourceClass,
+  repoFullName: string | undefined,
+  login: string,
+): string | undefined {
+  if (sourceClass === 'own-personal') return refHash('own', login);
+  if (sourceClass === 'org-authorized') {
+    const parts = splitName(repoFullName);
+    return parts ? orgRef(parts[0]) : undefined;
+  }
+  if (sourceClass === 'third-party-public' && repoFullName) return refHash('pub', repoFullName);
+  return undefined;
+}
 
 export interface AccountClassifyContext {
   login: string;
@@ -53,20 +75,28 @@ export function classifyAccountSource(
 export interface SourceClassPolicy {
   allowOwnPersonal?: boolean;
   allowAuthorizedOrgs?: boolean;
+  allowedOrgRefs?: readonly string[];
   allowThirdPartyPublic?: boolean;
 }
 
 /**
  * Fail-closed eligibility check for a `SourceClass`. Unclassified opaque history (`undefined`),
  * `unknown`, and private/unverified `third-party` are never eligible; `own-personal`,
- * `org-authorized`, and verified `third-party-public` require explicit opt-in flags.
+ * `org-authorized` (scoped by `sourceRef` when `allowedOrgRefs` is provided), and verified
+ * `third-party-public` require explicit opt-in flags.
  */
 export function isAccountSourceClassEligible(
   sourceClass: SourceClass | undefined,
   policy: SourceClassPolicy = {},
+  sourceRef?: string,
 ): boolean {
   if (sourceClass === 'own-personal') return policy.allowOwnPersonal === true;
-  if (sourceClass === 'org-authorized') return policy.allowAuthorizedOrgs === true;
+  if (sourceClass === 'org-authorized') {
+    if (policy.allowedOrgRefs !== undefined) {
+      return Boolean(sourceRef && policy.allowedOrgRefs.includes(sourceRef));
+    }
+    return policy.allowAuthorizedOrgs === true;
+  }
   if (sourceClass === 'third-party-public') return policy.allowThirdPartyPublic === true;
   return false;
 }

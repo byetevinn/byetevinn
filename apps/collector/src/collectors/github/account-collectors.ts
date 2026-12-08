@@ -2,7 +2,11 @@ import { eventId, isMe, normalizeReview, type NormalizedEvent } from '@byetevinn
 import { GithubError, type GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest, Collector, Gap } from '../types.js';
 import { splitName } from './common.js';
-import { classifyAccountSourceAsync, type AccountCollectorOptions } from './account-classify.js';
+import {
+  classifyAccountSourceAsync,
+  sourceRefFor,
+  type AccountCollectorOptions,
+} from './account-classify.js';
 export type { AccountCollectorOptions };
 import {
   CommitSearchSchema,
@@ -11,6 +15,7 @@ import {
   repoFullNameFromApiUrl,
   ReviewsListSchema,
   stepSearchWindow,
+  toPrAccountEvent,
   toUtcIso,
   unpackSearchCursor,
   type SearchSlice,
@@ -44,27 +49,36 @@ export function accountCommitsCollector(
           }));
           const existing = req.known ? await req.known(refs) : new Map<string, NormalizedEvent>();
           const events: NormalizedEvent[] = [];
+          const observedIds: string[] = [];
           for (const item of items) {
             const id = eventId('commit.authored', 'global', item.sha);
             const prev = existing.get(id);
-            if (prev && (prev.sourceId.startsWith('repo:') || prev.sourceClass !== undefined))
+            if (prev && prev.sourceId.startsWith('repo:')) {
+              observedIds.push(id);
               continue;
+            }
             const dt = toUtcIso(item.commit.author.date);
             const sourceClass = await classifyAccountSourceAsync(
               item.repository?.full_name,
               opts,
               item.repository?.private,
             );
+            const sourceRef = sourceRefFor(sourceClass, item.repository?.full_name, opts.login);
+            if (prev && prev.sourceClass === sourceClass && prev.sourceRef === sourceRef) {
+              observedIds.push(id);
+              continue;
+            }
             events.push({
               id,
               kind: 'commit.authored',
               occurredAt: dt,
               sourceId: req.sourceId,
               sourceClass,
+              ...(sourceRef && { sourceRef }),
               updatedAt: dt,
             });
           }
-          return { events, gaps: [] };
+          return { events, observedIds, gaps: [] };
         },
       });
     },
@@ -108,37 +122,16 @@ export function accountPrsCollector(
             const full = repoFullNameFromApiUrl(item.repository_url);
             if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
             const sourceClass = await classifyAccountSourceAsync(full, opts);
-            const mergedAt = item.pull_request?.merged_at ?? null;
-            if (slice.kind === 'created') {
-              events.push({
-                id: eventId('pr.created', req.sourceId, item.id),
-                kind: 'pr.created',
-                occurredAt: item.created_at,
-                sourceId: req.sourceId,
-                sourceClass,
-                updatedAt: item.updated_at,
-                ...(mergedAt ? { mergedAt } : {}),
-              });
-            } else if (slice.kind === 'merged' && mergedAt) {
-              events.push({
-                id: eventId('pr.merged.authored', req.sourceId, item.id),
-                kind: 'pr.merged.authored',
-                occurredAt: mergedAt,
-                sourceId: req.sourceId,
-                sourceClass,
-                updatedAt: item.updated_at,
-                cycleSeconds: cycleSec(item.created_at, mergedAt),
-              });
-            } else if (slice.kind === 'closed-unmerged' && item.closed_at && !mergedAt) {
-              events.push({
-                id: eventId('pr.closed-unmerged.authored', req.sourceId, item.id),
-                kind: 'pr.closed-unmerged.authored',
-                occurredAt: item.closed_at,
-                sourceId: req.sourceId,
-                sourceClass,
-                updatedAt: item.updated_at,
-              });
-            }
+            const sourceRef = sourceRefFor(sourceClass, full, opts.login);
+            const ev = toPrAccountEvent(
+              slice.kind,
+              req.sourceId,
+              item,
+              sourceClass,
+              sourceRef,
+              eventId,
+            );
+            if (ev) events.push(ev);
           }
           return { events, gaps: [] };
         },
@@ -182,6 +175,7 @@ export function accountIssuesCollector(
             const full = repoFullNameFromApiUrl(item.repository_url);
             if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
             const sourceClass = await classifyAccountSourceAsync(full, opts);
+            const sourceRef = sourceRefFor(sourceClass, full, opts.login);
             if (slice.kind === 'created') {
               events.push({
                 id: eventId('issue.created', req.sourceId, item.id),
@@ -189,6 +183,7 @@ export function accountIssuesCollector(
                 occurredAt: item.created_at,
                 sourceId: req.sourceId,
                 sourceClass,
+                ...(sourceRef && { sourceRef }),
                 updatedAt: item.updated_at,
               });
             } else if (slice.kind === 'closed' && item.closed_at) {
@@ -198,6 +193,7 @@ export function accountIssuesCollector(
                 occurredAt: item.closed_at,
                 sourceId: req.sourceId,
                 sourceClass,
+                ...(sourceRef && { sourceRef }),
                 updatedAt: item.updated_at,
                 cycleSeconds: cycleSec(item.created_at, item.closed_at),
               });
@@ -239,6 +235,7 @@ export function accountReviewsCollector(
             const full = repoFullNameFromApiUrl(item.repository_url);
             if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
             const sourceClass = await classifyAccountSourceAsync(full, opts);
+            const sourceRef = sourceRefFor(sourceClass, full, opts.login);
             const parts = splitName(full);
             if (!parts || req.budget.remaining() <= 0) continue;
             try {
@@ -263,7 +260,7 @@ export function accountReviewsCollector(
                     },
                     req.sourceId,
                     opts.who,
-                  ).map((ev) => ({ ...ev, sourceClass })),
+                  ).map((ev) => ({ ...ev, sourceClass, ...(sourceRef && { sourceRef }) })),
                 );
               }
             } catch (e) {

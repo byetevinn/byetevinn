@@ -3,6 +3,7 @@ import { canCollect, type Baseline, type InventoryEntry } from '@byetevinn/colle
 import type { GithubClient } from '@byetevinn/github-client';
 import type { Budget } from '../../collectors/types.js';
 import { splitName } from './common.js';
+import { orgRef } from './account-classify.js';
 
 /** Maintainer-owned authorization, kept in PRIVATE state (`authorization.json`); never created by the tool. */
 export const AuthorizationFileSchema = z
@@ -139,6 +140,7 @@ export function accountSourceClassPolicy(auth: AuthorizationFile) {
   return {
     allowOwnPersonal: auth.discloseOwnPrivateAggregates,
     allowAuthorizedOrgs: auth.authorizedOrgs.length > 0,
+    allowedOrgRefs: auth.authorizedOrgs.map((o) => orgRef(o)).sort(),
     allowThirdPartyPublic: true,
   };
 }

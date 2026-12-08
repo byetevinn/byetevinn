@@ -94,6 +94,51 @@ export const CommitSearchSchema = z.object({
 
 export const toUtcIso = (ts: string): string => iso(Date.parse(ts));
 
+/** Builds a classified PR event for `account-prs` without duplicating slice branching. */
+export function toPrAccountEvent(
+  sliceKind: string,
+  sourceId: string,
+  item: z.infer<typeof IssueSearchSchema>['items'][number],
+  sourceClass: NormalizedEvent['sourceClass'],
+  sourceRef: string | undefined,
+  eventIdFn: (k: NormalizedEvent['kind'], s: string, n: number) => string,
+): NormalizedEvent | null {
+  const mergedAt = item.pull_request?.merged_at ?? null;
+  const base = {
+    sourceId,
+    sourceClass,
+    ...(sourceRef && { sourceRef }),
+    updatedAt: item.updated_at,
+  };
+  if (sliceKind === 'created') {
+    return {
+      id: eventIdFn('pr.created', sourceId, item.id),
+      kind: 'pr.created',
+      occurredAt: item.created_at,
+      ...base,
+      ...(mergedAt ? { mergedAt } : {}),
+    };
+  }
+  if (sliceKind === 'merged' && mergedAt) {
+    return {
+      id: eventIdFn('pr.merged.authored', sourceId, item.id),
+      kind: 'pr.merged.authored',
+      occurredAt: mergedAt,
+      ...base,
+      cycleSeconds: cycleSec(item.created_at, mergedAt),
+    };
+  }
+  if (sliceKind === 'closed-unmerged' && item.closed_at && !mergedAt) {
+    return {
+      id: eventIdFn('pr.closed-unmerged.authored', sourceId, item.id),
+      kind: 'pr.closed-unmerged.authored',
+      occurredAt: item.closed_at,
+      ...base,
+    };
+  }
+  return null;
+}
+
 function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0 || signal?.aborted) return Promise.resolve();
   return new Promise((resolve) => {
@@ -127,8 +172,8 @@ export interface SearchPageOpts<T> {
     slice: SearchSlice,
     items: readonly T[],
   ) =>
-    | Promise<{ events: NormalizedEvent[]; gaps: Gap[] }>
-    | { events: NormalizedEvent[]; gaps: Gap[] };
+    | Promise<{ events: NormalizedEvent[]; observedIds?: string[]; gaps: Gap[] }>
+    | { events: NormalizedEvent[]; observedIds?: string[]; gaps: Gap[] };
 }
 
 /** Executes one adaptive-windowed GitHub Search step, returning a deterministic resumable cursor. */
@@ -211,5 +256,11 @@ export async function stepSearchWindow<T>(opts: SearchPageOpts<T>): Promise<Coll
       await sleepAbortable(delayMs, opts.signal);
     }
   }
-  return { events: out.events, remove: [], gaps, cursor: packSearchCursor(stack) };
+  return {
+    events: out.events,
+    ...(out.observedIds?.length && { observedIds: out.observedIds }),
+    remove: [],
+    gaps,
+    cursor: packSearchCursor(stack),
+  };
 }
