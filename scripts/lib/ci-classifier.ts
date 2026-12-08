@@ -41,6 +41,11 @@ const CRITICAL_FULL_PATTERNS: readonly RegExp[] = [
   /^apps\/collector\/src\/publication\//,
 ];
 
+const SCRIPT_WORKSPACE_MAP: ReadonlyArray<[string, readonly string[]]> = [
+  ['scripts/render/', ['@byetevinn/svg-renderer']],
+  ['scripts/diagnostics/', ['@byetevinn/collector', '@byetevinn/dashboard']],
+];
+
 const STANDARD_PREFIXES: readonly string[] = [
   'apps/dashboard/',
   'apps/collector/',
@@ -49,8 +54,7 @@ const STANDARD_PREFIXES: readonly string[] = [
   'packages/github-client/',
   'packages/metrics/',
   'packages/svg-renderer/',
-  'scripts/render/',
-  'scripts/diagnostics/',
+  ...SCRIPT_WORKSPACE_MAP.map(([p]) => p),
 ];
 
 export interface ClassifyMeta {
@@ -113,9 +117,9 @@ export function classifyChanges(
     return fullPlan('unavailable-workspace-graph', [...rawPaths], null, meta);
   }
 
-  const changedPaths = rawPaths.map((p) => p.trim().replace(/\\/g, '/'));
-  if (changedPaths.some((p) => p.length === 0)) {
-    return fullPlan('blank-path-entry', changedPaths, graph, meta);
+  const changedPaths = rawPaths.map((p) => p.replace(/\\/g, '/'));
+  if (changedPaths.some((p) => p.trim().length === 0 || /[\r\n\0]/.test(p))) {
+    return fullPlan('invalid-path-entry', changedPaths, graph, meta);
   }
 
   const trustTouched = changedPaths.some((p) => TRUST_SURFACE_PATTERNS.some((re) => re.test(p)));
@@ -168,7 +172,16 @@ export function classifyChanges(
     });
   }
 
-  const { affected, buildOrder } = computeAffectedWorkspaces(graph, changedPaths);
+  const extraWorkspaces: string[] = [];
+  for (const p of changedPaths) {
+    for (const [prefix, mapped] of SCRIPT_WORKSPACE_MAP) {
+      if (p.startsWith(prefix)) extraWorkspaces.push(...mapped);
+    }
+  }
+  const { affected, buildOrder } = computeAffectedWorkspaces(graph, changedPaths, extraWorkspaces);
+  if (affected.length === 0) {
+    return fullPlan('standard-without-affected-workspace', changedPaths, graph, meta, trustTouched);
+  }
   const uiAffected =
     affected.includes('@byetevinn/dashboard') ||
     changedPaths.some((p) => p.startsWith('apps/dashboard/'));

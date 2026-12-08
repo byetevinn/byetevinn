@@ -60,7 +60,9 @@ function parseArgs(argv: readonly string[]): {
   for (const arg of argv) {
     if (arg.startsWith('--mode=')) {
       const val = arg.slice('--mode='.length);
-      if (val === 'staged' || val === 'working' || val === 'range') mode = val;
+      if (val === 'staged' || val === 'working' || val === 'range' || val === 'local-union') {
+        mode = val;
+      }
     } else if (arg.startsWith('--base=')) base = arg.slice('--base='.length);
     else if (arg.startsWith('--head=')) head = arg.slice('--head='.length);
     else if (arg.startsWith('--root=')) root = arg.slice('--root='.length);

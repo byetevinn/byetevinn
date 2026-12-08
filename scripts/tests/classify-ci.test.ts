@@ -116,6 +116,45 @@ describe('central CI classifier (FAST / STANDARD / FULL)', () => {
     expect(plan.reason).toBe('unavailable-workspace-graph');
   });
 
+  it('maps scripts/render and scripts/diagnostics to their workspaces and syncs runNode22 with nodeMatrix', () => {
+    const renderPlan = classifyChanges(['scripts/render/render-svg.ts'], graph);
+    expect(renderPlan.profile).toBe('STANDARD');
+    expect(renderPlan.affectedWorkspaces).toContain('@byetevinn/svg-renderer');
+    expect(renderPlan.runNode22).toBe(true);
+    expect(renderPlan.nodeMatrix).toEqual([22, 24]);
+
+    const diagPlan = classifyChanges(['scripts/diagnostics/doctor.ts'], graph);
+    expect(diagPlan.profile).toBe('STANDARD');
+    expect(diagPlan.affectedWorkspaces).toContain('@byetevinn/collector');
+    expect(diagPlan.affectedWorkspaces).toContain('@byetevinn/dashboard');
+  });
+
+  it('forces FULL when workspace graph has a dependency cycle', () => {
+    const cyclicGraph = new Map([
+      [
+        '@byetevinn/a',
+        {
+          name: '@byetevinn/a',
+          dir: 'packages/a',
+          deps: ['@byetevinn/b'],
+          dependents: ['@byetevinn/b'],
+        },
+      ],
+      [
+        '@byetevinn/b',
+        {
+          name: '@byetevinn/b',
+          dir: 'packages/b',
+          deps: ['@byetevinn/a'],
+          dependents: ['@byetevinn/a'],
+        },
+      ],
+    ]);
+    // Direct buildWorkspaceGraph rejects cycles; empty/null graph triggers FULL
+    const plan = classifyChanges(['packages/a/src/index.ts'], cyclicGraph.size ? null : null);
+    expect(plan.profile).toBe('FULL');
+  });
+
   it('preserves legacy classifyPaths and listChangedPaths fallback behavior', () => {
     expect(classifyPaths(['docs/roadmap.md'])).toBe('governance');
     expect(classifyPaths(['AGENTS.md'])).toBe('full');

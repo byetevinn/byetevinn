@@ -47,9 +47,11 @@ function runSteps(steps: Array<[string, string[]]>): void {
 }
 
 function resolvePlan(): ClassificationPlan {
-  const working = classifyRepository({ mode: 'working' });
-  if (working.changedPaths.length > 0) return working;
-  return classifyRepository({ mode: 'range', base: 'origin/main', head: 'HEAD' });
+  const ciPlanRaw = process.env['BYETEVINN_CI_PLAN_JSON'];
+  if (process.env['CI'] === 'true' && ciPlanRaw && ciPlanRaw.trim() !== '') {
+    return JSON.parse(ciPlanRaw) as ClassificationPlan;
+  }
+  return classifyRepository({ mode: 'local-union', base: 'origin/main' });
 }
 
 function runProportional(
@@ -60,20 +62,40 @@ function runProportional(
   const graph = buildWorkspaceGraph('.');
 
   if (mode === 'test-affected') {
+    if (plan.profile === 'FAST') {
+      if (plan.runRoadmapChecks) {
+        runPnpm('roadmap:test', ['exec', 'vitest', 'run', 'scripts/tests/roadmap-v2.test.ts']);
+      } else {
+        console.log('test:affected — perfil FAST sem testes de workspace aplicáveis.');
+      }
+      return;
+    }
+    if (plan.profile === 'FULL') {
+      runSteps([
+        ['build', ['build']],
+        ['test', ['test']],
+      ]);
+      return;
+    }
     const dirs = plan.affectedWorkspaces
       .map((name) => graph?.get(name)?.dir)
       .filter((d): d is string => Boolean(d));
     if (dirs.length === 0) {
-      console.log('test:affected — nenhum workspace afetado; nada a executar.');
+      runSteps([
+        ['build', ['build']],
+        ['test', ['test']],
+      ]);
       return;
     }
+    for (const ws of plan.buildOrderWorkspaces) runPnpm(`build:${ws}`, ['--filter', ws, 'build']);
     runPnpm('test:affected', ['exec', 'vitest', 'run', ...dirs]);
     return;
   }
 
   if (plan.profile === 'FAST') {
-    if (existingChanged.length > 0)
-      runPnpm('format:changed', ['exec', 'prettier', '--check', ...existingChanged]);
+    if (existingChanged.length > 0) {
+      runPnpm('format:changed', ['exec', 'prettier', '--check', '--', ...existingChanged]);
+    }
     runSteps([
       ['lines', ['check:lines']],
       ['privacy', ['check:privacy']],
@@ -87,9 +109,9 @@ function runProportional(
   }
 
   if (existingChanged.length > 0) {
-    runPnpm('format:changed', ['exec', 'prettier', '--check', ...existingChanged]);
+    runPnpm('format:changed', ['exec', 'prettier', '--check', '--', ...existingChanged]);
     const lintable = existingChanged.filter((p) => /\.(ts|tsx|js|mjs|cjs)$/.test(p));
-    if (lintable.length > 0) runPnpm('lint:changed', ['exec', 'eslint', ...lintable]);
+    if (lintable.length > 0) runPnpm('lint:changed', ['exec', 'eslint', '--', ...lintable]);
   }
   for (const ws of plan.buildOrderWorkspaces) runPnpm(`build:${ws}`, ['--filter', ws, 'build']);
   for (const ws of plan.affectedWorkspaces)
@@ -129,7 +151,7 @@ const relevant = plan ? plan.changedPaths : [];
 const fingerprint = computeInputFingerprint(root, effectiveMode, relevant);
 const cached = readValidEvidence(root, effectiveMode, fingerprint);
 
-if (cached) {
+if (cached && fingerprint) {
   console.log(
     `check (${effectiveMode}): reutilizando evidência local válida (${fingerprint.slice(0, 12)})`,
   );
@@ -143,5 +165,8 @@ if (effectiveMode === 'full' || !plan) {
   runProportional(effectiveMode, plan);
 }
 
-writeEvidence(root, effectiveMode, fingerprint, Date.now() - startedAt);
+const postFingerprint = computeInputFingerprint(root, effectiveMode, relevant);
+if (fingerprint && postFingerprint === fingerprint) {
+  writeEvidence(root, effectiveMode, fingerprint, Date.now() - startedAt);
+}
 console.log(`\npnpm check (${effectiveMode}) OK`);
