@@ -38,6 +38,11 @@ export const CODE_FILTER_RULES: readonly Rule[] = [
     action: 'exclude',
     pattern: /(^|\/)generated\/|\.generated\.[a-z0-9]+$|\.pb\.go$|_pb2\.py$/,
   },
+  {
+    id: 'sql-dumps',
+    action: 'exclude',
+    pattern: /(^|\/)[^/]*(dump[^/]*\.sql|\.dump)(\.gz)?$/i,
+  },
 ];
 
 export function isExcluded(path: string): { excluded: boolean; rule: string | null } {

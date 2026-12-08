@@ -4,6 +4,7 @@ import {
   fullAggregate,
   incrementalAggregate,
   selectDisclosable,
+  spDay,
   parseEvents,
   type DayState,
   type EventLike,
@@ -189,12 +190,14 @@ export async function loadPipelineDayState(
   rebuilt: boolean;
   fingerprint: string;
   pendingAccountProvenance: boolean;
+  codeEvents: Array<{ id: string; day: string; digest: string }>;
 }> {
   const quarantinedRefs = cfg.sourceClassPolicy ? await syncSourceQuarantine(fs, deltas) : [];
   const effectivePolicy = cfg.sourceClassPolicy
     ? { ...cfg.sourceClassPolicy, ...(quarantinedRefs.length > 0 && { quarantinedRefs }) }
     : undefined;
   const fingerprint = authFingerprint(cfg.authorization, cfg.authorized, effectivePolicy);
+  const filter = accountEventFilter(effectivePolicy);
   const { state, rebuilt } = await loadDayState(
     fs,
     store,
@@ -203,12 +206,13 @@ export async function loadPipelineDayState(
     cfg.methodologyVersion,
     baseGeneration,
     deltas,
-    accountEventFilter(effectivePolicy),
+    filter,
   );
-  let pendingAccountProvenance = false;
-  if (effectivePolicy && [...cfg.authorization.disclose].some((k) => k.startsWith('account:'))) {
-    const all = await store.loadEvents();
-    pendingAccountProvenance = all.some(
+  const all = await store.loadEvents();
+  const hasAccountDisclosed = [...cfg.authorization.disclose].some((k) => k.startsWith('account:'));
+  const pendingAccountProvenance =
+    Boolean(effectivePolicy && hasAccountDisclosed) &&
+    all.some(
       (e) =>
         typeof e['sourceId'] === 'string' &&
         e['sourceId'].startsWith('account:') &&
@@ -216,8 +220,15 @@ export async function loadPipelineDayState(
         (e['sourceClass'] === undefined ||
           (e['sourceClass'] === 'org-authorized' && !e['sourceRef'])),
     );
-  }
-  return { state, rebuilt, fingerprint, pendingAccountProvenance };
+  const disclosable = selectDisclosable(parseEvents([...all]), cfg.authorization.disclose, filter);
+  const codeEvents = disclosable
+    .filter((e) => e.code !== undefined)
+    .map((e) => ({
+      id: e.id,
+      day: spDay(e.occurredAt),
+      digest: createHash('sha256').update(canonical(e.code)).digest('hex').slice(0, 16),
+    }));
+  return { state, rebuilt, fingerprint, pendingAccountProvenance, codeEvents };
 }
 
 /** Clones state, caches, and publication artifacts into an isolated memory filesystem for dry-run. */

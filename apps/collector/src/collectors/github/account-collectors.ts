@@ -2,6 +2,7 @@ import { eventId, isMe, normalizeReview, type NormalizedEvent } from '@byetevinn
 import { GithubError, type GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest, Collector, Gap } from '../types.js';
 import { splitName } from './common.js';
+import { enrichCode } from './account-code.js';
 import {
   classifyAccountSourceAsync,
   sourceRefFor,
@@ -32,6 +33,7 @@ export function accountCommitsCollector(
     kinds: ['commit.authored'],
     authoritativeDelete: false,
     async collect(req: CollectRequest) {
+      const counter = { count: 0 };
       const stack = unpackSearchCursor(req.cursor, [
         { kind: 'commits', from: req.window.from, to: req.window.to, page: 1 },
       ]);
@@ -65,7 +67,9 @@ export function accountCommitsCollector(
               item.repository?.private,
             );
             const sourceRef = sourceRefFor(sourceClass, item.repository?.full_name, opts.login);
-            if (prev && prev.sourceClass === sourceClass && prev.sourceRef === sourceRef) {
+            const code = await enrichCode(client, item, sourceClass, prev, opts, req, counter);
+            const same = prev?.sourceClass === sourceClass && prev.sourceRef === sourceRef;
+            if (same && (prev.code !== undefined || !code)) {
               observedIds.push(id);
               continue;
             }
@@ -76,6 +80,7 @@ export function accountCommitsCollector(
               sourceId: req.sourceId,
               sourceClass,
               ...(sourceRef && { sourceRef }),
+              ...(code && { code }),
               updatedAt: dt,
             });
           }

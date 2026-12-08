@@ -194,6 +194,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     authorizedOrgLogins: new Set(auth.authorizedOrgs.map((o) => o.toLowerCase())),
     ...(accountAggregatesEnabled && {
       isRepoPrivate: createRepoVisibilityLookup(client, byKey, budget),
+      enrichCodeStats: { methodologyVersion: o.base.methodologyVersion, maxPerRun: 15 },
     }),
   };
   const collectors: Collector[] = [

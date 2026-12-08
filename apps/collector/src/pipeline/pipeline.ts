@@ -258,6 +258,7 @@ async function execute(
       ...(cfg.sealKey !== undefined && { sealKey: cfg.sealKey }),
       bootstrap: cfg.bootstrap === true,
       anchor: cfg.anchor,
+      codeEvents: stateRes.codeEvents,
       dryRun: cfg.dryRun,
       sync: { outcome, mode: cfg.mode, reconcileFull: cfg.mode === 'reconcile' && allClean },
     });
