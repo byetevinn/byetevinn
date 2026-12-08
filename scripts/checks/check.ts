@@ -87,7 +87,14 @@ function runProportional(
       ]);
       return;
     }
-    for (const ws of plan.buildOrderWorkspaces) runPnpm(`build:${ws}`, ['--filter', ws, 'build']);
+    const concurrency = process.env['CI'] === 'true' ? '2' : '4';
+    const buildFilters = plan.buildOrderWorkspaces.flatMap((ws) => ['--filter', ws]);
+    runPnpm('build:affected-dag', [
+      `--workspace-concurrency=${concurrency}`,
+      ...buildFilters,
+      'run',
+      'build',
+    ]);
     runPnpm('test:affected', ['exec', 'vitest', 'run', ...dirs]);
     return;
   }
@@ -113,9 +120,25 @@ function runProportional(
     const lintable = existingChanged.filter((p) => /\.(ts|tsx|js|mjs|cjs)$/.test(p));
     if (lintable.length > 0) runPnpm('lint:changed', ['exec', 'eslint', '--', ...lintable]);
   }
-  for (const ws of plan.buildOrderWorkspaces) runPnpm(`build:${ws}`, ['--filter', ws, 'build']);
-  for (const ws of plan.affectedWorkspaces)
-    runPnpm(`typecheck:${ws}`, ['--filter', ws, 'typecheck']);
+  const concurrency = process.env['CI'] === 'true' ? '2' : '4';
+  if (plan.buildOrderWorkspaces.length > 0) {
+    const buildFilters = plan.buildOrderWorkspaces.flatMap((ws) => ['--filter', ws]);
+    runPnpm('build:affected-dag', [
+      `--workspace-concurrency=${concurrency}`,
+      ...buildFilters,
+      'run',
+      'build',
+    ]);
+  }
+  if (plan.affectedWorkspaces.length > 0) {
+    const tcFilters = plan.affectedWorkspaces.flatMap((ws) => ['--filter', ws]);
+    runPnpm('typecheck:affected', [
+      `--workspace-concurrency=${concurrency}`,
+      ...tcFilters,
+      'run',
+      'typecheck',
+    ]);
+  }
   const dirs = plan.affectedWorkspaces
     .map((name) => graph?.get(name)?.dir)
     .filter((d): d is string => Boolean(d));
