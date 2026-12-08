@@ -6,8 +6,8 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 
 - **Progresso ponderado atual**: **95,02%** (**210 / 221 SP** Fibonacci; **35/37** entregas formalmente aceitas; **11 SP** restantes).
 - **Baseline histórica v1 (preservada para referência)**: **48,00%** (14/32). Metodologia v1 por frentes preservada apenas como referência histórica.
-- **Estrutura verificada**: **58** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **39** sub-issues diretas de #1 e **121** relações `blocked_by` acíclicas.
-- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **1** · Done: **37** · Todo: **18** · Backlog: **2**.
+- **Estrutura verificada**: **63** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **39** sub-issues diretas de #1 e **130** relações `blocked_by` acíclicas.
+- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **1** · Done: **45** · Todo: **15** · Backlog: **2**.
 
 ## Progresso por versão
 
@@ -15,7 +15,8 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 
 | Versão                                                            | Entrega                | Issues aceitas | Esforço DEVOPS |
 | ----------------------------------------------------------------- | ---------------------- | -------------: | -------------: |
-| [v0.7.0](https://github.com/byetevinn/byetevinn/milestone/2)      | Engenharia eficiente   |            0/8 |             29 |
+| [v0.7.0](https://github.com/byetevinn/byetevinn/milestone/2)      | Engenharia eficiente   |            8/8 |             29 |
+| [v0.7.1](https://github.com/byetevinn/byetevinn/milestone/7)      | Hardening DEVOPS       |            0/5 |             14 |
 | [v0.8.0](https://github.com/byetevinn/byetevinn/milestone/3)      | Consolidação histórica |            0/3 |              — |
 | [v0.9.0](https://github.com/byetevinn/byetevinn/milestone/4)      | Indicadores e operação |            0/4 |              — |
 | [v1.0.0-rc.1](https://github.com/byetevinn/byetevinn/milestone/5) | Homologação            |            0/2 |              — |
@@ -79,7 +80,7 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 - **#1** — EP-00 — Roadmap mestre v1.0.0 | Engineering Profile (`In progress`).
 - **#64** — Refactor — Organizar monorepo por domínios, testes e documentação (`Done`; deps: #5).
 - **#167** — Task — Otimizar CI, caches e sincronização automática do roadmap (`Done`; deps: #2, #6).
-- **#243** — A20.01 — Inventariar e reconciliar as fontes históricas (`Todo`; deps: #260).
+- **#243** — A20.01 — Inventariar e reconciliar as fontes históricas (`Todo`; deps: #260, #274).
 - **#244** — A20.02 — Consolidar eventos por identidade canônica e idempotência (`Todo`; deps: #243).
 - **#245** — A20.03 — Completar histórico recuperável e validar proveniência (`Todo`; deps: #244).
 - **#246** — A20.04 — Recuperar estatísticas de código na metodologia vigente (`Todo`; deps: #245).
@@ -88,14 +89,19 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 - **#249** — A20.07 — Implantar base consolidada e automação privada segura (`Todo`; deps: #247, #248).
 - **#250** — A20.08 — Homologar produto integral com dados reais (`Todo`; deps: #249).
 - **#251** — A20.09 — Reconciliar roadmap e preparar aceite final (`Todo`; deps: #250).
-- **#253** — DEVOPS-01 — Instituir versionamento SemVer e governança de releases (`Todo`).
-- **#254** — DEVOPS-02 — Estabilizar ambiente E2E (`Todo`).
-- **#255** — DEVOPS-03 — Classificador central FAST/STANDARD/FULL (`Todo`; deps: #254).
-- **#256** — DEVOPS-04 — Hooks e validações locais proporcionais (`Todo`; deps: #255).
-- **#257** — DEVOPS-05 — Gate remoto fail-closed e integração de alta frequência (`Todo`; deps: #255, #256).
-- **#258** — DEVOPS-06 — Paralelismo, cache e testes afetados (`Todo`; deps: #255, #256).
-- **#259** — DEVOPS-07 — CD condicional e eliminação de redundâncias (`Todo`; deps: #257, #258).
-- **#260** — DEVOPS-08 — Homologação de eficiência e operação multiagente (`Todo`; deps: #253, #254, #255, #256, #257, #258, #259).
+- **#253** — DEVOPS-01 — Instituir versionamento SemVer e governança de releases (`Done`).
+- **#254** — DEVOPS-02 — Estabilizar ambiente E2E (`Done`).
+- **#255** — DEVOPS-03 — Classificador central FAST/STANDARD/FULL (`Done`; deps: #254).
+- **#256** — DEVOPS-04 — Hooks e validações locais proporcionais (`Done`; deps: #255).
+- **#257** — DEVOPS-05 — Gate remoto fail-closed e integração de alta frequência (`Done`; deps: #255, #256).
+- **#258** — DEVOPS-06 — Paralelismo, cache e testes afetados (`Done`; deps: #255, #256).
+- **#259** — DEVOPS-07 — CD condicional e eliminação de redundâncias (`Done`; deps: #257, #258).
+- **#260** — DEVOPS-08 — Homologação de eficiência e operação multiagente (`Done`; deps: #253, #254, #255, #256, #257, #258, #259).
+- **#270** — COR-01 — F01+F02: Fronteira confiável e gate fail-closed (`Todo`).
+- **#271** — COR-02 — F03+F05: Fingerprint seguro, plano único e classificação correta (`Todo`).
+- **#272** — COR-03 — F04+F06: CD protegido e eliminação da CI pós-merge redundante (`Todo`; deps: #270, #271).
+- **#273** — COR-04 — F07: Paralelismo real, cobertura afetada e benchmarks (`Todo`; deps: #270, #271).
+- **#274** — COR-05 — F08+F09: Reconciliação, deploy real, homologação e v0.7.1 (`Todo`; deps: #270, #271, #272, #273).
 - **#175** — Feature — Internacionalização completa em espanhol (ES): dashboard, READMEs e assets (`Backlog`).
 
 ## Caminho crítico e dependências principais
@@ -123,6 +129,7 @@ flowchart LR
   I162 --> I32
   I243["#243 A20.01"]
   I260 --> I243
+  I274 --> I243
   I244["#244 A20.02"]
   I243 --> I244
   I245["#245 A20.03"]
@@ -165,6 +172,19 @@ flowchart LR
   I257 --> I260
   I258 --> I260
   I259 --> I260
+  I270["#270 COR-01"]
+  I271["#271 COR-02"]
+  I272["#272 COR-03"]
+  I270 --> I272
+  I271 --> I272
+  I273["#273 COR-04"]
+  I270 --> I273
+  I271 --> I273
+  I274["#274 COR-05"]
+  I270 --> I274
+  I271 --> I274
+  I272 --> I274
+  I273 --> I274
   I251 --> I32
   I32 --> I33["#33 Release v1.0.0"]
 ```
@@ -194,6 +214,7 @@ flowchart LR
 | 2026-12-04 |       +8 | #162                                                 | Ampliação aprovada: comparação multidimensional de atividade e produtividade (Wave 03). Correções da comparação existente em #26/#28 e granularidade em #134 mantêm seus pesos. |
 | 2026-12-08 |       +0 | #243, #244, #245, #246, #247, #248, #249, #250, #251 | A20: desdobramento corretivo aprovado de #32; nove subtarefas sem peso, mantém 221 SP / 37 entregas.                                                                            |
 | 2026-12-08 |       +0 | #253, #254, #255, #256, #257, #258, #259, #260       | DEVOPS v0.7.0: oito subtarefas, estimativa separada de 29 SP; escopo V1 permanece 221 SP/37 entregas.                                                                           |
+| 2026-12-08 |       +0 | #270, #271, #272, #273, #274                         | Hardening DEVOPS v0.7.1: cinco subtarefas corretivas (F01–F09), estimativa separada de 14 SP; escopo V1 permanece 221 SP/37 entregas.                                           |
 
 ## Decisões pendentes do mantenedor (`needs:maintainer` e release gates)
 
