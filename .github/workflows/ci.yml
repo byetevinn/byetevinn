@@ -128,7 +128,7 @@ jobs:
         env:
           VITE_PREVIEW_FIXTURE: 'true'
       - if: needs.classify.outputs.e2e_suite == 'smoke'
-        run: pnpm --filter @byetevinn/dashboard test:e2e:smoke
+        run: pnpm --filter @byetevinn/dashboard test:e2e:affected
         env:
           CI: 'true'
       - if: needs.classify.outputs.e2e_suite != 'smoke'
