@@ -59,18 +59,17 @@ const protection = ghJson<{
   required_linear_history?: { enabled?: boolean };
 }>(['api', `repos/${repo}/branches/main/protection`]);
 
-const filesPages = ghJson<Array<Array<{ filename: string; previous_filename?: string }>>>([
-  'api',
-  '--paginate',
-  '--slurp',
-  `repos/${repo}/pulls/${pr}/files?per_page=100`,
-]);
 const changedPaths: string[] = [];
-for (const page of filesPages) {
-  for (const f of page) {
+for (let page = 1; page <= 30; page++) {
+  const files = ghJson<Array<{ filename: string; previous_filename?: string }>>([
+    'api',
+    `repos/${repo}/pulls/${pr}/files?per_page=100&page=${page}`,
+  ]);
+  for (const f of files) {
     if (f.previous_filename) changedPaths.push(f.previous_filename);
     if (f.filename) changedPaths.push(f.filename);
   }
+  if (files.length < 100) break;
 }
 
 let testedTreeSha: string | null = null;
