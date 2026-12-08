@@ -22,6 +22,7 @@
     "check:duplication": "tsx scripts/checks/check-duplication.ts",
     "check:links": "tsx scripts/checks/check-links.ts",
     "check:workflows": "tsx scripts/checks/check-workflows.ts",
+    "check:version": "tsx scripts/checks/check-version.ts",
     "check": "tsx scripts/checks/check.ts",
     "doctor": "tsx scripts/diagnostics/doctor.ts",
     "dev": "VITE_PREVIEW_FIXTURE=true pnpm --filter @byetevinn/dashboard dev",

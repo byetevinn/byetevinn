@@ -1,5 +1,6 @@
 import { HelpTip } from '../../shared/ui/HelpTip.js';
 import type { PublicDataset } from '@byetevinn/contracts';
+import { getAppVersion } from '../../shared/lib/app-version.js';
 import { formatDate, tr, type Lang } from '../../shared/i18n/i18n.js';
 
 interface MethodologyPageProps {
@@ -36,6 +37,10 @@ export function MethodologyPage({ dataset, lang }: MethodologyPageProps) {
             <span>
               v{dataset.schemaVersion} / {dataset.methodologyVersion}
             </span>
+          </div>
+          <div>
+            <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'meth.appVersion')}: </span>
+            <span className="tabular-nums">v{getAppVersion()}</span>
           </div>
           <div>
             <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'meth.scopeTz')}: </span>
