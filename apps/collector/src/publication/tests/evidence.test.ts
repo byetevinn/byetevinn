@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { periodKey } from '@byetevinn/contracts';
 import { buildFrom, type DayState } from '@byetevinn/metrics';
 import { publishDataset } from '@byetevinn/privacy';
-import { buildCodeVolumeEvidence, type CodeEventRef } from '../evidence.js';
+import {
+  alignEvidenceToApproved,
+  buildCodeVolumeEvidence,
+  type CodeEventRef,
+} from '../evidence.js';
 
 function makeState(commitsWithCode: number, linesAdded: number): DayState {
   return new Map([
@@ -122,5 +126,20 @@ describe('buildCodeVolumeEvidence (per-event deltaEvents)', () => {
     const monthRec = out.periods.find((p) => periodKey(p.period) === pk);
     expect(monthRec?.metrics.linesAdded?.value).toBe(250);
     expect(monthRec?.metrics.linesAdded?.status).toBe('observed');
+  });
+
+  it('aligns persisted evidence to effectively approved values without storing suppressed candidates', () => {
+    const state = makeState(2, 500);
+    const ds = monthDataset(state);
+    const ev = buildCodeVolumeEvidence(ds, state, null, makeCodeRefs(2, 'init'));
+    const approved = publishDataset(
+      ds,
+      { authorized: true },
+      { previous: 'first-publication', evidence: ev.suppression },
+    );
+    const aligned = alignEvidenceToApproved(ev.persisted, approved);
+    // Count < 5 suppresses code volume in approved -> must not persist candidate value 500
+    expect(aligned.values[`${pk}|linesAdded`]).toBeUndefined();
+    expect(aligned.contributors[`${pk}|linesAdded`]).toBeUndefined();
   });
 });

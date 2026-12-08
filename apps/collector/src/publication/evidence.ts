@@ -132,3 +132,41 @@ export function buildCodeVolumeEvidence(
     },
   };
 }
+
+/** Filters persisted evidence so only effectively approved (non-suppressed) values and cells are stored. */
+export function alignEvidenceToApproved(
+  persisted: PersistedEvidence,
+  approved: PublicDataset,
+): PersistedEvidence {
+  const approvedKeys = new Set<string>();
+  const approvedValues: Record<string, number> = {};
+  const approvedContributors: Record<string, number> = {};
+
+  for (const rec of approved.periods) {
+    const pKey = periodKey(rec.period);
+    for (const [id, v] of definedMetrics(rec.metrics)) {
+      if (!CODE_VOLUME.has(id) || v.value === null) continue;
+      const k = `${pKey}|${id}`;
+      approvedKeys.add(k);
+      approvedValues[k] = v.value;
+      if (persisted.contributors[k] !== undefined) {
+        approvedContributors[k] = persisted.contributors[k]!;
+      }
+    }
+  }
+  for (const r of approved.records) {
+    if (!CODE_VOLUME.has(r.metric) || r.value === null || r.periods.length === 0) continue;
+    const rk = recordKey(r);
+    approvedKeys.add(rk);
+    approvedValues[rk] = r.value;
+    if (persisted.contributors[rk] !== undefined) {
+      approvedContributors[rk] = persisted.contributors[rk]!;
+    }
+  }
+  return {
+    version: 2,
+    contributors: approvedContributors,
+    values: approvedValues,
+    ...(persisted.codeEvents && { codeEvents: persisted.codeEvents }),
+  };
+}

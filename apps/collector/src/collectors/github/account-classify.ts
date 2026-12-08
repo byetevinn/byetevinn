@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Identity, SourceClass } from '@byetevinn/collection';
+import type { CommitCodeEnrichOptions } from './account-code.js';
 import { splitName } from './common.js';
 
 const refHash = (prefix: string, value: string): string =>
@@ -32,7 +33,7 @@ export interface AccountClassifyContext {
 
 export interface AccountCollectorOptions extends AccountClassifyContext {
   who: Identity;
-  enrichCodeStats?: { methodologyVersion: string; maxPerRun?: number } | undefined;
+  enrichCodeStats?: CommitCodeEnrichOptions | undefined;
 }
 
 /** Classifies a repository, resolving visibility lazily only for non-own/non-org repos. */

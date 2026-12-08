@@ -1,13 +1,12 @@
 import { languageOf } from './languages-map.js';
 
 /**
- * Versioned generated-file exclusions for code metrics. Precedence: an `include` match always wins
- * (hand-written code stays even inside otherwise generated-looking trees); otherwise any `exclude`
- * match removes the file. Hand-written migrations are NOT excluded generically: only migration
- * metadata (e.g. drizzle snapshots/journal) is. Changing rules requires bumping the version so
- * history can be reprocessed.
+ * Versioned generated-file and migration/DB exclusions for code metrics. Precedence: an `include`
+ * match wins when explicitly configured; otherwise any `exclude` match removes the file from
+ * adjusted volume while preserving `rawAdded`/`rawRemoved`. Changing rules bumps the version so
+ * history can be reprocessed progressively from real diffs.
  */
-export const CODE_FILTER_VERSION = 'cf1';
+export const CODE_FILTER_VERSION = 'cf2';
 
 interface Rule {
   id: string;
@@ -17,9 +16,9 @@ interface Rule {
 
 export const CODE_FILTER_RULES: readonly Rule[] = [
   {
-    id: 'handwritten-sql-migrations',
-    action: 'include',
-    pattern: /(^|\/)(drizzle|migrations?)\/[^/]+\.sql$/,
+    id: 'migrations-db',
+    action: 'exclude',
+    pattern: /(^|\/)(drizzle|migrations?|db\/migrations?)\/|(^|\/)\d{4,}[-_][a-z0-9_-]+\.sql$/i,
   },
   {
     id: 'lockfiles',

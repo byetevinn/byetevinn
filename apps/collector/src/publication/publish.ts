@@ -19,6 +19,7 @@ import { canonical, commitFiles, sha256, type StateFs, type TxnFiles } from '@by
 import { effectivePrevious, readInvalidation } from './disclosure.js';
 import { ensureSeal } from './seal.js';
 import {
+  alignEvidenceToApproved,
   buildCodeVolumeEvidence,
   EVIDENCE_FILE,
   readEvidence,
@@ -208,12 +209,15 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
       lastPublishedAt: i.nowIso,
       sequence: (prior?.marker.sequence ?? 0) + 1,
     };
+    const persistedEvidence = lastPersistedEvidence
+      ? alignEvidenceToApproved(lastPersistedEvidence, approved)
+      : null;
     const files: TxnFiles = [
       [APPROVED, canonical(approved)],
       [HASHES, canonical(hashes)],
       [MARKER, canonical(marker)],
-      ...(lastPersistedEvidence
-        ? [[EVIDENCE_FILE, canonical(lastPersistedEvidence)] as [string, string]]
+      ...(persistedEvidence
+        ? [[EVIDENCE_FILE, canonical(persistedEvidence)] as [string, string]]
         : []),
     ];
     // A seal of an older snapshot must never survive next to a newer one (fail closed).
