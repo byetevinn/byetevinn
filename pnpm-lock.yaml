@@ -133,6 +133,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@byetevinn/svg-renderer':
+        specifier: workspace:*
+        version: link:../../packages/svg-renderer
       '@playwright/test':
         specifier: ^1.50.1
         version: 1.65.2
