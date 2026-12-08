@@ -77,13 +77,14 @@ export interface SourceClassPolicy {
   allowAuthorizedOrgs?: boolean;
   allowedOrgRefs?: readonly string[];
   allowThirdPartyPublic?: boolean;
+  quarantinedRefs?: readonly string[];
 }
 
 /**
  * Fail-closed eligibility check for a `SourceClass`. Unclassified opaque history (`undefined`),
  * `unknown`, and private/unverified `third-party` are never eligible; `own-personal`,
  * `org-authorized` (scoped by `sourceRef` when `allowedOrgRefs` is provided), and verified
- * `third-party-public` require explicit opt-in flags.
+ * `third-party-public` (unless quarantined in `quarantinedRefs`) require explicit opt-in flags.
  */
 export function isAccountSourceClassEligible(
   sourceClass: SourceClass | undefined,
@@ -97,6 +98,9 @@ export function isAccountSourceClassEligible(
     }
     return policy.allowAuthorizedOrgs === true;
   }
-  if (sourceClass === 'third-party-public') return policy.allowThirdPartyPublic === true;
+  if (sourceClass === 'third-party-public') {
+    if (policy.allowThirdPartyPublic !== true) return false;
+    return !sourceRef || !policy.quarantinedRefs?.includes(sourceRef);
+  }
   return false;
 }
