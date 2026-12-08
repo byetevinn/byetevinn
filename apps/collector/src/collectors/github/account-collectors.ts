@@ -30,6 +30,7 @@ export function accountCommitsCollector(
     name: 'account-commits',
     kind: 'commits',
     kinds: ['commit.authored'],
+    authoritativeDelete: false,
     async collect(req: CollectRequest) {
       const stack = unpackSearchCursor(req.cursor, [
         { kind: 'commits', from: req.window.from, to: req.window.to, page: 1 },
@@ -100,6 +101,7 @@ export function accountPrsCollector(
     name: 'account-prs',
     kind: 'prs',
     kinds: ['pr.created', 'pr.merged.authored', 'pr.closed-unmerged.authored'],
+    authoritativeDelete: false,
     async collect(req: CollectRequest) {
       const initial: SearchSlice[] = ['closed-unmerged', 'merged', 'created'].map((kind) => ({
         kind,
@@ -153,6 +155,7 @@ export function accountIssuesCollector(
     name: 'account-issues',
     kind: 'issues',
     kinds: ['issue.created', 'issue.closed.authored'],
+    authoritativeDelete: false,
     async collect(req: CollectRequest) {
       const initial: SearchSlice[] = ['closed', 'created'].map((kind) => ({
         kind,
@@ -215,6 +218,7 @@ export function accountReviewsCollector(
     name: 'account-reviews',
     kind: 'reviews',
     kinds: ['review.submitted'],
+    authoritativeDelete: false,
     async collect(req: CollectRequest) {
       const stack = unpackSearchCursor(req.cursor, [
         { kind: 'reviews', from: req.window.from, to: req.window.to, page: 1 },

@@ -261,8 +261,17 @@ describe('A19.8: account-first aggregated publication', () => {
             committer: { login: 'me' },
             repository: { full_name: 'ext/flip', private: phase >= 2 },
           },
-          ...(phase >= 2
+          ...(phase === 1
             ? [
+                {
+                  sha: 'c-flip-old',
+                  commit: { author: { date: '2026-02-01T10:00:00Z' } },
+                  author: { login: 'me' },
+                  committer: { login: 'me' },
+                  repository: { full_name: 'ext/flip', private: false },
+                },
+              ]
+            : [
                 {
                   sha: 'c-new',
                   commit: { author: { date: '2026-03-09T10:00:00Z' } },
@@ -270,8 +279,7 @@ describe('A19.8: account-first aggregated publication', () => {
                   committer: { login: 'me' },
                   repository: { full_name: 'org-b/app', private: true },
                 },
-              ]
-            : []),
+              ]),
         ];
         return ok({ total_count: items.length, incomplete_results: false, items });
       }
@@ -327,12 +335,21 @@ describe('A19.8: account-first aggregated publication', () => {
     const res2 = await runPipeline(cfg2.config!);
     expect(res2.reconcile?.removed).toBe(0);
     const app2 = JSON.parse(fs.files.get('published/approved.json')!);
-    // Remaining eligible: c-own (1) + c-orgb (1) + c-new (1) = 3; c-orga (revoked) & c-flip (now private third-party) excluded!
+    // Remaining eligible: c-own (1) + c-orgb (1) + c-new (1) = 3; c-orga (revoked) & c-flip/c-flip-old (quarantined) excluded!
     expect(
       app2.periods.find(
         (p: { period: { granularity: string; days?: number } }) =>
           p.period.granularity === 'rolling' && p.period.days === 30,
       ).metrics.commitsObserved.value,
     ).toBe(3);
+    expect(
+      app2.periods.find(
+        (p: { period: { granularity: string; days?: number } }) =>
+          p.period.granularity === 'rolling' && p.period.days === 365,
+      ).metrics.commitsObserved.value,
+    ).toBe(3);
+    const quarantineRaw = fs.files.get('indexes/source-quarantine.json') ?? '';
+    expect(quarantineRaw).toContain('pub:');
+    expect(quarantineRaw).not.toMatch(/ext\/flip|org-a|org-b|own-priv/);
   });
 });

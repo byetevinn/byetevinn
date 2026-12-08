@@ -45,6 +45,8 @@ export interface Collector {
   kinds: readonly EventKind[];
   /** Optional source-id filter (e.g. `repo:` vs `account:`) when multiple collectors share a `SourceId`. */
   appliesTo?: (sourceId: string) => boolean;
+  /** Whether absence in a complete enumeration proves upstream deletion (false for Search collectors). */
+  authoritativeDelete?: boolean;
   collect(req: CollectRequest): Promise<CollectResult>;
 }
 

@@ -35,7 +35,36 @@ export function accountEventFilter(
 }
 
 const CACHE = 'indexes/day-state.json';
+const QUARANTINE = 'indexes/source-quarantine.json';
 const LAYOUT = 2;
+
+async function syncSourceQuarantine(fs: StateFs, deltas: readonly Delta[]): Promise<string[]> {
+  const raw = await fs.read(QUARANTINE);
+  let refs = new Set<string>();
+  try {
+    const parsed = raw ? (JSON.parse(raw) as { refs?: unknown }) : null;
+    if (Array.isArray(parsed?.refs)) {
+      refs = new Set(parsed.refs.filter((x): x is string => typeof x === 'string'));
+    }
+  } catch {
+    refs = new Set();
+  }
+  let changed = false;
+  for (const d of deltas) {
+    const prevRef = typeof d.before?.['sourceRef'] === 'string' ? d.before['sourceRef'] : undefined;
+    const prevClass = d.before?.['sourceClass'];
+    const nextClass = d.after?.['sourceClass'];
+    if (prevClass === 'third-party-public' && nextClass === 'third-party' && prevRef) {
+      if (!refs.has(prevRef)) {
+        refs.add(prevRef);
+        changed = true;
+      }
+    }
+  }
+  const sorted = [...refs].sort();
+  if (changed) await fs.writeAtomic(QUARANTINE, canonical({ refs: sorted }));
+  return sorted;
+}
 
 /** Private digest of the disclosure allowlist: the list itself never reaches the public dataset. */
 export const authFingerprint = (
@@ -161,7 +190,11 @@ export async function loadPipelineDayState(
   fingerprint: string;
   pendingAccountProvenance: boolean;
 }> {
-  const fingerprint = authFingerprint(cfg.authorization, cfg.authorized, cfg.sourceClassPolicy);
+  const quarantinedRefs = cfg.sourceClassPolicy ? await syncSourceQuarantine(fs, deltas) : [];
+  const effectivePolicy = cfg.sourceClassPolicy
+    ? { ...cfg.sourceClassPolicy, ...(quarantinedRefs.length > 0 && { quarantinedRefs }) }
+    : undefined;
+  const fingerprint = authFingerprint(cfg.authorization, cfg.authorized, effectivePolicy);
   const { state, rebuilt } = await loadDayState(
     fs,
     store,
@@ -170,13 +203,10 @@ export async function loadPipelineDayState(
     cfg.methodologyVersion,
     baseGeneration,
     deltas,
-    accountEventFilter(cfg.sourceClassPolicy),
+    accountEventFilter(effectivePolicy),
   );
   let pendingAccountProvenance = false;
-  if (
-    cfg.sourceClassPolicy &&
-    [...cfg.authorization.disclose].some((k) => k.startsWith('account:'))
-  ) {
+  if (effectivePolicy && [...cfg.authorization.disclose].some((k) => k.startsWith('account:'))) {
     const all = await store.loadEvents();
     pendingAccountProvenance = all.some(
       (e) =>

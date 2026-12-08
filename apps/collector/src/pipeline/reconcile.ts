@@ -90,7 +90,9 @@ export async function reconcileSource(
     status = 'partial';
     code = 'suspicious-empty';
   }
-  const remove = complete ? missing.map((e) => ({ id: e.id, occurredAt: e.occurredAt })) : [];
+  const authoritative = c.authoritativeDelete !== false;
+  const remove =
+    complete && authoritative ? missing.map((e) => ({ id: e.id, occurredAt: e.occurredAt })) : [];
   const nowIso = iso(now);
   const prev = await ctx.store.loadCheckpoint(`${c.name}:reconcile`, sourceId);
   const r = await ctx.store.commit({
@@ -117,7 +119,7 @@ export async function reconcileSource(
     changed: r.updated,
     removed: r.removed,
     unchanged: r.unchanged,
-    skippedRemoval: complete ? 0 : missing.length,
+    skippedRemoval: complete && authoritative ? 0 : missing.length,
   };
   return { outcome: { status, delta: r.delta, gaps, ...(code && { code }), pages }, totals };
 }
