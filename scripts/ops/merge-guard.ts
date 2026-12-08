@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { evaluateMergeGuard } from '../lib/merge-guard.ts';
 
 function ghJson<T>(args: string[]): T {
-  const out = execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+  const out = execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
   return JSON.parse(out) as T;
 }
 
@@ -41,39 +41,63 @@ const prData = ghJson<{
   draft: boolean;
   mergeable: boolean | null;
   mergeable_state: string;
+  merge_commit_sha: string | null;
   base: { ref: string; sha: string };
-  head: { sha: string; repo?: { fork?: boolean } | null };
+  head: { sha: string; repo?: { full_name?: string; fork?: boolean } | null };
   user: { login: string };
 }>(['api', `repos/${repo}/pulls/${pr}`]);
 
 const mainBranch = ghJson<{ commit: { sha: string } }>(['api', `repos/${repo}/branches/main`]);
 
 const protection = ghJson<{
-  required_status_checks?: { strict?: boolean; contexts?: string[] };
+  required_status_checks?: {
+    strict?: boolean;
+    contexts?: string[];
+    checks?: Array<{ context: string; app_id: number | null }>;
+  };
   enforce_admins?: { enabled?: boolean };
   required_linear_history?: { enabled?: boolean };
 }>(['api', `repos/${repo}/branches/main/protection`]);
 
-const files = ghJson<Array<{ filename: string; previous_filename?: string }>>([
+const filesPages = ghJson<Array<Array<{ filename: string; previous_filename?: string }>>>([
   'api',
   '--paginate',
+  '--slurp',
   `repos/${repo}/pulls/${pr}/files?per_page=100`,
 ]);
 const changedPaths: string[] = [];
-for (const f of files) {
-  if (f.previous_filename) changedPaths.push(f.previous_filename);
-  if (f.filename) changedPaths.push(f.filename);
+for (const page of filesPages) {
+  for (const f of page) {
+    if (f.previous_filename) changedPaths.push(f.previous_filename);
+    if (f.filename) changedPaths.push(f.filename);
+  }
+}
+
+let testedTreeSha: string | null = null;
+let mergeParentsVerified = false;
+if (prData.merge_commit_sha) {
+  try {
+    const mergeCommit = ghJson<{
+      tree: { sha: string };
+      parents: Array<{ sha: string }>;
+    }>(['api', `repos/${repo}/git/commits/${prData.merge_commit_sha}`]);
+    testedTreeSha = mergeCommit.tree.sha;
+    const parentShas = new Set(mergeCommit.parents.map((p) => p.sha));
+    mergeParentsVerified = parentShas.has(prData.base.sha) && parentShas.has(prData.head.sha);
+  } catch {
+    testedTreeSha = null;
+    mergeParentsVerified = false;
+  }
 }
 
 const runsResp = ghJson<{
   workflow_runs: Array<{
     id: number;
+    run_attempt: number;
     path: string;
     head_sha: string;
-    head_commit?: { tree_id?: string };
     status: string;
     conclusion: string | null;
-    event: string;
   }>;
 }>([
   'api',
@@ -83,13 +107,35 @@ const runsResp = ghJson<{
 const ciRun = runsResp.workflow_runs.find((r) => r.path === '.github/workflows/ci.yml') ?? null;
 
 let gateConclusion: string | null = null;
+let requiredJobsAndStepsOk = false;
 if (ciRun) {
+  const attempt = ciRun.run_attempt || 1;
   const jobsResp = ghJson<{
-    jobs: Array<{ name: string; conclusion: string | null }>;
-  }>(['api', `repos/${repo}/actions/runs/${ciRun.id}/jobs?per_page=50`]);
-  gateConclusion = jobsResp.jobs.find((j) => j.name === 'gate')?.conclusion ?? null;
+    jobs: Array<{
+      name: string;
+      status: string;
+      conclusion: string | null;
+      steps?: Array<{ name: string; conclusion: string | null }>;
+    }>;
+  }>(['api', `repos/${repo}/actions/runs/${ciRun.id}/attempts/${attempt}/jobs?per_page=50`]);
+
+  const byName = new Map(jobsResp.jobs.map((j) => [j.name, j]));
+  const gateJob = byName.get('gate');
+  gateConclusion = gateJob?.conclusion ?? null;
+
+  const clsJob = byName.get('classify');
+  const n24Job = byName.get('check (node 24)');
+  const hasStep = (job: typeof n24Job, prefix: string): boolean =>
+    Boolean(job?.steps?.some((s) => s.name.startsWith(prefix) && s.conclusion === 'success'));
+  const clsOk = clsJob?.status === 'completed' && clsJob.conclusion === 'success';
+  const n24Ok =
+    n24Job?.status === 'completed' &&
+    n24Job.conclusion === 'success' &&
+    hasStep(n24Job, 'Run pnpm check:');
+  requiredJobsAndStepsOk = Boolean(clsOk && n24Ok);
 }
 
+const gateCheck = protection.required_status_checks?.checks?.find((c) => c.context === 'gate');
 const mergeableState =
   prData.mergeable === true
     ? 'MERGEABLE'
@@ -103,14 +149,16 @@ const result = evaluateMergeGuard({
   prState: prData.state.toUpperCase(),
   isDraft: prData.draft,
   isExternalPr: Boolean(prData.head.repo?.fork),
+  headRepoFullName: prData.head.repo?.full_name ?? null,
   authorLogin: prData.user.login,
   baseRef: prData.base.ref,
   baseSha: prData.base.sha,
   currentMainTipSha: mainBranch.commit.sha,
   headSha: prData.head.sha,
   expectedHeadSha: expectedHead,
-  testedTreeSha: ciRun?.head_commit?.tree_id,
+  testedTreeSha,
   expectedTreeSha: expectedTree,
+  mergeParentsVerified,
   mergeable: mergeableState,
   changedPaths,
   branchProtection: {
@@ -118,14 +166,17 @@ const result = evaluateMergeGuard({
     enforceAdmins: Boolean(protection.enforce_admins?.enabled),
     linear: Boolean(protection.required_linear_history?.enabled),
     requiredContexts: protection.required_status_checks?.contexts ?? [],
+    gateAppId: gateCheck?.app_id ?? null,
   },
   ciRun: {
     id: ciRun?.id ?? null,
+    attempt: ciRun?.run_attempt ?? null,
     workflowPath: ciRun?.path ?? null,
     headSha: ciRun?.head_sha ?? null,
     status: ciRun?.status ?? null,
     conclusion: ciRun?.conclusion ?? null,
     gateConclusion,
+    requiredJobsAndStepsOk,
   },
 });
 

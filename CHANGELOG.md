@@ -11,7 +11,7 @@ Rodada corretiva final de garantias de integração (`R01–R04` / `#287–#290`
 - Controle de confiança e guard determinístico de merge (`R01` / `#287`): `pnpm ops:merge-guard --pr <N>` executável a partir da `main` confiável, bloqueio de auto-merge em superfície de confiança/PR externo (`REVIEW_REQUIRED`) e remoção do fallback silencioso para scripts candidatos na CI.
 - Contrato de plano v2 e evidência por árvore (`R02` / `#288`): schema estrito em runtime, digest completo de todos os campos, validação de pais/árvore integrada, checagem individual por job/step na API e receipt versionado no `gate`.
 - CD cumulativo (`R03` / `#289`): baseline pelo último deployment `success` em `github-pages`, diff cumulativo até a árvore alvo, build único de produção sem duplicação e manifesto SHA-256 dos artefatos.
-- Reuso comprovado PR -> `main` e checkpoints reais (`R04` / `#290`): reuso na `main` somente com PR merged associado, árvore idêntica e política vigente; contador de 5 merges `STANDARD` a partir do último `FULL` `success` e checkpoint diário leve sem execução quando não há mudanças.
+- Checkpoints reais e desativação de reuso PR -> `main` (`R04` / `#290`): reuso cruzado `PR -> main` **desativado por segurança** nesta versão (a `main` executa validação proporcional real sobre o estado integrado, com diff cumulativo em caso de falha/cancelamento anterior); contador real de 5 merges `STANDARD` a partir do último `FULL` `success` comprovado por passos reais (`check:full` + `test:e2e`), e checkpoint manual/diário leve sem execução quando inalterado (`NO_CHANGE`).
 
 ## v0.7.1 - 2026-12-08
 

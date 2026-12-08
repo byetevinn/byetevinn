@@ -32,6 +32,14 @@ function ghJson<T>(endpoint: string): T | null {
   }
 }
 
+function getGateConclusionForRun(repo: string, runId: number, attempt: number): string {
+  const jobs = ghJson<{ jobs: Array<{ name: string; status: string; conclusion: string | null }> }>(
+    `repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=20`,
+  );
+  const gate = jobs?.jobs.find((j) => j.name === 'gate');
+  return gate?.status === 'completed' && gate.conclusion ? gate.conclusion : '';
+}
+
 const repo = process.env['REPO'] ?? 'byetevinn/byetevinn';
 const eventName = process.env['EVENT_NAME'] ?? '';
 const targetSha = process.env['TARGET_SHA'] ?? '';
@@ -40,36 +48,72 @@ const pagesEnabled = process.env['PAGES_ENABLED'] === 'true';
 const mainTipLine = gitOut(['ls-remote', 'origin', 'refs/heads/main']) ?? '';
 const mainTipSha = mainTipLine.split(/\s+/)[0] ?? '';
 
+let wrRunId = Number(process.env['WR_RUN_ID'] || '0') || undefined;
+let wrAttempt = Number(process.env['WR_ATTEMPT'] || '0') || undefined;
 let gateCheckConclusion: string | undefined;
 let ciWorkflowConclusion: string | undefined;
-if (eventName === 'workflow_dispatch' && targetSha) {
-  const checks = ghJson<{
-    check_runs: Array<{ name: string; conclusion: string | null }>;
-  }>(`repos/${repo}/commits/${targetSha}/check-runs`);
-  gateCheckConclusion = checks?.check_runs.find((c) => c.name === 'gate')?.conclusion ?? '';
 
+if (eventName === 'workflow_run' && wrRunId && wrAttempt) {
+  gateCheckConclusion = getGateConclusionForRun(repo, wrRunId, wrAttempt);
+} else if (eventName === 'workflow_dispatch' && targetSha) {
   const runs = ghJson<{
-    workflow_runs: Array<{ path: string; status: string; conclusion: string | null }>;
-  }>(`repos/${repo}/actions/runs?head_sha=${targetSha}&per_page=10`);
-  ciWorkflowConclusion =
-    runs?.workflow_runs.find(
-      (r) => r.path === '.github/workflows/ci.yml' && r.status === 'completed',
-    )?.conclusion ?? '';
+    workflow_runs: Array<{
+      id: number;
+      run_attempt: number;
+      path: string;
+      head_branch: string;
+      status: string;
+      conclusion: string | null;
+    }>;
+  }>(`repos/${repo}/actions/runs?head_sha=${targetSha}&per_page=15`);
+  const ciRun = runs?.workflow_runs.find(
+    (r) =>
+      r.path === '.github/workflows/ci.yml' &&
+      r.head_branch === 'main' &&
+      r.status === 'completed' &&
+      r.conclusion === 'success',
+  );
+  ciWorkflowConclusion = ciRun?.conclusion ?? '';
+  if (ciRun) {
+    wrRunId = ciRun.id;
+    wrAttempt = ciRun.run_attempt || 1;
+    gateCheckConclusion = getGateConclusionForRun(repo, wrRunId, wrAttempt);
+  }
 }
 
 const rawDeployments =
-  ghJson<Array<{ id: number; sha: string; environment: string; created_at: string }>>(
-    `repos/${repo}/deployments?environment=github-pages&per_page=15`,
-  ) ?? [];
+  ghJson<
+    Array<{
+      id: number;
+      sha: string;
+      environment: string;
+      created_at: string;
+      creator?: { login?: string } | null;
+    }>
+  >(`repos/${repo}/deployments?environment=github-pages&per_page=15`) ?? [];
 
 const deployments: DeploymentRecord[] = rawDeployments.map((d) => {
   const statuses =
     ghJson<Array<{ state: string }>>(`repos/${repo}/deployments/${d.id}/statuses?per_page=5`) ?? [];
+  const ciForDeploy = ghJson<{
+    workflow_runs: Array<{ path: string; status: string; conclusion: string | null }>;
+  }>(`repos/${repo}/actions/runs?head_sha=${d.sha}&per_page=10`);
+  const verifiedDeployRun = Boolean(
+    ciForDeploy?.workflow_runs.some(
+      (r) =>
+        (r.path === '.github/workflows/deploy-pages.yml' ||
+          r.path === '.github/workflows/ci.yml') &&
+        r.status === 'completed' &&
+        r.conclusion === 'success',
+    ),
+  );
   return {
     id: d.id,
     sha: d.sha,
     environment: d.environment,
     latestStatus: statuses[0]?.state ?? null,
+    creatorLogin: d.creator?.login ?? null,
+    verifiedDeployRun,
     createdAt: d.created_at,
   };
 });
@@ -94,10 +138,11 @@ const decision = evaluateCumulativeCd({
     targetSha,
     mainTipSha,
     workflowPath: process.env['WR_PATH'] || undefined,
+    workflowRunId: wrRunId,
+    workflowRunAttempt: wrAttempt,
     workflowRunConclusion: process.env['WR_CONCLUSION'] || undefined,
     workflowRunEvent: process.env['WR_EVENT'] || undefined,
     workflowRunBranch: process.env['WR_BRANCH'] || undefined,
-    workflowRunAttempt: Number(process.env['WR_ATTEMPT'] || '0') || undefined,
     gateCheckConclusion,
     ciWorkflowConclusion,
   },
@@ -114,6 +159,7 @@ if (ghOut) {
       `eligible=${String(decision.eligible)}`,
       `baseline_sha=${decision.baselineSha ?? ''}`,
       `target_sha=${targetSha}`,
+      `ci_run_id=${String(wrRunId ?? '')}`,
       `reason=${decision.reason}`,
     ].join('\n') + '\n',
     'utf8',

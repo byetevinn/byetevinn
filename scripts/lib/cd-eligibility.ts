@@ -1,4 +1,5 @@
 const SHA_RE = /^[0-9a-f]{40}$/i;
+const ZERO_SHA = /^0{40}$/;
 
 const PROD_ROOT_FILES = new Set([
   'pnpm-lock.yaml',
@@ -41,12 +42,16 @@ export interface DeploymentRecord {
   sha: string;
   environment: string;
   latestStatus: string | null;
+  creatorLogin?: string | null | undefined;
+  verifiedDeployRun?: boolean | undefined;
   createdAt: string;
 }
 
+const ALLOWED_DEPLOY_CREATORS = new Set(['github-actions[bot]', 'byetevinn']);
+
 /**
- * Selects the newest `github-pages` deployment whose latest status is `success`
- * and whose SHA is a valid ancestor of the target commit (R03).
+ * Selects the newest `github-pages` deployment whose latest status is `success`,
+ * creator is trusted, workflow provenance is verified, and SHA is an ancestor of target (R03 / A05).
  */
 export function selectLastSuccessfulDeployment(
   deployments: readonly DeploymentRecord[],
@@ -54,8 +59,15 @@ export function selectLastSuccessfulDeployment(
 ): DeploymentRecord | null {
   for (const d of deployments) {
     if (d.environment !== 'github-pages') continue;
-    if (!SHA_RE.test(d.sha)) continue;
+    if (!SHA_RE.test(d.sha) || ZERO_SHA.test(d.sha)) continue;
     if (d.latestStatus !== 'success') continue;
+    if (
+      d.creatorLogin !== undefined &&
+      (!d.creatorLogin || !ALLOWED_DEPLOY_CREATORS.has(d.creatorLogin))
+    ) {
+      continue;
+    }
+    if (d.verifiedDeployRun === false) continue;
     if (!isAncestor(d.sha)) continue;
     return d;
   }
@@ -69,19 +81,22 @@ export interface CdGateCheck {
   targetSha?: string | undefined;
   mainTipSha?: string | undefined;
   workflowPath?: string | undefined;
+  workflowRunId?: number | undefined;
+  workflowRunAttempt?: number | undefined;
   workflowRunConclusion?: string | undefined;
   workflowRunEvent?: string | undefined;
   workflowRunBranch?: string | undefined;
-  workflowRunAttempt?: number | undefined;
   gateCheckConclusion?: string | undefined;
   ciWorkflowConclusion?: string | undefined;
   isTipOfMain?: boolean | undefined;
 }
 
+const ALLOWED_CD_CI_EVENTS = new Set(['push', 'workflow_dispatch', 'schedule']);
+
 /**
- * Fail-closed guard for CD execution (COR-03 / R03).
- * Blocks external PR runs, failed/cancelled/missing CI runs, wrong workflows,
- * empty or stale main tip SHAs, and unverified manual dispatches.
+ * Fail-closed guard for CD execution (COR-03 / R03 / A05).
+ * Requires exact repository, non-empty tip-of-main SHA, `.github/workflows/ci.yml` run ID/attempt,
+ * and `gate` job `success` from that same CI run.
  */
 export function evaluateCdPreconditions(input: CdGateCheck): { ok: boolean; reason: string } {
   if (!input.pagesEnabled) return { ok: false, reason: 'BYETEVINN_PAGES_ENABLED is not true' };
@@ -89,7 +104,7 @@ export function evaluateCdPreconditions(input: CdGateCheck): { ok: boolean; reas
     return { ok: false, reason: `unexpected repository: ${input.repository}` };
   }
   if (input.mainTipSha !== undefined) {
-    if (!SHA_RE.test(input.mainTipSha)) {
+    if (!SHA_RE.test(input.mainTipSha) || ZERO_SHA.test(input.mainTipSha)) {
       return { ok: false, reason: 'main tip SHA is empty or invalid' };
     }
     if (input.targetSha && input.targetSha !== input.mainTipSha) {
@@ -99,37 +114,55 @@ export function evaluateCdPreconditions(input: CdGateCheck): { ok: boolean; reas
   if (input.isTipOfMain === false) {
     return { ok: false, reason: 'target SHA is behind origin/main (stale deploy blocked)' };
   }
+
   if (input.eventName === 'workflow_run') {
-    if (input.workflowPath && input.workflowPath !== '.github/workflows/ci.yml') {
-      return { ok: false, reason: `unexpected CI workflow path: ${input.workflowPath}` };
-    }
-    if (input.workflowRunEvent !== 'push') {
+    if (input.workflowPath !== '.github/workflows/ci.yml') {
       return {
         ok: false,
-        reason: `workflow_run event must be push, got ${input.workflowRunEvent}`,
+        reason: `unexpected CI workflow path: ${input.workflowPath ?? 'missing'}`,
+      };
+    }
+    if (!input.workflowRunEvent || !ALLOWED_CD_CI_EVENTS.has(input.workflowRunEvent)) {
+      return {
+        ok: false,
+        reason: `workflow_run event not allowed: ${input.workflowRunEvent ?? 'missing'}`,
       };
     }
     if (input.workflowRunBranch !== 'main') {
       return {
         ok: false,
-        reason: `workflow_run branch must be main, got ${input.workflowRunBranch}`,
+        reason: `workflow_run branch must be main, got ${input.workflowRunBranch ?? 'missing'}`,
       };
     }
     if (input.workflowRunConclusion !== 'success') {
-      return { ok: false, reason: `CI workflow_run conclusion is ${input.workflowRunConclusion}` };
-    }
-    if (input.workflowRunAttempt !== undefined && input.workflowRunAttempt < 1) {
-      return { ok: false, reason: 'invalid CI workflow_run attempt' };
-    }
-  } else if (input.eventName === 'workflow_dispatch') {
-    if (input.gateCheckConclusion !== 'success') {
-      return { ok: false, reason: 'manual dispatch requires green gate check on target SHA' };
-    }
-    if (input.ciWorkflowConclusion !== undefined && input.ciWorkflowConclusion !== 'success') {
       return {
         ok: false,
-        reason: `manual dispatch requires successful .github/workflows/ci.yml run (${input.ciWorkflowConclusion})`,
+        reason: `CI workflow_run conclusion is ${input.workflowRunConclusion ?? 'missing'}`,
       };
+    }
+    if (
+      !input.workflowRunId ||
+      input.workflowRunId < 1 ||
+      !input.workflowRunAttempt ||
+      input.workflowRunAttempt < 1
+    ) {
+      return { ok: false, reason: 'missing valid CI workflow_run id or attempt' };
+    }
+    if (input.gateCheckConclusion !== undefined && input.gateCheckConclusion !== 'success') {
+      return {
+        ok: false,
+        reason: `CI run gate job did not succeed (${input.gateCheckConclusion})`,
+      };
+    }
+  } else if (input.eventName === 'workflow_dispatch') {
+    if (input.ciWorkflowConclusion !== 'success') {
+      return {
+        ok: false,
+        reason: `manual dispatch requires successful .github/workflows/ci.yml run (${input.ciWorkflowConclusion ?? 'missing'})`,
+      };
+    }
+    if (input.gateCheckConclusion !== 'success') {
+      return { ok: false, reason: 'manual dispatch requires green gate job in that same CI run' };
     }
   } else {
     return { ok: false, reason: `unsupported CD trigger event: ${input.eventName}` };

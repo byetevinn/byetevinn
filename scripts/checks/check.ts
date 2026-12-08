@@ -51,12 +51,16 @@ function resolvePlan(): ClassificationPlan {
   const ciPlanRaw = process.env['BYETEVINN_CI_PLAN_JSON'];
   if (process.env['CI'] === 'true') {
     const repository = process.env['GITHUB_REPOSITORY'] ?? 'byetevinn/byetevinn';
+    const eventName = process.env['EVENT_NAME'] ?? process.env['GITHUB_EVENT_NAME'];
     const headSha = process.env['CI_HEAD_SHA'] ?? '';
     const baseSha = process.env['CI_BASE_SHA'] ?? '';
+    const testedTreeSha = process.env['CI_TESTED_TREE_SHA'] || undefined;
     const parsed = parseAndVerifyPlan(ciPlanRaw, {
       repository,
+      ...(eventName ? { eventName } : {}),
       headSha,
       baseSha,
+      testedTreeSha,
       allowLegacyV1: true,
     });
     if (!parsed.ok) {
@@ -200,11 +204,12 @@ if (mode === 'release') {
   process.exit(0);
 }
 
-const plan = mode === 'full' ? null : resolvePlan();
+const plan = mode === 'full' && process.env['CI'] !== 'true' ? null : resolvePlan();
 const effectiveMode = plan?.profile === 'FULL' && mode !== 'test-affected' ? 'full' : mode;
 const relevant = plan ? plan.changedPaths : [];
-const fingerprint = computeInputFingerprint(root, effectiveMode, relevant);
-const cached = readValidEvidence(root, effectiveMode, fingerprint);
+const localCacheOptIn = process.env['BYETEVINN_LOCAL_CACHE'] === '1';
+const fingerprint = localCacheOptIn ? computeInputFingerprint(root, effectiveMode, relevant) : null;
+const cached = fingerprint ? readValidEvidence(root, effectiveMode, fingerprint) : null;
 
 if (cached && fingerprint) {
   console.log(

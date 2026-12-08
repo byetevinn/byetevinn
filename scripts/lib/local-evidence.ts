@@ -47,6 +47,7 @@ export function computeInputFingerprint(
   if (NON_CACHEABLE_COMMANDS.has(command)) return null;
 
   const head = gitCapture(['rev-parse', 'HEAD'], root);
+  const baseMain = gitCapture(['rev-parse', '--verify', 'origin/main'], root) ?? '';
   const status = gitCapture(['status', '--porcelain=v1', '-z'], root);
   const lsTree = gitCapture(['ls-files', '-s', '-z'], root);
   if (head === null || status === null || lsTree === null) return null;
@@ -55,7 +56,7 @@ export function computeInputFingerprint(
   hash.update(
     `${command}\0${CLASSIFIER_VERSION}\0${process.version}\0${process.platform}\0${process.arch}\0`,
   );
-  hash.update(`${head.trim()}\0${status}\0${lsTree}\0`);
+  hash.update(`${head.trim()}\0${baseMain.trim()}\0${status}\0${lsTree}\0`);
 
   const files = [...new Set([...BASE_CONFIG_FILES, ...relevantPaths])].sort();
   for (const rel of files) {

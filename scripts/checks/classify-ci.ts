@@ -5,10 +5,9 @@ import {
   type ClassificationPlan,
   type LegacyCiMode,
 } from '../lib/ci-classifier.ts';
+import { CHECKPOINT_STANDARD_LIMIT, resolveMainCheckpointViaApi } from '../lib/ci-checkpoint.ts';
 import { listGitChangedPaths, type GitDiffMode } from '../lib/ci-git-diff.ts';
 import type { CiEventName } from '../lib/ci-plan.ts';
-import { CHECKPOINT_STANDARD_LIMIT } from '../lib/ci-reuse.ts';
-import { resolveMainCheckpointAndReuse } from '../lib/ci-reuse-api.ts';
 import { buildWorkspaceGraph } from '../lib/workspace-graph.ts';
 
 export type CiMode = LegacyCiMode;
@@ -110,38 +109,57 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const args = parseArgs(process.argv.slice(2));
   const root = args.root ?? '.';
   let plan = classifyRepository(args);
-  let reuseVerified = false;
-  let reuseJson = '';
   let noChangeSkip = false;
 
-  if (plan.eventName === 'push' && plan.headSha && plan.testedTreeSha && plan.policyRevision) {
-    const check = resolveMainCheckpointAndReuse(
-      plan.repository,
-      root,
-      plan.headSha,
-      plan.testedTreeSha,
-      plan.policyRevision,
-      plan,
-    );
-    if (check.checkpointDue && plan.profile !== 'FULL') {
+  if (plan.eventName === 'push' && plan.headSha) {
+    const pushHeadSha = plan.headSha;
+    const cp = resolveMainCheckpointViaApi(plan.repository, root, pushHeadSha, plan.profile);
+    if (
+      cp.lastVerifiedMainSha &&
+      cp.lastVerifiedMainSha !== plan.baseSha &&
+      plan.profile !== 'FULL'
+    ) {
+      // Cumulative diff since last genuinely approved main CI run (handles prior cancelled/failed main CI).
+      plan = classifyRepository({
+        ...args,
+        base: cp.lastVerifiedMainSha,
+        head: pushHeadSha,
+        eventName: 'push',
+      });
+    }
+    const postCp = resolveMainCheckpointViaApi(plan.repository, root, pushHeadSha, plan.profile);
+    if (postCp.checkpointDue && plan.profile !== 'FULL') {
       plan = classifyChanges(null, buildWorkspaceGraph(root), {
         baseSha: plan.baseSha,
         headSha: plan.headSha,
         testedSha: plan.testedSha,
         testedTreeSha: plan.testedTreeSha,
         policyRevision: plan.policyRevision,
+        baseRef: plan.baseRef,
         repository: plan.repository,
-        eventName: plan.eventName,
+        eventName: 'push',
       });
-    } else if (check.reuse.ok) {
-      reuseVerified = true;
-      reuseJson = JSON.stringify(check.reuse);
     }
   } else if (plan.eventName === 'workflow_dispatch' || plan.eventName === 'schedule') {
-    const lastFull = process.env['LAST_FULL_SHA'];
-    if (plan.eventName === 'schedule' && lastFull && lastFull === plan.headSha) {
+    const headSha = plan.headSha ?? gitOut(['rev-parse', 'HEAD'], root) ?? '';
+    const baseSha =
+      plan.baseSha && !/^0{40}$/.test(plan.baseSha)
+        ? plan.baseSha
+        : (gitOut(['rev-parse', `${headSha}^`], root) ?? headSha);
+    const cp = headSha ? resolveMainCheckpointViaApi(plan.repository, root, headSha, 'FULL') : null;
+    if (plan.eventName === 'schedule' && cp?.lastFullSha === headSha) {
       noChangeSkip = true;
     }
+    plan = classifyChanges(null, buildWorkspaceGraph(root), {
+      baseSha,
+      headSha,
+      testedSha: headSha,
+      testedTreeSha: plan.testedTreeSha,
+      policyRevision: plan.policyRevision ?? headSha,
+      baseRef: 'main',
+      repository: plan.repository,
+      eventName: plan.eventName,
+    });
   }
 
   const ghOut = process.env['GITHUB_OUTPUT'];
@@ -154,11 +172,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       `run_node22=${String(plan.runNode22)}`,
       `node_matrix=${JSON.stringify(plan.nodeMatrix)}`,
       `affected=${plan.affectedWorkspaces.join(',')}`,
+      `base_sha=${plan.baseSha ?? ''}`,
       `tested_sha=${plan.testedSha ?? ''}`,
       `tested_tree_sha=${plan.testedTreeSha ?? ''}`,
       `policy_revision=${plan.policyRevision ?? ''}`,
-      `reuse_verified=${String(reuseVerified)}`,
-      `reuse_json=${reuseJson}`,
       `no_change_skip=${String(noChangeSkip)}`,
       `plan_digest=${plan.planDigest}`,
       `plan=${JSON.stringify(plan)}`,

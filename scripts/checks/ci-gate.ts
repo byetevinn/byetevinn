@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import {
   evaluateGate,
-  type GateReuseEvidence,
   type GitVerifyResult,
   type JobExecutionEvidence,
+  type WorkflowRunMeta,
 } from '../lib/ci-gate.ts';
 
 function gitOut(args: string[]): string | null {
@@ -18,10 +18,6 @@ function gitOut(args: string[]): string | null {
   }
 }
 
-function gitOk(args: string[]): boolean {
-  return gitOut(args) !== null;
-}
-
 function verifyGitAncestry(
   baseSha: string,
   headSha: string,
@@ -30,18 +26,18 @@ function verifyGitAncestry(
   eventName: string,
 ): GitVerifyResult | undefined {
   if (!baseSha || !headSha || /^0{40}$/.test(baseSha)) return undefined;
-  const baseExists = gitOk(['cat-file', '-e', `${baseSha}^{commit}`]);
-  const headExists = gitOk(['cat-file', '-e', `${headSha}^{commit}`]);
-  const mergeBaseOk = baseExists && headExists && gitOk(['merge-base', baseSha, headSha]);
+  const baseExists = gitOut(['cat-file', '-e', `${baseSha}^{commit}`]) !== null;
+  const headExists = gitOut(['cat-file', '-e', `${headSha}^{commit}`]) !== null;
+  const mergeBaseOk = baseExists && headExists && gitOut(['merge-base', baseSha, headSha]) !== null;
 
   let mergeParentsOk: boolean | undefined;
-  if (eventName === 'pull_request' && testedSha && testedSha !== headSha) {
+  if (eventName === 'pull_request' && testedSha) {
     const parentsRaw = gitOut(['rev-list', '--parents', '-n', '1', testedSha]);
     const parents = parentsRaw ? parentsRaw.split(/\s+/).slice(1) : [];
     mergeParentsOk = parents.includes(baseSha) && parents.includes(headSha);
   }
 
-  let testedTreeMatches: boolean | undefined;
+  let testedTreeMatches: boolean | undefined = false;
   if (testedSha && expectedTreeSha) {
     const actualTree = gitOut(['rev-parse', `${testedSha}^{tree}`]);
     testedTreeMatches = actualTree === expectedTreeSha;
@@ -50,20 +46,32 @@ function verifyGitAncestry(
   return { baseExists, headExists, mergeBaseOk, mergeParentsOk, testedTreeMatches };
 }
 
-function fetchJobEvidence(
+function fetchRunAndJobEvidence(
   repository: string,
   runId: number | null,
   runAttempt: number | null,
-): JobExecutionEvidence[] | undefined {
-  if (!process.env['GH_TOKEN'] || !runId) return undefined;
+): { jobResults?: JobExecutionEvidence[]; workflowRunMeta?: WorkflowRunMeta } {
+  if (!process.env['GH_TOKEN'] || !runId) return {};
   try {
     const attempt = runAttempt && runAttempt > 0 ? runAttempt : 1;
-    const out = execFileSync(
+    const runOut = execFileSync('gh', ['api', `repos/${repository}/actions/runs/${runId}`], {
+      encoding: 'utf8',
+      maxBuffer: 4 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const runObj = JSON.parse(runOut) as {
+      id: number;
+      path: string;
+      event: string;
+      head_sha: string;
+      repository?: { full_name?: string };
+    };
+    const jobsOut = execFileSync(
       'gh',
       ['api', `repos/${repository}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=50`],
       { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] },
     );
-    const parsed = JSON.parse(out) as {
+    const jobsObj = JSON.parse(jobsOut) as {
       jobs: Array<{
         name: string;
         status: string;
@@ -71,14 +79,24 @@ function fetchJobEvidence(
         steps?: Array<{ name: string; conclusion: string | null }>;
       }>;
     };
-    return parsed.jobs.map((j) => ({
-      name: j.name,
-      status: j.status,
-      conclusion: j.conclusion,
-      stepsExecuted: (j.steps ?? []).filter((s) => s.conclusion === 'success').map((s) => s.name),
-    }));
+    return {
+      workflowRunMeta: {
+        path: runObj.path,
+        repository: runObj.repository?.full_name ?? repository,
+        event: runObj.event,
+        headSha: runObj.head_sha,
+        runId: runObj.id,
+        runAttempt: attempt,
+      },
+      jobResults: jobsObj.jobs.map((j) => ({
+        name: j.name,
+        status: j.status,
+        conclusion: j.conclusion,
+        stepsExecuted: (j.steps ?? []).filter((s) => s.conclusion === 'success').map((s) => s.name),
+      })),
+    };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -95,22 +113,7 @@ const runId = Number.isInteger(runIdNum) && runIdNum > 0 ? runIdNum : null;
 const runAttempt = Number.isInteger(runAttemptNum) && runAttemptNum > 0 ? runAttemptNum : null;
 
 const gitVerify = verifyGitAncestry(baseSha, headSha, testedSha, testedTreeSha, eventName);
-const jobResults = fetchJobEvidence(repository, runId, runAttempt);
-
-let reuseEvidence: GateReuseEvidence | undefined;
-if (process.env['REUSE_JSON']) {
-  try {
-    reuseEvidence = JSON.parse(process.env['REUSE_JSON']) as GateReuseEvidence;
-  } catch {
-    reuseEvidence = {
-      ok: false,
-      prNumber: null,
-      prRunId: null,
-      prRunAttempt: null,
-      reason: 'malformed REUSE_JSON',
-    };
-  }
-}
+const { jobResults, workflowRunMeta } = fetchRunAndJobEvidence(repository, runId, runAttempt);
 
 const outcome = evaluateGate({
   isDraft: process.env['IS_DRAFT'] === 'true',
@@ -129,10 +132,10 @@ const outcome = evaluateGate({
   policyRevision: policyRevision || undefined,
   runId,
   runAttempt,
+  workflowRunMeta,
   isExternalPr: process.env['IS_EXTERNAL_PR'] === 'true',
-  ...(gitVerify ? { gitVerify } : {}),
-  ...(jobResults ? { jobResults } : {}),
-  ...(reuseEvidence ? { reuseEvidence } : {}),
+  gitVerify,
+  jobResults,
 });
 
 const summaryPath = process.env['GITHUB_STEP_SUMMARY'];

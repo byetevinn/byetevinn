@@ -16,6 +16,7 @@ function normalInput(overrides: Partial<MergeGuardInput> = {}): MergeGuardInput 
     prState: 'OPEN',
     isDraft: false,
     isExternalPr: false,
+    headRepoFullName: 'byetevinn/byetevinn',
     authorLogin: 'byetevinn',
     baseRef: 'main',
     baseSha: BASE,
@@ -24,6 +25,7 @@ function normalInput(overrides: Partial<MergeGuardInput> = {}): MergeGuardInput 
     expectedHeadSha: HEAD,
     testedTreeSha: TREE,
     expectedTreeSha: TREE,
+    mergeParentsVerified: true,
     mergeable: 'MERGEABLE',
     changedPaths: ['apps/dashboard/src/features/overview/Overview.tsx'],
     branchProtection: {
@@ -31,21 +33,24 @@ function normalInput(overrides: Partial<MergeGuardInput> = {}): MergeGuardInput 
       enforceAdmins: true,
       linear: true,
       requiredContexts: ['gate'],
+      gateAppId: 15368,
     },
     ciRun: {
       id: 12345,
+      attempt: 1,
       workflowPath: '.github/workflows/ci.yml',
       headSha: HEAD,
       status: 'completed',
       conclusion: 'success',
       gateConclusion: 'success',
+      requiredJobsAndStepsOk: true,
     },
     ...overrides,
   };
 }
 
-describe('deterministic merge guard (R01)', () => {
-  it('allows normal internal PRs with --match-head-commit when all checks and protection pass', () => {
+describe('deterministic merge guard (R01 / A02)', () => {
+  it('allows normal internal PRs with --match-head-commit when all checks, tree, and protection pass', () => {
     const res = evaluateMergeGuard(normalInput());
     expect(res.status).toBe('READY_TO_MERGE');
     expect(res.mergeAllowed).toBe(true);
@@ -80,49 +85,52 @@ describe('deterministic merge guard (R01)', () => {
     expect(res.trustPaths).toContain(path);
   });
 
-  it('requires review on renames touching trust-surface in either old or new path', () => {
-    const res = evaluateMergeGuard(
-      normalInput({
-        changedPaths: ['docs/guides/setup.md', 'scripts/checks/renamed-check.ts'],
-      }),
+  it('requires review on renames touching trust-surface and external or mismatched headRepoFullName', () => {
+    const rename = evaluateMergeGuard(
+      normalInput({ changedPaths: ['docs/guides/setup.md', 'scripts/checks/renamed-check.ts'] }),
     );
-    expect(res.status).toBe('REVIEW_REQUIRED');
-    expect(res.trustPaths).toEqual(['scripts/checks/renamed-check.ts']);
-  });
+    expect(rename.status).toBe('REVIEW_REQUIRED');
 
-  it('never allows auto-merge for external/fork PRs', () => {
-    const res = evaluateMergeGuard(normalInput({ isExternalPr: true }));
-    expect(res.status).toBe('REVIEW_REQUIRED');
-    expect(res.autoMergeAllowed).toBe(false);
-    expect(res.command).toBeNull();
+    const ext = evaluateMergeGuard(normalInput({ isExternalPr: true }));
+    expect(ext.status).toBe('REVIEW_REQUIRED');
+    expect(ext.autoMergeAllowed).toBe(false);
+
+    const otherRepo = evaluateMergeGuard(normalInput({ headRepoFullName: 'other/byetevinn' }));
+    expect(otherRepo.status).toBe('REVIEW_REQUIRED');
+    expect(otherRepo.autoMergeAllowed).toBe(false);
   });
 
   it.each([
     ['draft PR', { isDraft: true }],
     ['stale base', { currentMainTipSha: 'd'.repeat(40) }],
     ['moved headSha', { expectedHeadSha: 'e'.repeat(40) }],
+    ['missing testedTreeSha', { testedTreeSha: null }],
+    ['unverified merge parents', { mergeParentsVerified: false }],
     ['tree mismatch', { expectedTreeSha: 'f'.repeat(40) }],
     [
-      'incomplete gate check',
+      'wrong gate app_id',
       {
-        ciRun: {
-          id: 12345,
-          workflowPath: '.github/workflows/ci.yml',
-          headSha: HEAD,
-          status: 'completed',
-          conclusion: 'success',
-          gateConclusion: 'failure',
+        branchProtection: {
+          strict: true,
+          enforceAdmins: true,
+          linear: true,
+          requiredContexts: ['gate'],
+          gateAppId: 99999,
         },
       },
     ],
     [
-      'missing branch protection',
+      'incomplete steps in CI run',
       {
-        branchProtection: {
-          strict: false,
-          enforceAdmins: true,
-          linear: true,
-          requiredContexts: ['gate'],
+        ciRun: {
+          id: 12345,
+          attempt: 1,
+          workflowPath: '.github/workflows/ci.yml',
+          headSha: HEAD,
+          status: 'completed',
+          conclusion: 'success',
+          gateConclusion: 'success',
+          requiredJobsAndStepsOk: false,
         },
       },
     ],

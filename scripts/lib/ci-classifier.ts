@@ -29,7 +29,7 @@ const TRUST_SURFACE_PATTERNS: readonly RegExp[] = [
   /^\.github\/workflows\//,
   /^\.husky\//,
   /^scripts\/checks\/(?:classify-ci|ci-gate|check|pre-commit)\.ts$/,
-  /^scripts\/lib\/(?:ci-classifier|ci-gate|ci-git-diff|ci-plan|ci-reuse|ci-reuse-api|merge-guard|cd-eligibility|workspace-graph|local-evidence)\.ts$/,
+  /^scripts\/lib\/(?:ci-classifier|ci-gate|ci-git-diff|ci-plan|ci-plan-v1|ci-checkpoint|merge-guard|cd-eligibility|workspace-graph|local-evidence)\.ts$/,
   /^scripts\/ops\/merge-guard\.ts$/,
   /^docs\/quality\/(?:ci-cd-policy|devops-01-plan)\.md$/,
 ];
