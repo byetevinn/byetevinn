@@ -51,6 +51,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           BRANCH="chore/roadmap-sync"
           git checkout -B "$BRANCH"
+          pnpm exec prettier --write docs/governance/roadmap-config.json docs/roadmap.md
           git add docs/governance/roadmap-config.json docs/roadmap.md docs/governance/roadmap-burnup.svg docs/governance/roadmap-burndown.svg
           git commit -m "chore(roadmap): sincronizar estado e gráficos do roadmap"
           git push --force-with-lease origin "$BRANCH"

@@ -62,7 +62,7 @@ jobs:
       # Build de PRODUÇÃO: sem fixtures. VITE_PREVIEW_FIXTURE nunca é definido aqui.
       - if: steps.cd.outputs.eligible == 'true'
         name: Build dependências do workspace
-        run: pnpm --filter @byetevinn/dashboard... build
+        run: pnpm build
       - if: steps.cd.outputs.eligible == 'true'
         name: Build estático de produção e verificação de artefato
         env:
