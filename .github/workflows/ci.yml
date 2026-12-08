@@ -27,10 +27,18 @@ jobs:
       run_node22: ${{ steps.cls.outputs.run_node22 }}
       node_matrix: ${{ steps.cls.outputs.node_matrix }}
       affected: ${{ steps.cls.outputs.affected }}
+      plan: ${{ steps.cls.outputs.plan }}
+      plan_digest: ${{ steps.cls.outputs.plan_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .base-ci
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -40,6 +48,7 @@ jobs:
           IS_DRAFT: ${{ github.event.pull_request.draft || false }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           if [ "$IS_DRAFT" = "true" ]; then
             echo "mode=governance" >> "$GITHUB_OUTPUT"
@@ -49,7 +58,11 @@ jobs:
             echo "run_node22=false" >> "$GITHUB_OUTPUT"
             echo "node_matrix=[24]" >> "$GITHUB_OUTPUT"
             echo "affected=" >> "$GITHUB_OUTPUT"
+            echo "plan=" >> "$GITHUB_OUTPUT"
+            echo "plan_digest=" >> "$GITHUB_OUTPUT"
             echo "PR em rascunho (draft): jobs pesados dispensados até ready_for_review." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$EVENT_NAME" = "pull_request" ] && [ -f ".base-ci/scripts/checks/classify-ci.ts" ]; then
+            node --experimental-strip-types .base-ci/scripts/checks/classify-ci.ts --root=.
           else
             node --experimental-strip-types scripts/checks/classify-ci.ts
           fi
@@ -126,6 +139,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .base-ci
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -133,12 +153,20 @@ jobs:
       - name: Evaluate fail-closed gate
         env:
           IS_DRAFT: ${{ github.event.pull_request.draft || false }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
           CLS_RESULT: ${{ needs.classify.result }}
           CLS_PROFILE: ${{ needs.classify.outputs.profile }}
+          PLAN_JSON: ${{ needs.classify.outputs.plan }}
           CHECK_RESULT: ${{ needs.check.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           RUN_E2E: ${{ needs.classify.outputs.run_e2e }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           IS_EXTERNAL_PR: ${{ github.event.pull_request.head.repo.fork || false }}
-        run: node --experimental-strip-types scripts/checks/ci-gate.ts
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -f ".base-ci/scripts/checks/ci-gate.ts" ]; then
+            node --experimental-strip-types .base-ci/scripts/checks/ci-gate.ts
+          else
+            node --experimental-strip-types scripts/checks/ci-gate.ts
+          fi
