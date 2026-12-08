@@ -44,7 +44,7 @@ export function coverageFrom(
         checkpoints.filter(
           (cp) => cp.sourceId === s.id && names.some((n) => cp.collector === n + suffix),
         );
-      const mine = [...of(''), ...of(':backfill')];
+      const mine = [...of(''), ...of(':backfill'), ...of(':recover')];
       // A complete, gap-free reconciliation is evidence: it proves its window and resolves gaps inside it.
       const proofs = of(':reconcile').filter(
         (cp) =>

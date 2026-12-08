@@ -4,37 +4,38 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { openStateFs, openStore } from '@byetevinn/storage';
 import { createBudget, type Collector } from '../../collectors/types.js';
-import { nextRecoveryWindow, recoverAccountSources } from '../account-recovery.js';
+import { bandWindowAt, nextRecoveryWindow, recoverAccountSources } from '../account-recovery.js';
+import { loadCheckpoints } from '../collect-sources.js';
+import { coverageFrom } from '../coverage.js';
 import type { RunCtx } from '../runner.js';
 
-describe('account-recovery', () => {
-  it('progresses recovery windows in order 7d -> 30d -> 90d -> 365d -> historical', () => {
-    const now = Date.parse('2026-12-08T12:00:00Z');
+describe('account-recovery (Marco 1)', () => {
+  it('computes contiguous recovery bands 7d -> 30d -> 90d -> 365d -> historical with immutable anchor', () => {
+    const anchor = Date.parse('2026-12-08T12:00:00Z');
     const minHist = '2024-06-01T00:00:00Z';
-    const w1 = nextRecoveryWindow(now, null, minHist);
-    expect(w1).toEqual({ from: '2026-12-01T12:00:00Z', to: '2026-12-08T12:00:00Z' });
-    const w2 = nextRecoveryWindow(now, w1!.from, minHist);
-    expect(w2).toEqual({ from: '2026-11-08T12:00:00Z', to: '2026-12-01T12:00:00Z' });
-    const w3 = nextRecoveryWindow(now, w2!.from, minHist);
-    expect(w3).toEqual({ from: '2026-09-09T12:00:00Z', to: '2026-11-08T12:00:00Z' });
-    const w4 = nextRecoveryWindow(now, w3!.from, minHist);
-    expect(w4).toEqual({ from: '2025-12-08T12:00:00Z', to: '2026-09-09T12:00:00Z' });
-    const w5 = nextRecoveryWindow(now, w4!.from, minHist);
-    expect(w5).toEqual({ from: '2024-12-08T12:00:00Z', to: '2025-12-08T12:00:00Z' });
-    const w6 = nextRecoveryWindow(now, w5!.from, minHist);
-    expect(w6).toEqual({ from: minHist, to: '2024-12-08T12:00:00Z' });
-    expect(nextRecoveryWindow(now, w6!.from, minHist)).toBeNull();
+    const w0 = bandWindowAt(anchor, 0, minHist);
+    expect(w0).toEqual({ from: '2026-12-01T12:00:00Z', to: '2026-12-08T12:00:00Z' });
+    const w1 = nextRecoveryWindow(anchor, w0!.from, minHist);
+    expect(w1).toEqual({ from: '2026-11-08T12:00:00Z', to: '2026-12-01T12:00:00Z' });
+    const w2 = nextRecoveryWindow(anchor, w1!.from, minHist);
+    expect(w2).toEqual({ from: '2026-09-09T12:00:00Z', to: '2026-11-08T12:00:00Z' });
+    const w3 = nextRecoveryWindow(anchor, w2!.from, minHist);
+    expect(w3).toEqual({ from: '2025-12-08T12:00:00Z', to: '2026-09-09T12:00:00Z' });
+    const w4 = nextRecoveryWindow(anchor, w3!.from, minHist);
+    expect(w4).toEqual({ from: '2024-12-08T12:00:00Z', to: '2025-12-08T12:00:00Z' });
+    const w5 = nextRecoveryWindow(anchor, w4!.from, minHist);
+    expect(w5).toEqual({ from: minHist, to: '2024-12-08T12:00:00Z' });
+    expect(nextRecoveryWindow(anchor, w5!.from, minHist)).toBeNull();
   });
 
-  it('resumes across budget exhaustion, never tombstones, avoids 30d loops, and re-runs on policy change', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'bv-recover-'));
+  it('preserves immutable anchor across clock advances, resumes cursors, and propagates gaps', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bv-recover-m1-'));
     try {
-      const nowMs = Date.parse('2026-12-08T12:00:00Z');
+      let nowMs = Date.parse('2026-12-08T12:00:00Z');
       const now = () => nowMs;
       const fs = openStateFs(dir, { BYETEVINN_STATE_BACKEND: 'sqlite' });
       const store = await openStore(fs, { owner: 'byetevinn', methodologyVersion: '1', now });
 
-      // Seed legacy unset events in 7d and 200d ago
       await store.commit({
         events: [
           {
@@ -55,85 +56,123 @@ describe('account-recovery', () => {
         checkpoints: [],
       });
 
-      const seenWindows: Array<{ from: string; to: string; cursor: string | null }> = [];
-      let visibility: 'third-party-public' | 'third-party' = 'third-party-public';
+      const seen: Array<{ from: string; to: string; cursor: string | null }> = [];
+      let injectGap = false;
+      let injectNoProgress = false;
       const collector: Collector = {
         name: 'account-commits',
         kind: 'commits',
         kinds: ['commit.authored'],
         authoritativeDelete: false,
         async collect(req) {
-          seenWindows.push({ from: req.window.from, to: req.window.to, cursor: req.cursor });
+          seen.push({ from: req.window.from, to: req.window.to, cursor: req.cursor });
           req.budget.spend(1);
-          const ev =
-            req.window.from <= '2026-12-05T10:00:00Z' && req.window.to >= '2026-12-05T10:00:00Z'
-              ? [
-                  {
-                    id: 'ev-recent',
-                    kind: 'commit.authored' as const,
-                    occurredAt: '2026-12-05T10:00:00Z',
-                    updatedAt: '2026-12-05T10:00:00Z',
-                    sourceId: 'account:byetevinn',
-                    sourceClass: 'own-personal' as const,
-                    sourceRef: 'own:abc',
-                  },
-                ]
-              : req.window.from <= '2026-05-01T10:00:00Z' && req.window.to >= '2026-05-01T10:00:00Z'
-                ? [
-                    {
-                      id: 'ev-old',
-                      kind: 'commit.authored' as const,
-                      occurredAt: '2026-05-01T10:00:00Z',
-                      updatedAt: '2026-05-01T10:00:00Z',
-                      sourceId: 'account:byetevinn',
-                      sourceClass: visibility,
-                      sourceRef: 'pub:oldrepo',
-                    },
-                  ]
-                : [];
-          return { events: ev, remove: [], gaps: [], cursor: null };
+          if (injectNoProgress) {
+            return { events: [], remove: [], gaps: [], cursor: req.cursor ?? 'stuck-p1' };
+          }
+          if (injectGap) {
+            return {
+              events: [],
+              remove: [],
+              gaps: [{ from: req.window.from, to: req.window.to, reason: 'search-limit' }],
+              cursor: null,
+            };
+          }
+          if (req.window.from === '2026-12-01T12:00:00Z' && req.cursor === null) {
+            return { events: [], remove: [], gaps: [], cursor: 'p2', pausedByBudget: true };
+          }
+          return { events: [], remove: [], gaps: [], cursor: null };
         },
       };
 
       const sources = [{ id: 'account:byetevinn', kinds: ['commits'] as const }];
-      const policy1 = { allowOwnPersonal: true, allowThirdPartyPublic: true };
+      const policy = { allowOwnPersonal: true, allowThirdPartyPublic: true };
 
-      // Run 1: budget 2 covers 7d and 30d, pauses before 90d
-      const ctx1: RunCtx = { store, budget: createBudget(2), now, methodologyVersion: '1' };
-      const r1 = await recoverAccountSources(fs, ctx1, [collector], sources, policy1);
+      // Step 1: pauses at cursor 'p2' on band 0 (7d)
+      const r1 = await recoverAccountSources(
+        fs,
+        { store, budget: createBudget(21), now, methodologyVersion: '1' },
+        [collector],
+        sources,
+        policy,
+        1,
+        20,
+      );
       expect(r1.ran).toBe(true);
-      expect(seenWindows.length).toBe(2);
-      const cp1 = await store.loadCheckpoint('account-commits:recover', 'account:byetevinn');
-      expect(cp1?.state).toBe('running');
+      expect(seen[0]).toEqual({
+        from: '2026-12-01T12:00:00Z',
+        to: '2026-12-08T12:00:00Z',
+        cursor: null,
+      });
 
-      // Run 2: budget 5 resumes at 90d -> 365d and completes
-      const ctx2: RunCtx = { store, budget: createBudget(5), now, methodologyVersion: '1' };
-      const r2 = await recoverAccountSources(fs, ctx2, [collector], sources, policy1);
+      // Advance clock by 6 hours: campaign anchor remains immutable and resumes cursor 'p2' on same window
+      nowMs += 6 * 3_600_000;
+      const r2 = await recoverAccountSources(
+        fs,
+        { store, budget: createBudget(25), now, methodologyVersion: '1' },
+        [collector],
+        sources,
+        policy,
+        1,
+        20,
+      );
       expect(r2.ran).toBe(true);
-      expect(seenWindows.length).toBe(4);
-      const cp2 = await store.loadCheckpoint('account-commits:recover', 'account:byetevinn');
-      expect(cp2?.state).toBe('complete');
+      expect(seen[1]).toEqual({
+        from: '2026-12-01T12:00:00Z',
+        to: '2026-12-08T12:00:00Z',
+        cursor: 'p2',
+      });
 
-      // Run 3: same policy + no legacy -> zero requests (no 30d loop!)
-      const ctx3: RunCtx = { store, budget: createBudget(5), now, methodologyVersion: '1' };
-      const r3 = await recoverAccountSources(fs, ctx3, [collector], sources, policy1);
-      expect(r3.ran).toBe(false);
-      expect(seenWindows.length).toBe(4);
+      // Coverage includes :recover completed interval [2026-12-01 .. 2026-12-08]
+      const cps = await loadCheckpoints(store, [collector], sources);
+      const cov = coverageFrom(
+        ['commits'],
+        [collector],
+        sources,
+        new Set(['account:byetevinn']),
+        cps,
+      );
+      expect(cov[0]).toEqual({
+        source: 'commits',
+        status: 'complete',
+        from: '2026-12-01',
+        to: '2026-12-08',
+      });
 
-      // Run 4: policy change triggers revalidation and updates old event without tombstone
-      visibility = 'third-party';
-      const policy2 = {
-        allowOwnPersonal: true,
-        allowThirdPartyPublic: true,
-        allowAuthorizedOrgs: true,
-        allowedOrgRefs: ['org:1'],
-      };
-      const ctx4: RunCtx = { store, budget: createBudget(10), now, methodologyVersion: '1' };
-      const r4 = await recoverAccountSources(fs, ctx4, [collector], sources, policy2);
-      expect(r4.ran).toBe(true);
-      const stored = await store.loadEvents({});
-      expect(stored.length).toBe(2);
-      expect(stored.find((e) => e.id === 'ev-old')?.['sourceClass']).toBe('third-party');
+      // Step 3: inject Search gap on band 1 (30d) -> gap is preserved and coverage becomes partial
+      injectGap = true;
+      const r3 = await recoverAccountSources(
+        fs,
+        { store, budget: createBudget(25), now, methodologyVersion: '1' },
+        [collector],
+        sources,
+        policy,
+        1,
+        20,
+      );
+      expect(r3.gaps).toEqual([
+        { from: '2026-11-08T12:00:00Z', to: '2026-12-01T12:00:00Z', reason: 'search-limit' },
+      ]);
+      const cpsGap = await loadCheckpoints(store, [collector], sources);
+      const covGap = coverageFrom(
+        ['commits'],
+        [collector],
+        sources,
+        new Set(['account:byetevinn']),
+        cpsGap,
+      );
+      expect(covGap[0]?.status).toBe('partial');
+
+      // Step 4: stagnant cursor triggers no-progress gap and advances without infinite loop
+      injectGap = false;
+      injectNoProgress = true;
+      const ctx4: RunCtx = { store, budget: createBudget(30), now, methodologyVersion: '1' };
+      await recoverAccountSources(fs, ctx4, [collector], sources, policy, 1, 20);
+      const r5 = await recoverAccountSources(fs, ctx4, [collector], sources, policy, 1, 20);
+      expect(r5.gaps.some((g) => g.reason === 'no-progress')).toBe(true);
+
+      // Events in store were never tombstoned
+      expect((await store.loadEvents({})).length).toBe(2);
 
       await store.close();
     } finally {

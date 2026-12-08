@@ -83,6 +83,7 @@ export async function collectSources(
       opts.sourceClassPolicy,
     );
     deltas.push(...rec.deltas);
+    gaps.push(...rec.gaps);
   }
   return { outcomes, deltas, gaps, ...(reconcile && { reconcile }) };
 }
@@ -98,7 +99,7 @@ export async function loadCheckpoints(
     for (const s of sources.filter(
       (x) => x.kinds.includes(c.kind) && (!c.appliesTo || c.appliesTo(x.id)),
     )) {
-      for (const n of [c.name, `${c.name}:backfill`, `${c.name}:reconcile`]) {
+      for (const n of [c.name, `${c.name}:backfill`, `${c.name}:reconcile`, `${c.name}:recover`]) {
         const cp = await store.loadCheckpoint(n, s.id);
         if (cp) checkpoints.push(cp);
       }
