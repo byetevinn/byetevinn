@@ -38,6 +38,15 @@ Medições locais observadas:
 
 - `pnpm build`: ~11.8s (DAG nativo do pnpm).
 - `pnpm check:full`: 1m23s–1m34s (125 arquivos de teste, 1028–1040 testes, duplicação 1.14–1.16%).
+- `pnpm check:changed` (`FAST` docs-only, PR `#281`): `2.26s`.
+- `pnpm check:affected` (`STANDARD` UI, PR `#282`): `21.17s` (DAG 4 pacotes, 29 arquivos / 187 testes em `5.53s`).
+
+## Medições remotas observadas por classe (`FAST` e `STANDARD`)
+
+| Classe     | PR     | Run           | `classify` |      `check (node 24)` |     `check (node 22)` |                       `e2e` | `gate` | Wall-clock total |
+| ---------- | ------ | ------------- | ---------: | ---------------------: | --------------------: | --------------------------: | -----: | ---------------: |
+| `FAST`     | `#281` | `48167350381` |         7s |  17s (`check:changed`) |           — (omitido) |                     skipped |    11s |          **39s** |
+| `STANDARD` | `#282` | `48169386263` |         6s | 45s (`check:affected`) | 39s (`test:affected`) | 2m21s (`test:e2e:affected`) |     7s |        **2m39s** |
 
 ## Branch protection (antes e depois)
 
@@ -46,5 +55,6 @@ Medições locais observadas:
 
 ## Limitações documentadas
 
-- Como os PRs `#254–#259` foram todos `FULL`, amostras em produção das classes `FAST` e `STANDARD` (P50/P95) ainda não foram acumuladas aqui e serão registradas após os primeiros PRs de documentação/UI/coletor.
+- Amostras remotas de `FAST` (`n=1`, 39s) e `STANDARD` (`n=1`, 2m39s) comprovam o funcionamento proporcional ponta a ponta, mas são insuficientes para P50/P95 estatísticos; percentis por classe serão calculados após >= 5 execuções naturais.
+- Em conta pessoal do GitHub sem _required workflows_ organizacionais, alterações em `.github/workflows/**` exigem `FULL` e revisão explícita do mantenedor/orquestração.
 - Sem acesso a billing, não há afirmação de economia faturável; comparações distinguem wall-clock do job mais longo versus soma de minutos de runners.

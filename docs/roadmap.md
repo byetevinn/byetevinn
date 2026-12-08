@@ -7,7 +7,7 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 - **Progresso ponderado atual**: **95,02%** (**210 / 221 SP** Fibonacci; **35/37** entregas formalmente aceitas; **11 SP** restantes).
 - **Baseline histórica v1 (preservada para referência)**: **48,00%** (14/32). Metodologia v1 por frentes preservada apenas como referência histórica.
 - **Estrutura verificada**: **63** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **39** sub-issues diretas de #1 e **130** relações `blocked_by` acíclicas.
-- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **1** · Done: **45** · Todo: **15** · Backlog: **2**.
+- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **1** · Done: **49** · Todo: **11** · Backlog: **2**.
 
 ## Progresso por versão
 
@@ -16,7 +16,7 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 | Versão                                                            | Entrega                | Issues aceitas | Esforço DEVOPS |
 | ----------------------------------------------------------------- | ---------------------- | -------------: | -------------: |
 | [v0.7.0](https://github.com/byetevinn/byetevinn/milestone/2)      | Engenharia eficiente   |            8/8 |             29 |
-| [v0.7.1](https://github.com/byetevinn/byetevinn/milestone/7)      | Hardening DEVOPS       |            0/5 |             14 |
+| [v0.7.1](https://github.com/byetevinn/byetevinn/milestone/7)      | Hardening DEVOPS       |            4/5 |             14 |
 | [v0.8.0](https://github.com/byetevinn/byetevinn/milestone/3)      | Consolidação histórica |            0/3 |              — |
 | [v0.9.0](https://github.com/byetevinn/byetevinn/milestone/4)      | Indicadores e operação |            0/4 |              — |
 | [v1.0.0-rc.1](https://github.com/byetevinn/byetevinn/milestone/5) | Homologação            |            0/2 |              — |
@@ -97,10 +97,10 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 - **#258** — DEVOPS-06 — Paralelismo, cache e testes afetados (`Done`; deps: #255, #256).
 - **#259** — DEVOPS-07 — CD condicional e eliminação de redundâncias (`Done`; deps: #257, #258).
 - **#260** — DEVOPS-08 — Homologação de eficiência e operação multiagente (`Done`; deps: #253, #254, #255, #256, #257, #258, #259).
-- **#270** — COR-01 — F01+F02: Fronteira confiável e gate fail-closed (`Todo`).
-- **#271** — COR-02 — F03+F05: Fingerprint seguro, plano único e classificação correta (`Todo`).
-- **#272** — COR-03 — F04+F06: CD protegido e eliminação da CI pós-merge redundante (`Todo`; deps: #270, #271).
-- **#273** — COR-04 — F07: Paralelismo real, cobertura afetada e benchmarks (`Todo`; deps: #270, #271).
+- **#270** — COR-01 — F01+F02: Fronteira confiável e gate fail-closed (`Done`).
+- **#271** — COR-02 — F03+F05: Fingerprint seguro, plano único e classificação correta (`Done`).
+- **#272** — COR-03 — F04+F06: CD protegido e eliminação da CI pós-merge redundante (`Done`; deps: #270, #271).
+- **#273** — COR-04 — F07: Paralelismo real, cobertura afetada e benchmarks (`Done`; deps: #270, #271).
 - **#274** — COR-05 — F08+F09: Reconciliação, deploy real, homologação e v0.7.1 (`Todo`; deps: #270, #271, #272, #273).
 - **#175** — Feature — Internacionalização completa em espanhol (ES): dashboard, READMEs e assets (`Backlog`).
 
