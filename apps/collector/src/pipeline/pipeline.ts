@@ -167,6 +167,8 @@ async function execute(
     reconcileDays: cfg.reconcileDays,
     initialDays: cfg.initialDays,
     overlapHours: cfg.overlapHours,
+    fs,
+    sourceClassPolicy: cfg.sourceClassPolicy,
   });
   const collectorsMs = Math.round(performance.now() - tCollectors);
   const checkpoints = await loadCheckpoints(store, cfg.collectors, cfg.sources);
