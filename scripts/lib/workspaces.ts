@@ -8,6 +8,7 @@ export interface WorkspacePackage {
     name: string;
     scripts?: Record<string, string>;
     dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
     exports?: Record<string, { default?: string; types?: string }>;
   };
 }

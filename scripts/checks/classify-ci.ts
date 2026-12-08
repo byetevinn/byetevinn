@@ -1,55 +1,80 @@
-import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
+import {
+  classifyChanges,
+  type ClassificationPlan,
+  type LegacyCiMode,
+} from '../lib/ci-classifier.ts';
+import { listGitChangedPaths, type GitDiffMode } from '../lib/ci-git-diff.ts';
+import { buildWorkspaceGraph } from '../lib/workspace-graph.ts';
 
-export type CiMode = 'governance' | 'full';
+export type CiMode = LegacyCiMode;
+export type { ClassificationPlan };
 
-const GOVERNANCE_ALLOWLIST: readonly RegExp[] = [
-  /^docs\/roadmap\.md$/,
-  /^docs\/governance\/(?:roadmap-config\.json|roadmap-burnup\.svg|roadmap-burndown\.svg|roadmap-v2\.md)$/,
-  /^scripts\/roadmap\/[^/]+\.ts$/,
-  /^scripts\/tests\/roadmap-v2\.test\.ts$/,
-];
-
-const ZERO_SHA = /^0+$/;
-
-/**
- * Classifies a set of changed repository paths conservatively.
- * Returns `'governance'` ONLY when every changed path matches the strict governance allowlist;
- * empty, unknown, mixed, workflow, lockfile, contract or unavailable diffs always return `'full'`.
- */
+/** Backward-compatible helper used by tests and legacy callers. */
 export function classifyPaths(paths: readonly string[] | null): CiMode {
-  if (!paths || paths.length === 0) return 'full';
-  for (const p of paths) {
-    const clean = p.trim();
-    if (!clean) return 'full';
-    if (!GOVERNANCE_ALLOWLIST.some((re) => re.test(clean))) return 'full';
-  }
-  return 'governance';
+  return classifyChanges(paths, buildWorkspaceGraph('.')).legacyMode;
 }
 
+/** Backward-compatible range diff helper (preserves rename old+new and FULL fallback). */
 export function listChangedPaths(
   base: string | undefined,
   head: string | undefined,
 ): string[] | null {
-  if (!base || !head || ZERO_SHA.test(base) || ZERO_SHA.test(head)) return null;
-  try {
-    const out = execFileSync(
-      'git',
-      ['diff', '--name-only', '-z', '--diff-filter=ACDMRT', base, head],
-      { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
-    );
-    return out.split('\0').filter((s) => s.length > 0);
-  } catch {
-    return null;
+  return listGitChangedPaths('range', { base, head });
+}
+
+export function classifyRepository(options: {
+  mode?: GitDiffMode;
+  base?: string | undefined;
+  head?: string | undefined;
+  root?: string | undefined;
+}): ClassificationPlan {
+  const mode = options.mode ?? 'range';
+  const root = options.root ?? '.';
+  const changed = listGitChangedPaths(mode, {
+    base: options.base,
+    head: options.head,
+    cwd: root,
+  });
+  const graph = buildWorkspaceGraph(root);
+  return classifyChanges(changed, graph, {
+    baseSha: options.base ?? null,
+    headSha: options.head ?? null,
+  });
+}
+
+function parseArgs(argv: readonly string[]): {
+  mode: GitDiffMode;
+  base?: string | undefined;
+  head?: string | undefined;
+} {
+  let mode: GitDiffMode = 'range';
+  let base = process.env['CI_BASE_SHA'];
+  let head = process.env['CI_HEAD_SHA'];
+  for (const arg of argv) {
+    if (arg.startsWith('--mode=')) {
+      const val = arg.slice('--mode='.length);
+      if (val === 'staged' || val === 'working' || val === 'range') mode = val;
+    } else if (arg.startsWith('--base=')) base = arg.slice('--base='.length);
+    else if (arg.startsWith('--head=')) head = arg.slice('--head='.length);
   }
+  return { mode, base, head };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const base = process.env['CI_BASE_SHA'];
-  const head = process.env['CI_HEAD_SHA'];
-  const changed = listChangedPaths(base, head);
-  const mode = classifyPaths(changed);
+  const args = parseArgs(process.argv.slice(2));
+  const plan = classifyRepository(args);
   const ghOut = process.env['GITHUB_OUTPUT'];
-  if (ghOut) appendFileSync(ghOut, `mode=${mode}\n`, 'utf8');
-  console.log(JSON.stringify({ mode, changedCount: changed?.length ?? null }));
+  if (ghOut) {
+    const lines = [
+      `mode=${plan.legacyMode}`,
+      `profile=${plan.profile}`,
+      `run_e2e=${String(plan.runE2e)}`,
+      `run_node22=${String(plan.runNode22)}`,
+      `affected=${plan.affectedWorkspaces.join(',')}`,
+      `plan=${JSON.stringify(plan)}`,
+    ];
+    appendFileSync(ghOut, `${lines.join('\n')}\n`, 'utf8');
+  }
+  console.log(JSON.stringify(plan));
 }
