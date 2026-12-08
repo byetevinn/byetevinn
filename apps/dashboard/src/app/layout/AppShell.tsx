@@ -2,6 +2,7 @@ import { Menu, RefreshCw, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp, type AreaId } from '../providers/AppContext.js';
 import { tr } from '../../shared/i18n/i18n.js';
+import { getAppBuildSha, getAppVersion } from '../../shared/lib/app-version.js';
 import { LanguageMenu } from '../../shared/ui/LanguageMenu.js';
 import { ThemeSegmented } from '../../shared/ui/ThemeSegmented.js';
 import { useHeaderScrollPadding } from './useHeaderScrollPadding.js';
@@ -239,6 +240,10 @@ export function AppShell({
                 {tr(lang, key)}
               </a>
             ))}
+          </p>
+          <p className="mt-1 tabular-nums" data-testid="app-version">
+            {tr(lang, 'footer.appVersion')} v{getAppVersion()}
+            {getAppBuildSha() ? ` · ${getAppBuildSha()}` : ''}
           </p>
         </div>
       </footer>

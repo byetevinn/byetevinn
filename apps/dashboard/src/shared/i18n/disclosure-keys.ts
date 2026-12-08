@@ -33,6 +33,8 @@ export const DISCLOSURE_KEYS: Record<Lang, Record<string, string>> = {
     'syncstat.timezone': 'Times shown in America/Sao_Paulo (stored in UTC)',
     'syncstat.attempt': 'An attempt is not a successful update.',
     'syncstat.cached': 'Showing the cached snapshot; the latest refresh failed.',
+    'footer.appVersion': 'Dashboard',
+    'meth.appVersion': 'Dashboard version',
   },
   'pt-BR': {
     'pd.inProgress': 'Em andamento',
@@ -63,5 +65,7 @@ export const DISCLOSURE_KEYS: Record<Lang, Record<string, string>> = {
     'syncstat.timezone': 'Horários em America/Sao_Paulo (armazenados em UTC)',
     'syncstat.attempt': 'Uma tentativa não é uma atualização bem-sucedida.',
     'syncstat.cached': 'Exibindo o snapshot em cache; a última atualização falhou.',
+    'footer.appVersion': 'Dashboard',
+    'meth.appVersion': 'Versão do dashboard',
   },
 };
