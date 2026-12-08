@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateCdPreconditions, isDashboardDeployEligible } from '../lib/cd-eligibility.ts';
+import {
+  evaluateCdPreconditions,
+  evaluateCumulativeCd,
+  isDashboardDeployEligible,
+  selectLastSuccessfulDeployment,
+} from '../lib/cd-eligibility.ts';
 
 describe('CD eligibility & preconditions (COR-03)', () => {
   it('triggers deploy for real dashboard production inputs, dependencies, lockfile, root config, and CD workflow', () => {
@@ -80,5 +85,65 @@ describe('CD eligibility & preconditions (COR-03)', () => {
         isTipOfMain: true,
       }).ok,
     ).toBe(true);
+  });
+
+  it('selects last successful ancestor deployment and evaluates cumulative diff (R03)', () => {
+    const okSha = 'a'.repeat(40);
+    const failedSha = 'b'.repeat(40);
+    const selected = selectLastSuccessfulDeployment(
+      [
+        {
+          id: 2,
+          sha: failedSha,
+          environment: 'github-pages',
+          latestStatus: 'failure',
+          createdAt: '2026-12-08T22:05:00Z',
+        },
+        {
+          id: 1,
+          sha: okSha,
+          environment: 'github-pages',
+          latestStatus: 'success',
+          createdAt: '2026-12-08T22:00:00Z',
+        },
+      ],
+      (sha) => sha === okSha || sha === failedSha,
+    );
+    expect(selected?.id).toBe(1);
+
+    // Scenario: Commit A touched UI, Commit B touched docs -> cumulative diff includes UI -> deploy!
+    const cumDeploy = evaluateCumulativeCd({
+      preconditions: {
+        pagesEnabled: true,
+        repository: 'byetevinn/byetevinn',
+        eventName: 'workflow_run',
+        workflowPath: '.github/workflows/ci.yml',
+        workflowRunEvent: 'push',
+        workflowRunBranch: 'main',
+        workflowRunConclusion: 'success',
+        targetSha: 'c'.repeat(40),
+        mainTipSha: 'c'.repeat(40),
+      },
+      lastSuccessfulSha: okSha,
+      diffPathsSinceBaseline: ['apps/dashboard/src/app/App.tsx', 'docs/roadmap.md'],
+    });
+    expect(cumDeploy.ok).toBe(true);
+    expect(cumDeploy.eligible).toBe(true);
+
+    // No baseline -> conservative rebuild
+    const noBaseline = evaluateCumulativeCd({
+      preconditions: {
+        pagesEnabled: true,
+        repository: 'byetevinn/byetevinn',
+        eventName: 'workflow_run',
+        workflowRunEvent: 'push',
+        workflowRunBranch: 'main',
+        workflowRunConclusion: 'success',
+      },
+      lastSuccessfulSha: null,
+      diffPathsSinceBaseline: [],
+    });
+    expect(noBaseline.ok).toBe(true);
+    expect(noBaseline.eligible).toBe(true);
   });
 });

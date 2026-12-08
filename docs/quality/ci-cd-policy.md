@@ -45,3 +45,10 @@ FAST para código só se trivialidade e ausência de efeito indireto forem compr
 ## Evidência e aceite
 
 Baseline e comparações por classe e SHA/run: fila, setup, cache hit/miss, build, teste, E2E, P50/P95, wall-clock e minutos acumulados distintos, CPU/RAM, cancelamentos e flakiness. Não afirmar economia faturável ou ganho não medido. Medição fria/quente comparável, limitações documentadas. Testar classificação, base concorrente, draft, cancelamento, skip, falha e rollback de política. Ver plano DEVOPS e versionamento.
+
+## Garantias finais de integração (`v0.7.2` — R01–R04)
+
+- **R01 (Guard determinístico de merge)**: `pnpm ops:merge-guard --pr <N>` executa a partir de checkout confiável da `main`. PRs normais aprovados são integrados com `--squash --match-head-commit <SHA>`; PRs com alteração em superfície de confiança, caminho desconhecido ou fork/externo retornam `REVIEW_REQUIRED` e exigem revisão independente e integração explícita pela orquestração. Limitação operacional aceita em conta pessoal: o guard não é sandbox criptográfico contra quem detém credenciais do proprietário; não substitui _required workflows_ organizacionais nem _merge queue_.
+- **R02 (Plano v2 e evidência por árvore)**: `ClassificationPlan` `2.0.0` valida schema estrito em runtime antes do `planDigest`, vincula `testedSha`, `testedTreeSha` e `policyRevision`, verifica pais do commit de merge em `pull_request` e valida jobs/steps individuais na API com receipt versionado no `gate`.
+- **R03 (CD cumulativo)**: `deploy-pages.yml` compara o último deployment com status `success` em `github-pages` até a árvore alvo, usando build único de produção com manifesto SHA-256.
+- **R04 (Reuso e checkpoints)**: `push` na `main` reutiliza resultado de PR somente com PR merged associado, mesma árvore e política vigente, emitindo receipt `REUSED` no `gate`; checkpoint `FULL` conta 5 merges `STANDARD` desde o último `FULL` `success` efetivo.

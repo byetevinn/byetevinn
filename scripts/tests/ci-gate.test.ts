@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { classifyChanges } from '../lib/ci-classifier.ts';
 import { evaluateGate, type GateInput } from '../lib/ci-gate.ts';
+import type { CiEventName } from '../lib/ci-plan.ts';
 import { buildWorkspaceGraph } from '../lib/workspace-graph.ts';
 
 const HEAD = 'a'.repeat(40);
@@ -10,7 +11,12 @@ const graph = buildWorkspaceGraph('.');
 
 function signedPlan(
   paths: string[],
-  overrides: { baseSha?: string; headSha?: string; eventName?: string; repository?: string } = {},
+  overrides: {
+    baseSha?: string;
+    headSha?: string;
+    eventName?: CiEventName;
+    repository?: string;
+  } = {},
 ) {
   return classifyChanges(paths, graph, {
     baseSha: overrides.baseSha ?? BASE,

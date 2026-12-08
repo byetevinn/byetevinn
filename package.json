@@ -2,7 +2,7 @@
   "name": "byetevinn",
   "private": true,
   "license": "MIT",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "type": "module",
   "packageManager": "pnpm@10.13.1",
   "engines": {
@@ -46,7 +46,8 @@
     "metrics:doctor": "tsx scripts/diagnostics/doctor.ts",
     "roadmap:status": "tsx scripts/roadmap/cli.ts status",
     "roadmap:validate": "tsx scripts/roadmap/cli.ts validate",
-    "roadmap:sync": "tsx scripts/roadmap/cli.ts sync"
+    "roadmap:sync": "tsx scripts/roadmap/cli.ts sync",
+    "ops:merge-guard": "tsx scripts/ops/merge-guard.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
