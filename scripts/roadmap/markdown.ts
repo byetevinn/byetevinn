@@ -107,10 +107,13 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '  I162 --> I32',
     ...config.items
       .filter((i) => i.parent === 32)
-      .flatMap((i) => [
-        `  I${i.number}["#${i.number} ${i.number >= 253 ? `DEVOPS-${String(i.number - 252).padStart(2, '0')}` : `A20.${String(i.number - 242).padStart(2, '0')}`}"]`,
-        ...i.blockedBy.map((d) => `  I${d} --> I${i.number}`),
-      ]),
+      .flatMap((i) => {
+        const shortLabel = i.title.split(/\s+[—-]\s+/)[0] ?? `#${i.number}`;
+        return [
+          `  I${i.number}["#${i.number} ${shortLabel}"]`,
+          ...i.blockedBy.map((d) => `  I${d} --> I${i.number}`),
+        ];
+      }),
     ...(config.items.some((i) => i.number === 251) ? ['  I251 --> I32'] : []),
     '  I32 --> I33["#33 Release v1.0.0"]',
     '```',
