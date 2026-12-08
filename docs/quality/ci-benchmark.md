@@ -17,20 +17,27 @@ Registro inicial e medições observadas durante a entrega DEVOPS `v0.7.0`. Pesq
 
 Todas as entregas `#254–#259` alteraram workflows, classificadores, hooks ou configurações globais e foram executadas na classe `FULL`:
 
-| PR / Issue  | Run           | `classify` | `check (node 24)` | `check (node 22)` | `e2e` | `gate` |
-| ----------- | ------------- | ---------: | ----------------: | ----------------: | ----: | -----: |
-| #261 (#254) | `48140784039` |         8s |             2m25s |             2m00s | 2m41s |      — |
-| #262 (#253) | `48142536993` |         8s |             2m01s |             2m17s | 2m25s |      — |
-| #263 (#255) | `48144074193` |         8s |             1m50s |             2m08s | 3m13s |      — |
-| #264 (#256) | `48146718813` |         9s |             1m56s |             2m16s | 3m05s |      — |
-| #265 (#257) | `48148062828` |         8s |             2m10s |             1m45s | 3m06s |     8s |
-| #266 (#258) | `48149601598` |         7s |             2m39s |             2m05s | 2m25s |     8s |
-| #267 (#259) | `48150932803` |        16s |             2m03s |             2m55s | 2m22s |     6s |
+| PR / Issue         | Run           | `classify` | `check (node 24)` | `check (node 22)` | `e2e` | `gate` |
+| ------------------ | ------------- | ---------: | ----------------: | ----------------: | ----: | -----: |
+| #261 (#254)        | `48140784039` |         8s |             2m25s |             2m00s | 2m41s |      — |
+| #262 (#253)        | `48142536993` |         8s |             2m01s |             2m17s | 2m25s |      — |
+| #263 (#255)        | `48144074193` |         8s |             1m50s |             2m08s | 3m13s |      — |
+| #264 (#256)        | `48146718813` |         9s |             1m56s |             2m16s | 3m05s |      — |
+| #265 (#257)        | `48148062828` |         8s |             2m10s |             1m45s | 3m06s |     8s |
+| #266 (#258)        | `48149601598` |         7s |             2m39s |             2m05s | 2m25s |     8s |
+| #267 (#259)        | `48150932803` |        16s |             2m03s |             2m55s | 2m22s |     6s |
+| #268 (#260)        | `48152301273` |         8s |             2m05s |             2m28s | 2m30s |     8s |
+| #269 (#260)        | `48154149978` |         5s |             2m02s |             2m56s | 2m37s |     6s |
+| #276 (v0.7.1 reg)  | `48160344262` |         8s |             2m04s |             1m52s | 2m50s |     7s |
+| #277 (#270 COR-01) | `48162198763` |         9s |             1m50s |             2m45s | 2m34s |     7s |
+| #278 (#271 COR-02) | `48163637554` |         8s |             2m42s |             2m10s | 2m30s |     8s |
+| #279 (#272 COR-03) | `48165030612` |        20s |             2m02s |             3m02s | 2m43s |     6s |
+| #280 (#273 COR-04) | `48166419382` |        11s |             2m43s |             2m51s | 2m39s |     9s |
 
 Medições locais observadas:
 
 - `pnpm build`: ~11.8s (DAG nativo do pnpm).
-- `pnpm check:full`: 1m18s–1m34s (125 arquivos de teste, 1028 testes, duplicação 1.16%).
+- `pnpm check:full`: 1m23s–1m34s (125 arquivos de teste, 1028–1040 testes, duplicação 1.14–1.16%).
 
 ## Branch protection (antes e depois)
 
