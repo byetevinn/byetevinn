@@ -29,6 +29,7 @@ export async function reconcileSource(
   const now = ctx.now();
   const window = { from: iso(now - days * 86_400_000), to: iso(now) };
   const seen = new Map<string, CollectResult['events'][number]>();
+  const observed = new Set<string>();
   const gaps: Gap[] = [];
   let cursor: string | null = null;
   let status: Outcome['status'] = 'complete';
@@ -56,7 +57,11 @@ export async function reconcileSource(
       break;
     }
     pages++;
-    for (const e of res.events) seen.set(e.id, e);
+    for (const e of res.events) {
+      seen.set(e.id, e);
+      observed.add(e.id);
+    }
+    for (const id of res.observedIds ?? []) observed.add(id);
     gaps.push(...res.gaps);
     if (res.cursor === null) break;
     if (res.cursor === cursor) {
@@ -76,9 +81,9 @@ export async function reconcileSource(
       e.occurredAt >= window.from &&
       e.occurredAt <= window.to,
   );
-  const missing = stored.filter((e) => !seen.has(e.id));
+  const missing = stored.filter((e) => !observed.has(e.id));
   // An enumeration that returns nothing while many events are stored is more likely broken than true.
-  const suspicious = complete0 && stored.length >= 5 && seen.size === 0;
+  const suspicious = complete0 && stored.length >= 5 && observed.size === 0;
   if (suspicious) gaps.push({ from: window.from, to: window.to, reason: 'suspicious-empty' });
   const complete = complete0 && !suspicious;
   if (suspicious) {

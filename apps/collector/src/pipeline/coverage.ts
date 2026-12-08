@@ -106,3 +106,25 @@ export async function verifyOfficialCoverage(
     coverage: coverage.map((c) => (c.source === 'official' ? { ...c, limits: [] } : c)),
   };
 }
+
+/** Computes coverage and applies scope limits + partial status for pending `account:*` provenance. */
+export function buildPipelineCoverage(
+  kinds: readonly SourceId[],
+  collectors: readonly Collector[],
+  sources: readonly PipelineSource[],
+  disclosed: ReadonlySet<string>,
+  checkpoints: readonly Checkpoint[],
+  pendingAccountProvenance: boolean,
+  coverageLimits?: Partial<
+    Record<SourceId, Array<'default-branch-only' | 'official-scope-unverified'>>
+  >,
+): Coverage[] {
+  const activity = new Set<SourceId>(['commits', 'prs', 'issues', 'reviews']);
+  return coverageFrom(kinds, collectors, sources, disclosed, checkpoints).map((c) => ({
+    ...c,
+    ...(pendingAccountProvenance && activity.has(c.source) && c.status === 'complete'
+      ? { status: 'partial' as const }
+      : {}),
+    limits: coverageLimits?.[c.source] ?? [],
+  }));
+}

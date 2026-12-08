@@ -4,7 +4,7 @@ import { blocked, revoked } from './blocked.js';
 import { openStore, type StateFs } from '@byetevinn/storage';
 import type { SuppressionPolicy } from '@byetevinn/privacy';
 import type { Coverage } from '@byetevinn/metrics';
-import { coverageFrom, verifyOfficialCoverage } from './coverage.js';
+import { buildPipelineCoverage, verifyOfficialCoverage } from './coverage.js';
 import {
   cachedLanguages,
   LANGUAGES_TTL_MS,
@@ -171,21 +171,18 @@ async function execute(
   const collectorsMs = Math.round(performance.now() - tCollectors);
   const checkpoints = await loadCheckpoints(store, cfg.collectors, cfg.sources);
   const tState = performance.now();
-  const { state, rebuilt, fingerprint } = await loadPipelineDayState(
-    fs,
-    store,
-    cfg,
-    baseGeneration,
-    deltas,
-  );
+  const stateRes = await loadPipelineDayState(fs, store, cfg, baseGeneration, deltas);
+  const { state, rebuilt, fingerprint, pendingAccountProvenance } = stateRes;
   const stateLoadMs = Math.round(performance.now() - tState);
-  let coverage: Coverage[] = coverageFrom(
+  let coverage: Coverage[] = buildPipelineCoverage(
     SOURCE_KINDS,
     cfg.collectors,
     cfg.sources,
     cfg.authorization.disclose,
     checkpoints,
-  ).map((c) => ({ ...c, limits: cfg.coverageLimits?.[c.source] ?? [] }));
+    pendingAccountProvenance,
+    cfg.coverageLimits,
+  );
   const dataScope: PublicDataset['dataScope'] = cfg.synthetic
     ? 'synthetic'
     : cfg.publicOrigin
