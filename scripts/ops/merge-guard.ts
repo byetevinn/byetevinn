@@ -38,22 +38,13 @@ const { pr, expectedHead, expectedTree, repo } = parseCliArgs(process.argv.slice
 const prData = ghJson<{
   number: number;
   state: string;
-  isDraft: boolean;
-  mergeable: string;
-  baseRefName: string;
-  baseRefOid: string;
-  headRefOid: string;
-  isCrossRepository: boolean;
-  author: { login: string };
-}>([
-  'pr',
-  'view',
-  String(pr),
-  '--repo',
-  repo,
-  '--json',
-  'number,state,isDraft,mergeable,baseRefName,baseRefOid,headRefOid,isCrossRepository,author',
-]);
+  draft: boolean;
+  mergeable: boolean | null;
+  mergeable_state: string;
+  base: { ref: string; sha: string };
+  head: { sha: string; repo?: { fork?: boolean } | null };
+  user: { login: string };
+}>(['api', `repos/${repo}/pulls/${pr}`]);
 
 const mainBranch = ghJson<{ commit: { sha: string } }>(['api', `repos/${repo}/branches/main`]);
 
@@ -86,7 +77,7 @@ const runsResp = ghJson<{
   }>;
 }>([
   'api',
-  `repos/${repo}/actions/runs?head_sha=${prData.headRefOid}&event=pull_request&per_page=20`,
+  `repos/${repo}/actions/runs?head_sha=${prData.head.sha}&event=pull_request&per_page=20`,
 ]);
 
 const ciRun = runsResp.workflow_runs.find((r) => r.path === '.github/workflows/ci.yml') ?? null;
@@ -99,21 +90,28 @@ if (ciRun) {
   gateConclusion = jobsResp.jobs.find((j) => j.name === 'gate')?.conclusion ?? null;
 }
 
+const mergeableState =
+  prData.mergeable === true
+    ? 'MERGEABLE'
+    : prData.mergeable === false
+      ? 'CONFLICTING'
+      : prData.mergeable_state.toUpperCase();
+
 const result = evaluateMergeGuard({
   repository: repo,
   prNumber: prData.number,
-  prState: prData.state,
-  isDraft: prData.isDraft,
-  isExternalPr: prData.isCrossRepository,
-  authorLogin: prData.author.login,
-  baseRef: prData.baseRefName,
-  baseSha: prData.baseRefOid,
+  prState: prData.state.toUpperCase(),
+  isDraft: prData.draft,
+  isExternalPr: Boolean(prData.head.repo?.fork),
+  authorLogin: prData.user.login,
+  baseRef: prData.base.ref,
+  baseSha: prData.base.sha,
   currentMainTipSha: mainBranch.commit.sha,
-  headSha: prData.headRefOid,
+  headSha: prData.head.sha,
   expectedHeadSha: expectedHead,
   testedTreeSha: ciRun?.head_commit?.tree_id,
   expectedTreeSha: expectedTree,
-  mergeable: prData.mergeable,
+  mergeable: mergeableState,
   changedPaths,
   branchProtection: {
     strict: Boolean(protection.required_status_checks?.strict),
