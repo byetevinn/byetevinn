@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 export const SIGNAL_MAX_AGE_MS = 15 * 60 * 1000;
 export const DISPATCH_COOLDOWN_MS = 15 * 60 * 1000;
+export const HEARTBEAT_INTERVAL_MS = 3 * 60 * 60 * 1000;
 export const MAX_DISPATCHES_PER_DAY = 12;
 export const SEEN_SIGNALS_PATH = 'signals/seen.json';
 export const DISPATCH_QUOTA_PATH = 'signals/quota.json';
@@ -12,7 +13,7 @@ export const DISPATCH_QUOTA_PATH = 'signals/quota.json';
 export const OpaqueSignalSchema = z
   .object({
     version: z.literal(1),
-    origin: z.enum(['public-detector', 'private-detector']),
+    origin: z.enum(['public-detector', 'private-detector', 'public-heartbeat']),
     signalId: z.string().regex(/^[0-9a-f]{32}$/),
     issuedAt: z.string().datetime(),
     nonce: z.string().regex(/^[0-9a-f]{16}$/),
@@ -35,7 +36,7 @@ export function createOpaqueSignal(
   opts: {
     now?: () => number;
     secret?: string;
-    origin?: 'public-detector' | 'private-detector';
+    origin?: 'public-detector' | 'private-detector' | 'public-heartbeat';
   } = {},
 ): OpaqueSignal {
   const nowMs = (opts.now ?? Date.now)();
@@ -213,10 +214,11 @@ export interface PublicProbeDecision {
     | 'probe-failed'
     | 'changed'
     | 'pending-retry'
-    | 'self-publication';
+    | 'self-publication'
+    | 'heartbeat';
 }
 
-/** Decides whether a public ETag probe should trigger a conditional private sync without dropping pending changes. */
+/** Decides whether a public ETag probe should trigger a conditional private sync or periodic heartbeat. */
 export function evaluatePublicProbe(input: {
   httpStatus: number;
   previousEtag: string | null;
@@ -229,18 +231,20 @@ export function evaluatePublicProbe(input: {
   dispatchesToday?: number;
   maxDispatchesPerDay?: number;
   selfPublicationOnly?: boolean;
+  heartbeatIntervalMs?: number;
+  heartbeatReserve?: number;
 }): PublicProbeDecision {
   const prevPending = input.pendingDispatch === true;
   if (input.httpStatus < 200 || (input.httpStatus >= 300 && input.httpStatus !== 304)) {
     return { dispatch: false, pendingDispatch: prevPending, reason: 'probe-failed' };
   }
-  if (input.selfPublicationOnly && !prevPending) {
-    return { dispatch: false, pendingDispatch: false, reason: 'self-publication' };
-  }
+  const cooldown = input.cooldownMs ?? DISPATCH_COOLDOWN_MS;
+  const maxPerDay = input.maxDispatchesPerDay ?? MAX_DISPATCHES_PER_DAY;
+  const todayCount = input.dispatchesToday ?? 0;
 
   let pending = prevPending;
   let reason: PublicProbeDecision['reason'] = prevPending ? 'pending-retry' : 'not-modified';
-  if (input.httpStatus !== 304) {
+  if (!input.selfPublicationOnly && input.httpStatus !== 304) {
     const baselineEtag =
       input.lastDispatchedEtag !== undefined ? input.lastDispatchedEtag : input.previousEtag;
     if (baselineEtag === null || input.nextEtag === null || baselineEtag !== input.nextEtag) {
@@ -249,14 +253,26 @@ export function evaluatePublicProbe(input: {
     }
   }
   if (!pending) {
-    return { dispatch: false, pendingDispatch: false, reason: 'not-modified' };
+    const hbMs = input.heartbeatIntervalMs;
+    const reserve = input.heartbeatReserve ?? 4;
+    if (
+      hbMs !== undefined &&
+      hbMs > 0 &&
+      (input.lastDispatchAtMs === null || input.nowMs - input.lastDispatchAtMs >= hbMs) &&
+      todayCount < Math.max(0, maxPerDay - reserve)
+    ) {
+      return { dispatch: true, pendingDispatch: false, reason: 'heartbeat' };
+    }
+    return {
+      dispatch: false,
+      pendingDispatch: false,
+      reason: input.selfPublicationOnly ? 'self-publication' : 'not-modified',
+    };
   }
-  const cooldown = input.cooldownMs ?? DISPATCH_COOLDOWN_MS;
   if (input.lastDispatchAtMs !== null && input.nowMs - input.lastDispatchAtMs < cooldown) {
     return { dispatch: false, pendingDispatch: true, reason: 'cooldown' };
   }
-  const maxPerDay = input.maxDispatchesPerDay ?? MAX_DISPATCHES_PER_DAY;
-  if ((input.dispatchesToday ?? 0) >= maxPerDay) {
+  if (todayCount >= maxPerDay) {
     return { dispatch: false, pendingDispatch: true, reason: 'daily-cap' };
   }
   return { dispatch: true, pendingDispatch: true, reason };

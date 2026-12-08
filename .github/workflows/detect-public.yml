@@ -45,13 +45,13 @@ jobs:
           BYETEVINN_SIGNAL_SECRET: ${{ secrets.PUBLIC_SIGNAL_SECRET }}
         run: |
           [ -n "$BYETEVINN_SIGNAL_SECRET" ] || { echo "PUBLIC_SIGNAL_SECRET ausente"; exit 1; }
-          out=$(pnpm exec tsx scripts/ops/detect-public.ts --login byetevinn --cache .cache/public-probe.json)
+          out=$(pnpm exec tsx scripts/ops/detect-public.ts --login byetevinn --cache .cache/public-probe.json --heartbeat-hours 3)
           dispatch=$(node -e "const d=JSON.parse(process.argv[1]); console.log(d.dispatch ? 'true' : 'false');" "$out")
           reason=$(node -e "const d=JSON.parse(process.argv[1]); console.log(d.reason);" "$out")
           echo "dispatch=$dispatch" >> "$GITHUB_OUTPUT"
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
           if [ "$dispatch" = "true" ]; then
-            node -e "const d=JSON.parse(process.argv[1]); console.log(JSON.stringify({event_type:'metrics-public-signal',client_payload:d.signal}));" "$out" > .cache/dispatch-payload.json
+            node -e "const d=JSON.parse(process.argv[1]); const t=d.signal?.origin==='public-heartbeat'?'metrics-heartbeat-signal':'metrics-public-signal'; console.log(JSON.stringify({event_type:t,client_payload:d.signal}));" "$out" > .cache/dispatch-payload.json
           fi
           echo "probe: dispatch=$dispatch reason=$reason"
       - name: Disparar sinal opaco para estado privado e confirmar recebimento (2xx)
