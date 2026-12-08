@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { classifyChanges } from '../lib/ci-classifier.ts';
 import { parseNameStatusZ } from '../lib/ci-git-diff.ts';
 import { buildWorkspaceGraph, computeAffectedWorkspaces } from '../lib/workspace-graph.ts';
-import { classifyPaths, classifyRepository, listChangedPaths } from '../checks/classify-ci.ts';
+import {
+  CHECKPOINT_STANDARD_LIMIT,
+  classifyPaths,
+  classifyRepository,
+  listChangedPaths,
+  shouldPromoteCheckpoint,
+} from '../checks/classify-ci.ts';
 
 const graph = buildWorkspaceGraph('.');
 
@@ -164,5 +170,7 @@ describe('central CI classifier (FAST / STANDARD / FULL)', () => {
     expect(classifyRepository({ mode: 'range', base: '0'.repeat(40), head: 'HEAD' }).profile).toBe(
       'FULL',
     );
+    expect(shouldPromoteCheckpoint(CHECKPOINT_STANDARD_LIMIT - 1)).toBe(false);
+    expect(shouldPromoteCheckpoint(CHECKPOINT_STANDARD_LIMIT)).toBe(true);
   });
 });

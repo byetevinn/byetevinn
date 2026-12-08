@@ -87,19 +87,19 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - if: needs.classify.outputs.profile == 'FAST' && github.event_name != 'push'
+      - if: needs.classify.outputs.profile == 'FAST'
         env:
           BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
         run: pnpm check:changed
-      - if: needs.classify.outputs.profile == 'STANDARD' && github.event_name != 'push' && matrix.node == 24
+      - if: needs.classify.outputs.profile == 'STANDARD' && matrix.node == 24
         env:
           BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
         run: pnpm check:affected
-      - if: needs.classify.outputs.profile == 'STANDARD' && github.event_name != 'push' && matrix.node == 22
+      - if: needs.classify.outputs.profile == 'STANDARD' && matrix.node == 22
         env:
           BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
         run: pnpm test:affected
-      - if: needs.classify.outputs.profile == 'FULL' || github.event_name == 'push'
+      - if: needs.classify.outputs.profile == 'FULL'
         run: pnpm check:full
 
   # Smoke visual focado (dados sintéticos de prévia): todas as áreas, EN/PT-BR, claro/escuro, 5 larguras,
@@ -107,7 +107,7 @@ jobs:
   e2e:
     name: e2e (dashboard smoke)
     needs: classify
-    if: github.event.pull_request.draft != true && (needs.classify.outputs.run_e2e == 'true' || needs.classify.outputs.profile == 'FULL' || github.event_name == 'push')
+    if: github.event.pull_request.draft != true && (needs.classify.outputs.run_e2e == 'true' || needs.classify.outputs.profile == 'FULL')
     # Imagem oficial Playwright 1.65.2 (Ubuntu 24.04 Noble) fixada por digest: elimina APT repetitivo.
     # Fallback documentado em docs/quality/ci-benchmark.md caso a imagem oficial fique indisponível.
     runs-on: ubuntu-24.04
@@ -127,11 +127,11 @@ jobs:
       - run: pnpm build
         env:
           VITE_PREVIEW_FIXTURE: 'true'
-      - if: needs.classify.outputs.e2e_suite == 'smoke' && github.event_name != 'push'
+      - if: needs.classify.outputs.e2e_suite == 'smoke'
         run: pnpm --filter @byetevinn/dashboard test:e2e:smoke
         env:
           CI: 'true'
-      - if: needs.classify.outputs.e2e_suite != 'smoke' || github.event_name == 'push'
+      - if: needs.classify.outputs.e2e_suite != 'smoke'
         run: pnpm --filter @byetevinn/dashboard test:e2e
         env:
           CI: 'true'

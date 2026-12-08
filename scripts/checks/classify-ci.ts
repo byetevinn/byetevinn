@@ -23,6 +23,27 @@ export function listChangedPaths(
   return listGitChangedPaths('range', { base, head });
 }
 
+export const CHECKPOINT_STANDARD_LIMIT = 5;
+
+export function shouldPromoteCheckpoint(standardCountSinceFull: number): boolean {
+  return standardCountSinceFull >= CHECKPOINT_STANDARD_LIMIT;
+}
+
+function countStandardSinceFull(root: string, headRef: string): number {
+  const graph = buildWorkspaceGraph(root);
+  if (!graph) return CHECKPOINT_STANDARD_LIMIT;
+  let count = 0;
+  for (let i = 0; i < CHECKPOINT_STANDARD_LIMIT; i++) {
+    const cur = `${headRef}~${i}`;
+    const prev = `${headRef}~${i + 1}`;
+    const paths = listGitChangedPaths('range', { base: prev, head: cur, cwd: root });
+    const plan = classifyChanges(paths, graph, { baseSha: prev, headSha: cur });
+    if (plan.profile === 'FULL') break;
+    if (plan.profile === 'STANDARD') count++;
+  }
+  return count;
+}
+
 export function classifyRepository(options: {
   mode?: GitDiffMode;
   base?: string | undefined;
@@ -33,18 +54,35 @@ export function classifyRepository(options: {
 }): ClassificationPlan {
   const mode = options.mode ?? 'range';
   const root = options.root ?? '.';
+  const eventName = options.eventName ?? process.env['GITHUB_EVENT_NAME'] ?? 'pull_request';
+  const repository =
+    options.repository ?? process.env['GITHUB_REPOSITORY'] ?? 'byetevinn/byetevinn';
   const changed = listGitChangedPaths(mode, {
     base: options.base,
     head: options.head,
     cwd: root,
   });
   const graph = buildWorkspaceGraph(root);
-  return classifyChanges(changed, graph, {
+  const plan = classifyChanges(changed, graph, {
     baseSha: options.base ?? null,
     headSha: options.head ?? null,
-    repository: options.repository ?? process.env['GITHUB_REPOSITORY'] ?? 'byetevinn/byetevinn',
-    eventName: options.eventName ?? process.env['GITHUB_EVENT_NAME'] ?? 'pull_request',
+    repository,
+    eventName,
   });
+  if (
+    eventName === 'push' &&
+    plan.profile === 'STANDARD' &&
+    options.head &&
+    shouldPromoteCheckpoint(countStandardSinceFull(root, options.head))
+  ) {
+    return classifyChanges(null, graph, {
+      baseSha: options.base ?? null,
+      headSha: options.head ?? null,
+      repository,
+      eventName,
+    });
+  }
+  return plan;
 }
 
 function parseArgs(argv: readonly string[]): {

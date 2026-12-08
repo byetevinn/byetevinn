@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isDashboardDeployEligible } from '../lib/cd-eligibility.ts';
+import { evaluateCdPreconditions, isDashboardDeployEligible } from '../lib/cd-eligibility.ts';
 
-describe('CD eligibility (deploy-pages)', () => {
-  it('triggers deploy for real dashboard production inputs, dependencies, lockfile, and root config', () => {
+describe('CD eligibility & preconditions (COR-03)', () => {
+  it('triggers deploy for real dashboard production inputs, dependencies, lockfile, root config, and CD workflow', () => {
     expect(isDashboardDeployEligible(['apps/dashboard/src/app/App.tsx'])).toBe(true);
     expect(isDashboardDeployEligible(['packages/i18n/src/index.ts'])).toBe(true);
     expect(isDashboardDeployEligible(['packages/design/src/index.ts'])).toBe(true);
@@ -10,11 +10,12 @@ describe('CD eligibility (deploy-pages)', () => {
     expect(isDashboardDeployEligible(['pnpm-lock.yaml'])).toBe(true);
     expect(isDashboardDeployEligible(['package.json'])).toBe(true);
     expect(isDashboardDeployEligible(['tsconfig.base.json'])).toBe(true);
+    expect(isDashboardDeployEligible(['.github/workflows/deploy-pages.yml'])).toBe(true);
   });
 
-  it('skips deploy for docs, governance, generated data, collector-only, or test-only changes', () => {
+  it('fails safe (eligible=true) when diff is null/unavailable, and skips docs/governance/data/collector/tests', () => {
+    expect(isDashboardDeployEligible(null)).toBe(true);
     expect(isDashboardDeployEligible([])).toBe(false);
-    expect(isDashboardDeployEligible(null)).toBe(false);
     expect(isDashboardDeployEligible(['docs/roadmap.md', 'README.md', 'CHANGELOG.md'])).toBe(false);
     expect(isDashboardDeployEligible(['generated/status.json'])).toBe(false);
     expect(isDashboardDeployEligible(['apps/collector/src/pipeline/runner.ts'])).toBe(false);
@@ -22,5 +23,62 @@ describe('CD eligibility (deploy-pages)', () => {
     expect(
       isDashboardDeployEligible(['apps/dashboard/src/shared/lib/tests/app-version.test.ts']),
     ).toBe(false);
+  });
+
+  it('blocks workflow_run from PRs, failed/cancelled CI, stale SHAs, and unverified manual dispatches', () => {
+    expect(
+      evaluateCdPreconditions({
+        pagesEnabled: true,
+        repository: 'byetevinn/byetevinn',
+        eventName: 'workflow_run',
+        workflowRunEvent: 'pull_request',
+        workflowRunBranch: 'main',
+        workflowRunConclusion: 'success',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      evaluateCdPreconditions({
+        pagesEnabled: true,
+        repository: 'byetevinn/byetevinn',
+        eventName: 'workflow_run',
+        workflowRunEvent: 'push',
+        workflowRunBranch: 'main',
+        workflowRunConclusion: 'failure',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      evaluateCdPreconditions({
+        pagesEnabled: true,
+        repository: 'byetevinn/byetevinn',
+        eventName: 'workflow_run',
+        workflowRunEvent: 'push',
+        workflowRunBranch: 'main',
+        workflowRunConclusion: 'success',
+        isTipOfMain: false,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      evaluateCdPreconditions({
+        pagesEnabled: true,
+        repository: 'byetevinn/byetevinn',
+        eventName: 'workflow_dispatch',
+        gateCheckConclusion: 'failure',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      evaluateCdPreconditions({
+        pagesEnabled: true,
+        repository: 'byetevinn/byetevinn',
+        eventName: 'workflow_run',
+        workflowRunEvent: 'push',
+        workflowRunBranch: 'main',
+        workflowRunConclusion: 'success',
+        isTipOfMain: true,
+      }).ok,
+    ).toBe(true);
   });
 });
