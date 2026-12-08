@@ -1,0 +1,81 @@
+# Template para o repositório PRIVADO de estado (NUNCA copiar para o repositório público).
+# Requer no repositório privado:
+#   secrets.SOURCE_READ_TOKEN        (PAT read-only para /users/<login>/events)
+#   secrets.BYETEVINN_SIGNAL_SECRET  (HMAC >= 16 chars para anti-replay)
+#   vars.BYETEVINN_PRIVATE_DETECT_ENABLED == 'true'
+name: detect-private
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: byetevinn-private-detect
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: detect-private
+    if: vars.BYETEVINN_PRIVATE_DETECT_ENABLED == 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: byetevinn/byetevinn
+          ref: main
+          persist-credentials: false
+          path: runner
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: runner/pnpm-lock.yaml
+      - name: Instalar dependências
+        working-directory: runner
+        run: pnpm install --frozen-lockfile --ignore-scripts && pnpm --filter @byetevinn/collector^... build
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .cache/private-probe.json
+          key: private-probe-${{ github.run_id }}
+          restore-keys: private-probe-
+      - name: Detectar atividade autenticada (ETag + cooldown 15m + teto 12/dia)
+        id: probe
+        working-directory: runner
+        env:
+          SOURCE_READ_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
+          BYETEVINN_SIGNAL_SECRET: ${{ secrets.BYETEVINN_SIGNAL_SECRET }}
+        run: |
+          [ -n "$SOURCE_READ_TOKEN" ] || { echo "SOURCE_READ_TOKEN ausente"; exit 1; }
+          [ -n "$BYETEVINN_SIGNAL_SECRET" ] || { echo "BYETEVINN_SIGNAL_SECRET ausente"; exit 1; }
+          out=$(pnpm exec tsx scripts/ops/detect-private.ts --login byetevinn --cache ../.cache/private-probe.json)
+          dispatch=$(node -e "const d=JSON.parse(process.argv[1]); console.log(d.dispatch ? 'true' : 'false');" "$out")
+          reason=$(node -e "const d=JSON.parse(process.argv[1]); console.log(d.reason);" "$out")
+          echo "dispatch=$dispatch" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          if [ "$dispatch" = "true" ]; then
+            node -e "const d=JSON.parse(process.argv[1]); console.log(JSON.stringify(d.signal));" "$out" > ../.cache/private-signal.json
+          fi
+          echo "probe: dispatch=$dispatch reason=$reason"
+      - name: Verificar sinal anti-replay e disparar coleta privada (single-writer)
+        if: steps.probe.outputs.dispatch == 'true'
+        working-directory: runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BYETEVINN_SIGNAL_SECRET: ${{ secrets.BYETEVINN_SIGNAL_SECRET }}
+        run: |
+          gh workflow run collect-and-publish.yml --repo "${{ github.repository }}" \
+            -f signal="$(cat ../.cache/private-signal.json)"
+          rm -f ../.cache/private-signal.json
+          pnpm exec tsx scripts/ops/detect-private.ts --confirm --cache ../.cache/private-probe.json
+      - name: Persistir cache do detector privado
+        if: always() && hashFiles('.cache/private-probe.json') != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .cache/private-probe.json
+          key: private-probe-${{ github.run_id }}
