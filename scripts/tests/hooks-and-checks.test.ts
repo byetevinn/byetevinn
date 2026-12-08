@@ -70,22 +70,28 @@ describe('staged-only pre-commit', () => {
 
 describe('local evidence cache', () => {
   it('reuses valid evidence for identical inputs and invalidates on file change', () => {
-    const dir = join(tmpRoot, 'evidence');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'pnpm-lock.yaml'), 'lock1\n', 'utf8');
-    writeFileSync(join(dir, 'package.json'), '{"name":"x"}\n', 'utf8');
-    writeFileSync(join(dir, 'tsconfig.json'), '{}\n', 'utf8');
-    writeFileSync(join(dir, 'tsconfig.base.json'), '{}\n', 'utf8');
-    writeFileSync(join(dir, 'src.ts'), 'export const a = 1;\n', 'utf8');
+    const prev = process.env['CI'];
+    delete process.env['CI'];
+    try {
+      const dir = join(tmpRoot, 'evidence');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'pnpm-lock.yaml'), 'lock1\n', 'utf8');
+      writeFileSync(join(dir, 'package.json'), '{"name":"x"}\n', 'utf8');
+      writeFileSync(join(dir, 'tsconfig.json'), '{}\n', 'utf8');
+      writeFileSync(join(dir, 'tsconfig.base.json'), '{}\n', 'utf8');
+      writeFileSync(join(dir, 'src.ts'), 'export const a = 1;\n', 'utf8');
 
-    const fp1 = computeInputFingerprint(dir, 'changed', ['src.ts']);
-    writeEvidence(dir, 'changed', fp1, 120);
-    expect(readValidEvidence(dir, 'changed', fp1)?.durationMs).toBe(120);
+      const fp1 = computeInputFingerprint(dir, 'changed', ['src.ts']);
+      writeEvidence(dir, 'changed', fp1, 120);
+      expect(readValidEvidence(dir, 'changed', fp1)?.durationMs).toBe(120);
 
-    writeFileSync(join(dir, 'src.ts'), 'export const a = 2;\n', 'utf8');
-    const fp2 = computeInputFingerprint(dir, 'changed', ['src.ts']);
-    expect(fp2).not.toBe(fp1);
-    expect(readValidEvidence(dir, 'changed', fp2)).toBeNull();
+      writeFileSync(join(dir, 'src.ts'), 'export const a = 2;\n', 'utf8');
+      const fp2 = computeInputFingerprint(dir, 'changed', ['src.ts']);
+      expect(fp2).not.toBe(fp1);
+      expect(readValidEvidence(dir, 'changed', fp2)).toBeNull();
+    } finally {
+      if (prev !== undefined) process.env['CI'] = prev;
+    }
   });
 
   it('never reuses local evidence when CI=true', () => {
