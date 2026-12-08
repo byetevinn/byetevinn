@@ -5,7 +5,7 @@ Especificação permanente da gestão de entregas do projeto em `byetevinn/byete
 ## 1. Modelo de ponderação e baseline
 
 - **Unidade**: complexidade relativa em escala Fibonacci (`1, 2, 3, 5, 8, 13`) — nunca horas, linhas de código ou tokens.
-- **Denominador v2**: 36 entregas ponderadas (`#2–#33` + `#131–#134`), totalizando **213 SP**. A epic `#1` e a histórica transversal `#64` ficam fora do denominador.
+- **Denominador v2 vigente**: 37 entregas ponderadas (`#2–#33` + `#131–#134` + `#162`), totalizando **221 SP**. Preservar baseline inicial de 36/213; epic #1, transversais #64/#167 e nove subtarefas corretivas A20 #243–#251 (parent #32) ficam fora do denominador. #175 permanece fora do escopo v1.0.0. Ver [plano A20](../product/a20-execution-plan.md).
 - **Baseline inicial observada (04/12/2026)**: **85 SP** formalmente aceitos (`14/36` entregas = **39,91%**), **128 SP** restantes.
 - **Baseline histórica v1 (preservada para referência)**: **48,00%** (`14/32` pelos pesos antigos por frente). Não comparar percentuais v1 e v2 diretamente nem inventar retroatividade.
 - **Mudanças de escopo**: somar somente o delta aprovado, registrando data, motivo e aprovação na configuração versionada (`docs/governance/roadmap-config.json`).
@@ -15,8 +15,8 @@ Especificação permanente da gestão de entregas do projeto em `byetevinn/byete
 - **Status nativo**: `Backlog` → `Todo` → `In progress` (ao iniciar) → `In review` (pronto para revisão) → `Done` (fechada com `completed` somente após aceite/merge/evidência). Descartes usam `Not planned` ou `Duplicate` com motivo e vínculo original (nunca contam como progresso).
 - **Labels**: usar labels apenas para onda, domínio, prioridade e `needs:maintainer` (decisões externas: `#7`, `#9`, `#20`). Não usar labels para status; preservar `blocked` no catálogo apenas por histórico, sem uso em novas issues.
 - **Relationships (API `2026-03-10`)**:
-  - `sub_issues`: hierarquia pai/filho (`#1` possui 37 sub-issues diretas).
-  - `dependencies/blocked_by`: pré-requisitos reais de aceite (87 arestas acíclicas observadas). Representam gates de conclusão formal, não impedindo avanço independente com fixtures.
+  - `sub_issues`: hierarquia pai/filho (#1: sub-issues diretas conforme configuração versionada; #32: nove subtarefas A20 #243–#251).
+  - `dependencies/blocked_by`: pré-requisitos reais de aceite, acíclicos e sincronizados com a configuração versionada. Representam gates de conclusão formal, não impedindo avanço independente com fixtures.
 - **Campos personalizados (`Issue Fields`)**: `/repos/.../issues/N/issue-field-values` (GET) retorna vazio; `/user/issue-fields` retorna `403` sem `read:user`/escrita de conta. Enquanto não habilitados pelo mantenedor, pontos, prioridade e validação permanecem no corpo demarcado (`<!-- roadmap-v2:start --> ... <!-- roadmap-v2:end -->`), labels de prioridade e `docs/governance/roadmap-config.json` como fonte versionada única.
 
 ## 3. Comandos GitHub CLI e checagem read-after-write

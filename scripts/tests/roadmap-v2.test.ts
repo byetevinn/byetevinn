@@ -34,6 +34,23 @@ describe('roadmap v2 governance', () => {
     expect(cfg.items.find((i) => i.number === 32)?.blockedBy).toContain(162);
   });
 
+  it('keeps DEVOPS effort separate from V1 and validates milestone mapping', () => {
+    const cfg = loadRepoConfig();
+    const { summary, errors } = validateRoadmapConfig(cfg);
+    expect(errors).toEqual([]);
+    expect(summary.totalPoints).toBe(221);
+    expect(summary.totalDeliveries).toBe(37);
+    expect(cfg.releases?.find((r) => r.version === 'v0.7.0')).toMatchObject({
+      estimatedPoints: 29,
+      issues: [253, 254, 255, 256, 257, 258, 259, 260],
+    });
+    expect(cfg.items.find((i) => i.number === 243)?.blockedBy).toContain(260);
+    expect(renderRoadmapMarkdown(cfg, summary)).toContain('Progresso por versão');
+    const invalid = structuredClone(cfg);
+    invalid.releases![0]!.issues.push(99999);
+    expect(validateRoadmapConfig(invalid).errors.some((e) => e.includes('#99999'))).toBe(true);
+  });
+
   it('rejects non-Fibonacci weights and dependency cycles', () => {
     const cfg = loadRepoConfig();
     const badWeight = structuredClone(cfg);
@@ -111,18 +128,30 @@ describe('roadmap v2 governance', () => {
     expect(noop.changed).toBe(false);
     expect(noop.config.snapshots).toHaveLength(cfg.snapshots.length);
 
-    // Close an open weighted item (#162) -> appends intraday snapshot with observedAt
-    const closedRows = rows.map((r) =>
+    // Simulate an open weighted item independently of live roadmap closure.
+    const fixture = structuredClone(cfg);
+    const target = fixture.items.find((i) => i.number === 162)!;
+    target.state = 'open';
+    target.stateReason = null;
+    target.nativeStatus = 'Todo';
+    const initial = validateRoadmapConfig(fixture).summary;
+    Object.assign(fixture.snapshots.at(-1)!, {
+      donePoints: initial.donePoints,
+      remainingPoints: initial.remainingPoints,
+      doneCount: initial.doneDeliveries,
+    });
+    const fixtureRows = toRows(fixture);
+    const closedRows = fixtureRows.map((r) =>
       r.number === 162 ? { ...r, state: 'closed' as const, state_reason: 'completed' as const } : r,
     );
-    const updated = applyIssueSync(cfg, closedRows, '2026-12-04T22:30:00Z');
+    const updated = applyIssueSync(fixture, closedRows, '2026-12-04T22:30:00Z');
     expect(updated.changed).toBe(true);
     expect(updated.config.snapshots).toHaveLength(cfg.snapshots.length + 1);
     expect(updated.config.snapshots.at(-1)?.observedAt).toBe('2026-12-04T22:30:00Z');
     expect(renderBurnupSvg(updated.config.snapshots)).toContain('2026-12-04 22:30Z');
 
     // Reopen it -> resets nativeStatus from Done to Todo
-    const reopened = applyIssueSync(updated.config, rows, '2026-12-04T23:00:00Z');
+    const reopened = applyIssueSync(updated.config, fixtureRows, '2026-12-04T23:00:00Z');
     expect(reopened.config.items.find((i) => i.number === 162)?.nativeStatus).toBe('Todo');
   });
 });

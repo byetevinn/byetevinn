@@ -1,5 +1,7 @@
 # Operação local do motor de métricas
 
+> A20: [recuperação histórica](../product/historical-recovery.md) e [sincronização incremental](../product/incremental-sync.md) definem a operação-alvo aprovada. Este guia contém também descrições históricas; a operação account-first remota já existe, mas a recuperação integral e a cadência de 5 min ainda exigem homologação. Não presumir disponibilidade por configuração do cron.
+
 Tudo abaixo roda **localmente**, sem GitHub Actions. A automação agendada de produção continua reservada à Wave 04. O modo ao vivo (`sync` sem `--fixtures`) exige o `authorization.json` privado do mantenedor e um token (ver `docs/security/auth.md`) e **ainda não foi validado contra a API real** (#7); a simulação usa dados sintéticos determinísticos.
 
 ## Comandos

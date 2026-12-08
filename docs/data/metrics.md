@@ -1,5 +1,7 @@
 # Metodologia de métricas
 
+> A20: [regras de negócio aprovadas](../product/v1-business-rules.md) (RN01–RN09, RN12) são o alvo normativo da v1.0.0. As descrições históricas abaixo (por exemplo cf1, 25 meses, atividade e linguagens) não substituem as regras aprovadas; diferenças serão reconciliadas na implementação e no aceite #247/#250.
+
 Fonte única: `packages/contracts` (catálogo fechado, schema versionado `2.x`). Este documento descreve apenas o que está implementado; cálculos de agregação, indicadores e recordes são documentados aqui à medida que a Wave 02 os integra.
 
 ## Estados de um valor

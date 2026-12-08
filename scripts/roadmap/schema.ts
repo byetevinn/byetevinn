@@ -57,6 +57,17 @@ export const RoadmapConfigSchema = z.object({
   schemaVersion: z.literal('2.0.0'),
   repository: z.string().min(1),
   milestone: z.string().min(1),
+  releases: z
+    .array(
+      z.object({
+        version: z.string().regex(/^v\d+\.\d+\.\d+(?:-rc\.\d+)?$/),
+        milestone: z.number().int().positive(),
+        title: z.string().min(1),
+        issues: z.array(z.number().int().positive()).min(1),
+        estimatedPoints: z.number().int().positive().optional(),
+      }),
+    )
+    .optional(),
   historicalV1Baseline: z.object({
     percent: z.number(),
     completed: z.number().int().nonnegative(),

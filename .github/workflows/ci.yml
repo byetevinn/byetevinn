@@ -69,7 +69,8 @@ jobs:
   e2e:
     name: e2e (dashboard smoke)
     needs: classify
-    runs-on: ubuntu-latest
+    # Fixar a imagem LTS: evita migrações implícitas do ambiente do Chromium.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,7 +91,12 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: playwright-ubuntu-24.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+      # Limites por tentativa e sem índices de tradução, não usados nos testes.
+      - if: needs.classify.outputs.mode != 'governance'
+        name: Configure bounded APT downloads
+        run: |
+          printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' 'Acquire::Languages "none";' | sudo tee /etc/apt/apt.conf.d/99-byetevinn-ci >/dev/null
       - if: needs.classify.outputs.mode != 'governance' && steps.pw-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @byetevinn/dashboard exec playwright install-deps chromium
       - if: needs.classify.outputs.mode != 'governance' && steps.pw-cache.outputs.cache-hit != 'true'

@@ -150,6 +150,21 @@ export function validateRoadmapConfig(raw: unknown): {
     }
   }
 
+  const releaseVersions = new Set<string>();
+  const releaseMilestones = new Set<number>();
+  const releaseIssues = new Set<number>();
+  for (const release of config.releases ?? []) {
+    if (releaseVersions.has(release.version) || releaseMilestones.has(release.milestone))
+      errors.push(`Versão ou milestone duplicada: ${release.version}`);
+    releaseVersions.add(release.version);
+    releaseMilestones.add(release.milestone);
+    for (const number of release.issues) {
+      if (!nums.has(number) || releaseIssues.has(number))
+        errors.push(`Issue de release inexistente ou duplicada #${number}`);
+      releaseIssues.add(number);
+    }
+  }
+
   const cycle = detectDependencyCycle(config.items);
   if (cycle)
     errors.push(`Ciclo de dependências detectado: ${cycle.map((n) => `#${n}`).join(' -> ')}`);

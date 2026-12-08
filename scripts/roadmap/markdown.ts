@@ -8,7 +8,7 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
   const lines: string[] = [
     '# Roadmap — Engineering Analytics (v2)',
     '',
-    'Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn/issues/1), milestone `v1.0.0`, Relationships nativos e configuração versionada [roadmap-config.json](governance/roadmap-config.json).',
+    'Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn/issues/1), escopo cumulativo `v1.0.0`, milestones por versão, Relationships nativos e configuração versionada [roadmap-config.json](governance/roadmap-config.json).',
     '',
     '## Progresso formal (Roadmap v2)',
     '',
@@ -21,6 +21,26 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
       .map(([k, v]) => `${k}: **${v}**`)
       .join(' · ')}.`,
     '',
+    ...(config.releases?.length
+      ? [
+          '## Progresso por versão',
+          '',
+          'Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separado do denominador V1. [Política de versionamento](governance/versioning.md).',
+          '',
+          '| Versão | Entrega | Issues aceitas | Esforço DEVOPS |',
+          '| --- | --- | ---: | ---: |',
+          ...config.releases.map((r) => {
+            const done = config.items.filter(
+              (i) =>
+                r.issues.includes(i.number) &&
+                i.state === 'closed' &&
+                i.stateReason === 'completed',
+            ).length;
+            return `| [${r.version}](https://github.com/byetevinn/byetevinn/milestone/${r.milestone}) | ${r.title} | ${done}/${r.issues.length} | ${r.estimatedPoints ?? '—'} |`;
+          }),
+          '',
+        ]
+      : []),
     '## Visão por onda',
     '',
     '| Onda | Entregas | Aceitas | Pontos (SP) | Concluídos (SP) |',
@@ -60,6 +80,12 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '',
     '## Caminho crítico e dependências principais',
     '',
+    ...(config.items.some((i) => i.number === 243)
+      ? [
+          'A20 — [plano mestre de conclusão](product/a20-execution-plan.md), [regras aprovadas](product/v1-business-rules.md) e [aceite](product/v1-acceptance.md). Nove subtarefas de #32, sem SP adicionais; #175 permanece evolução futura.',
+        ]
+      : []),
+    '',
     '```mermaid',
     'flowchart LR',
     '  I7["#7 Credenciais/Autorização (needs:maintainer)"] --> I3["#3 Viabilidade API"]',
@@ -79,6 +105,13 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '  I28["#28 Exportação e navegação"] --> I162',
     '  I134 --> I162',
     '  I162 --> I32',
+    ...config.items
+      .filter((i) => i.parent === 32)
+      .flatMap((i) => [
+        `  I${i.number}["#${i.number} ${i.number >= 253 ? `DEVOPS-${String(i.number - 252).padStart(2, '0')}` : `A20.${String(i.number - 242).padStart(2, '0')}`}"]`,
+        ...i.blockedBy.map((d) => `  I${d} --> I${i.number}`),
+      ]),
+    ...(config.items.some((i) => i.number === 251) ? ['  I251 --> I32'] : []),
     '  I32 --> I33["#33 Release v1.0.0"]',
     '```',
     '',
@@ -110,11 +143,11 @@ export function renderRoadmapMarkdown(config: RoadmapConfig, summary: RoadmapSum
     '1. **#7** — Definir autorização por fonte/finalidade e credenciais de produção (`docs/security/auth.md`); coleta local própria não autoriza publicação ou terceiros.',
     '2. **#9** — Escolher a licença do projeto.',
     '3. **#20** — Confirmar dados/conteúdo profissional público.',
-    '4. **#32 e #33** — Homologação final, ativação de automação (Wave 04 desativada) e release `v1.0.0`.',
+    '4. **#32 e #33** — Homologação final, comprovação operacional da automação e release `v1.0.0`.',
     '',
     '## Consolidação técnica e ampliação do escopo',
     '',
-    'Consultar estados, PRs e dependências da tabela acima. Comparação existente permanece na #26/#28; dados locais na #134; evolução multidimensional na #162. A homologação global #32 sucede o aceite individual. Nenhuma ativação de produção antecipada.',
+    'Consultar estados, PRs e dependências da tabela acima. Comparação existente permanece na #26/#28; dados locais na #134; evolução multidimensional na #162. A homologação global #32 sucede o aceite individual. A20 exige validação da produção existente, sem declarar aceite antes das evidências.',
   );
 
   return lines.join('\n') + '\n';
