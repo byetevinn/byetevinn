@@ -12,3 +12,8 @@ export function getAppVersion(): string {
 export function getAppBuildSha(): string {
   return typeof __APP_BUILD_SHA__ === 'string' ? __APP_BUILD_SHA__ : '';
 }
+
+/** Formats software version and optional short build SHA for discreet footer/methodology display. */
+export function formatAppVersion(version = getAppVersion(), sha = getAppBuildSha()): string {
+  return sha ? `v${version} · ${sha}` : `v${version}`;
+}
