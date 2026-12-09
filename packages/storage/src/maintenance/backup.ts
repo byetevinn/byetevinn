@@ -7,6 +7,10 @@ import { commitFiles, sha256, type TxnFiles } from '../transactions/txn.js';
 import { ManifestSchema, StateError } from '../persistence/types.js';
 
 const ROOTS = ['events', 'checkpoints', 'coverage', 'published'] as const;
+const DURABLE_INDEX_FILES = [
+  'indexes/consolidation-conflicts.json',
+  'indexes/source-quarantine.json',
+] as const;
 
 async function walk(fs: StateFs, dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -22,6 +26,9 @@ async function walk(fs: StateFs, dir: string): Promise<string[]> {
 export async function stateFiles(fs: StateFs): Promise<string[]> {
   const files = ['manifest.json'];
   for (const root of ROOTS) files.push(...(await walk(fs, root)));
+  for (const idx of DURABLE_INDEX_FILES) {
+    if ((await fs.read(idx)) !== null) files.push(idx);
+  }
   return files.sort();
 }
 

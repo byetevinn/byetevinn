@@ -30,13 +30,40 @@ export interface ConsolidationPlan {
   };
 }
 
+export interface SourceResolutionProof {
+  /** Resolved `sourceClass` backed by explicit verification. */
+  sourceClass: Exclude<NormalizedEvent['sourceClass'], undefined | 'unknown'>;
+  /** Resolved `sourceRef` (required for scoped org/public provenance). */
+  sourceRef?: string;
+  /** Explicit confirmation that current authorization is valid for this resolution. */
+  authorized: boolean;
+  /** Private audit reason or proof reference. */
+  reason: string;
+  /** Optional deterministic resolution timestamp. */
+  resolvedAt?: string;
+}
+
+export interface LegacyIssueCloseTarget {
+  canonicalId: string;
+  occurredAt?: string;
+}
+
 export interface ConsolidationOptions {
-  /** Maps legacy `issue.closed.authored` object-based event IDs to canonical timeline event IDs. */
-  legacyIssueCloseMap?: ReadonlyMap<string, string>;
+  /** Maps legacy `issue.closed.authored` object-based event IDs to canonical timeline event IDs (or target with timeline timestamp). */
+  legacyIssueCloseMap?: ReadonlyMap<string, string | LegacyIssueCloseTarget>;
   /** Legacy `issue.closed.authored` IDs with ambiguous correspondence (kept private, fail-closed). */
   ambiguousIssueCloseIds?: ReadonlySet<string>;
   /** When true (default), `official-public:*` supersedes `official:*` on overlapping days. */
   preferPublicOfficial?: boolean;
+  /** Event IDs locked by an open conflict or revocation in durable storage. */
+  openConflictIds?: ReadonlySet<string>;
+  /** Explicit resolution proofs with current authorization for conflicted events. */
+  resolvedConflicts?: ReadonlyMap<string, SourceResolutionProof>;
+}
+
+export interface MergeContext {
+  openConflictIds?: ReadonlySet<string> | undefined;
+  resolvedConflicts?: ReadonlyMap<string, SourceResolutionProof> | undefined;
 }
 
 function codeRank(c: NormalizedEvent['code'] | undefined): number {
@@ -55,16 +82,43 @@ function pickCode(a: NormalizedEvent, b: NormalizedEvent): NormalizedEvent['code
   return canonical(a.code) <= canonical(b.code) ? a.code : b.code;
 }
 
+function hasValidProof(
+  proof: SourceResolutionProof | undefined,
+  fallbackRef: string | undefined,
+): proof is SourceResolutionProof {
+  if (!proof || !proof.authorized) return false;
+  if (proof.sourceClass === 'org-authorized' && !(proof.sourceRef ?? fallbackRef)) return false;
+  return true;
+}
+
 function pickSourceClass(
   a: NormalizedEvent,
   b: NormalizedEvent,
   conflicts: ConsolidationConflict[],
+  ctx?: MergeContext,
 ): NormalizedEvent['sourceClass'] | undefined {
   const ca = a.sourceClass;
   const cb = b.sourceClass;
+  if (ca === 'third-party' || cb === 'third-party') return 'third-party';
+
+  const proof = ctx?.resolvedConflicts?.get(a.id);
+  if (hasValidProof(proof, a.sourceRef ?? b.sourceRef)) return proof.sourceClass;
+
+  if (ctx?.openConflictIds?.has(a.id)) {
+    conflicts.push({
+      kind: 'source-class',
+      id: a.id,
+      detail: `${ca ?? 'undefined'} vs ${cb ?? 'undefined'} (locked by unresolved conflict)`,
+      evidence: {
+        a: { sourceClass: ca, sourceRef: a.sourceRef, updatedAt: a.updatedAt },
+        b: { sourceClass: cb, sourceRef: b.sourceRef, updatedAt: b.updatedAt },
+      },
+    });
+    return 'unknown';
+  }
+
   if (!ca) return cb;
   if (!cb || ca === cb) return ca;
-  if (ca === 'third-party' || cb === 'third-party') return 'third-party';
   if (ca === 'unknown' || cb === 'unknown') {
     if (a.updatedAt === b.updatedAt) {
       conflicts.push({
@@ -100,6 +154,7 @@ function pickSourceClass(
 export function mergeEventAttributes(
   existing: NormalizedEvent,
   incoming: NormalizedEvent,
+  ctx?: MergeContext,
 ): { merged: NormalizedEvent; conflicts: ConsolidationConflict[] } {
   const conflicts: ConsolidationConflict[] = [];
   const sameTs = existing.updatedAt === incoming.updatedAt;
@@ -112,9 +167,13 @@ export function mergeEventAttributes(
       : [incoming, existing];
 
   const code = pickCode(first, second);
-  let sourceClass = pickSourceClass(first, second, conflicts);
-  let sourceRef = first.sourceRef ?? second.sourceRef;
-  if (first.sourceRef && second.sourceRef && first.sourceRef !== second.sourceRef) {
+  const proof = ctx?.resolvedConflicts?.get(existing.id);
+  const proofValid = hasValidProof(proof, first.sourceRef ?? second.sourceRef);
+  let sourceClass = pickSourceClass(first, second, conflicts, ctx);
+  let sourceRef = proofValid
+    ? (proof.sourceRef ?? first.sourceRef ?? second.sourceRef)
+    : (first.sourceRef ?? second.sourceRef);
+  if (!proofValid && first.sourceRef && second.sourceRef && first.sourceRef !== second.sourceRef) {
     conflicts.push({
       kind: 'source-ref',
       id: existing.id,

@@ -6,6 +6,8 @@ import {
   type ConsolidationOptions,
   type ConsolidationPlan,
   type EquivalenceSummary,
+  type LegacyIssueCloseTarget,
+  type MergeContext,
 } from './merge-attributes.js';
 
 export {
@@ -14,24 +16,30 @@ export {
   type ConsolidationOptions,
   type ConsolidationPlan,
   type EquivalenceSummary,
+  type LegacyIssueCloseTarget,
+  type MergeContext,
+  type SourceResolutionProof,
 } from './merge-attributes.js';
 
 const SHA_TAIL = /([0-9a-f]{40})$/i;
+const LEGACY_ISSUE_NID = /^\d{1,12}$/;
 
-function commitShaOf(e: NormalizedEvent): string | null {
-  if (e.kind !== 'commit.authored') return null;
-  const m = SHA_TAIL.exec(e.id);
-  return m ? m[1]!.toLowerCase() : null;
-}
+const resolveTarget = (v: string | LegacyIssueCloseTarget): LegacyIssueCloseTarget =>
+  typeof v === 'string' ? { canonicalId: v } : v;
 
-function sortEventsDeterministic(events: readonly NormalizedEvent[]): NormalizedEvent[] {
-  return [...events].sort(
+const isLegacyObjectIssueCloseId = (id: string): boolean =>
+  LEGACY_ISSUE_NID.test(id.slice(id.lastIndexOf(':') + 1));
+
+const commitShaOf = (e: NormalizedEvent): string | null =>
+  e.kind === 'commit.authored' ? (SHA_TAIL.exec(e.id)?.[1]?.toLowerCase() ?? null) : null;
+
+const sortEventsDeterministic = (events: readonly NormalizedEvent[]): NormalizedEvent[] =>
+  [...events].sort(
     (a, b) =>
       a.id.localeCompare(b.id) ||
       a.updatedAt.localeCompare(b.updatedAt) ||
       canonical(a).localeCompare(canonical(b)),
   );
-}
 
 /**
  * Plans an idempotent, order-independent consolidation of `incomingEvents` onto `baseEvents`.
@@ -44,8 +52,18 @@ export function planCanonicalConsolidation(
   opts: ConsolidationOptions = {},
 ): ConsolidationPlan {
   const preferPublicOfficial = opts.preferPublicOfficial ?? true;
-  const legacyMap = opts.legacyIssueCloseMap ?? new Map<string, string>();
+  const legacyMap = opts.legacyIssueCloseMap ?? new Map<string, string | LegacyIssueCloseTarget>();
   const ambiguousIds = opts.ambiguousIssueCloseIds ?? new Set<string>();
+  const lockedIds = new Set<string>(opts.openConflictIds ?? []);
+  for (const id of ambiguousIds) lockedIds.add(id);
+  const resolvedConflicts = opts.resolvedConflicts;
+  const mergeCtx: MergeContext = {
+    openConflictIds: lockedIds,
+    ...(resolvedConflicts !== undefined && { resolvedConflicts }),
+  };
+  const resolvedCanonicalIds = new Set<string>();
+  for (const v of legacyMap.values()) resolvedCanonicalIds.add(resolveTarget(v).canonicalId);
+
   const conflicts: ConsolidationConflict[] = [];
   const equivalence: EquivalenceSummary = { resolved: 0, unmatchedLegacy: 0, ambiguous: 0 };
   const stats = {
@@ -61,14 +79,33 @@ export function planCanonicalConsolidation(
   const working = new Map<string, NormalizedEvent>(baseEvents.map((e) => [e.id, e]));
   const removals = new Map<string, { id: string; occurredAt: string }>();
 
-  for (const raw of sortEventsDeterministic(incomingEvents)) {
-    const targetId =
-      raw.kind === 'issue.closed.authored' && legacyMap.has(raw.id)
-        ? legacyMap.get(raw.id)!
-        : raw.id;
-    const candidate: NormalizedEvent = targetId === raw.id ? raw : { ...raw, id: targetId };
+  const recordConflicts = (cs: ConsolidationConflict[]): void => {
+    for (const c of cs) {
+      conflicts.push(c);
+      if (
+        c.kind === 'source-class' ||
+        c.kind === 'source-ref' ||
+        c.kind === 'unresolved-equivalence'
+      ) {
+        lockedIds.add(c.id);
+      }
+    }
+  };
 
-    if (targetId !== raw.id) {
+  for (const raw of sortEventsDeterministic(incomingEvents)) {
+    const mapped =
+      raw.kind === 'issue.closed.authored' && legacyMap.has(raw.id)
+        ? resolveTarget(legacyMap.get(raw.id)!)
+        : undefined;
+    const candidate: NormalizedEvent = mapped
+      ? {
+          ...raw,
+          id: mapped.canonicalId,
+          ...(mapped.occurredAt !== undefined && { occurredAt: mapped.occurredAt }),
+        }
+      : raw;
+
+    if (mapped && mapped.canonicalId !== raw.id) {
       equivalence.resolved++;
       if (baseById.has(raw.id)) {
         const legacy = baseById.get(raw.id)!;
@@ -80,27 +117,39 @@ export function planCanonicalConsolidation(
 
     const prev = working.get(candidate.id);
     if (!prev) {
-      working.set(candidate.id, candidate);
+      if (lockedIds.has(candidate.id)) {
+        const { merged, conflicts: c } = mergeEventAttributes(candidate, candidate, mergeCtx);
+        recordConflicts(c);
+        working.set(candidate.id, merged);
+      } else {
+        working.set(candidate.id, candidate);
+      }
       continue;
     }
-    const { merged, conflicts: c } = mergeEventAttributes(prev, candidate);
-    conflicts.push(...c);
+    const { merged, conflicts: c } = mergeEventAttributes(prev, candidate, mergeCtx);
+    recordConflicts(c);
     working.set(candidate.id, merged);
   }
 
-  for (const [legacyId, canonicalId] of [...legacyMap.entries()].sort((a, b) =>
+  for (const [legacyId, rawTarget] of [...legacyMap.entries()].sort((a, b) =>
     a[0].localeCompare(b[0]),
   )) {
     const legacy = working.get(legacyId);
     if (!legacy) continue;
+    const target = resolveTarget(rawTarget);
     equivalence.resolved++;
-    const canon = working.get(canonicalId);
+    const remapped: NormalizedEvent = {
+      ...legacy,
+      id: target.canonicalId,
+      ...(target.occurredAt !== undefined && { occurredAt: target.occurredAt }),
+    };
+    const canon = working.get(target.canonicalId);
     if (canon) {
-      const { merged, conflicts: c } = mergeEventAttributes(canon, { ...legacy, id: canonicalId });
-      conflicts.push(...c);
-      working.set(canonicalId, merged);
+      const { merged, conflicts: c } = mergeEventAttributes(canon, remapped, mergeCtx);
+      recordConflicts(c);
+      working.set(target.canonicalId, merged);
     } else {
-      working.set(canonicalId, { ...legacy, id: canonicalId });
+      working.set(target.canonicalId, remapped);
     }
     working.delete(legacyId);
     if (baseById.has(legacyId)) {
@@ -110,18 +159,44 @@ export function planCanonicalConsolidation(
     }
   }
 
+  if (resolvedConflicts) {
+    for (const id of [...resolvedConflicts.keys()].sort()) {
+      const cur = working.get(id);
+      if (!cur) continue;
+      const { merged, conflicts: c } = mergeEventAttributes(cur, cur, mergeCtx);
+      recordConflicts(c);
+      working.set(id, merged);
+    }
+  }
+
+  const failCloseEquivalence = (id: string, e: NormalizedEvent, detail: string): void => {
+    if (e.sourceClass !== 'third-party') working.set(id, { ...e, sourceClass: 'unknown' });
+    recordConflicts([
+      {
+        kind: 'unresolved-equivalence',
+        id,
+        detail,
+        evidence: { occurredAt: e.occurredAt, sourceClass: e.sourceClass, sourceRef: e.sourceRef },
+      },
+    ]);
+  };
+
   for (const [id, e] of [...working.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (e.kind !== 'issue.closed.authored') continue;
     if (ambiguousIds.has(id)) {
       equivalence.ambiguous++;
-      working.set(id, { ...e, sourceClass: 'unknown' });
-      conflicts.push({
-        kind: 'unresolved-equivalence',
+      failCloseEquivalence(
         id,
-        detail: 'ambiguous issue.closed.authored object/timeline correspondence (fail-closed)',
-      });
-    } else if (e.sourceId.startsWith('account:')) {
+        e,
+        'ambiguous issue.closed.authored object/timeline correspondence (fail-closed)',
+      );
+    } else if (
+      e.sourceId.startsWith('account:') &&
+      !resolvedCanonicalIds.has(id) &&
+      isLegacyObjectIssueCloseId(id)
+    ) {
       equivalence.unmatchedLegacy++;
+      failCloseEquivalence(id, e, 'unmatched legacy issue.closed.authored object id (fail-closed)');
     }
   }
 

@@ -197,4 +197,88 @@ describe('planCanonicalConsolidation', () => {
     expect(p1.upserts[0]?.code?.filterVersion).toBe('cf2');
     expect(p1.conflicts.map((c) => c.kind).sort()).toEqual(['occurred-at', 'source-class']);
   });
+
+  it('prevents conflicted unknown promotion by newer updatedAt without authorized proof, while allowing original unknown classification', () => {
+    const id = 'commit.authored:account:me:commit:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+    const originalUnknown = baseEvent({ id, sourceId: 'account:me', sourceClass: 'unknown' });
+    const classified = baseEvent({
+      id,
+      sourceId: 'account:me',
+      sourceClass: 'own-personal',
+      sourceRef: 'own:1',
+      updatedAt: '2026-11-16T10:00:00Z',
+    });
+
+    // Original unknown (not in openConflictIds) can be classified by newer observation
+    const clean = mergeEventAttributes(originalUnknown, classified);
+    expect(clean.merged.sourceClass).toBe('own-personal');
+    expect(clean.conflicts).toHaveLength(0);
+
+    // Conflicted unknown (in openConflictIds) stays fail-closed even with newer updatedAt
+    const locked = mergeEventAttributes(originalUnknown, classified, {
+      openConflictIds: new Set([id]),
+    });
+    expect(locked.merged.sourceClass).toBe('unknown');
+    expect(locked.conflicts.map((c) => c.kind)).toEqual(['source-class']);
+
+    // Unauthorized proof does not clear conflict
+    const unauth = mergeEventAttributes(originalUnknown, classified, {
+      openConflictIds: new Set([id]),
+      resolvedConflicts: new Map([
+        [id, { sourceClass: 'own-personal', authorized: false, reason: 'expired' }],
+      ]),
+    });
+    expect(unauth.merged.sourceClass).toBe('unknown');
+
+    // Authorized proof resolves conflict cleanly
+    const resolved = mergeEventAttributes(originalUnknown, classified, {
+      openConflictIds: new Set([id]),
+      resolvedConflicts: new Map([
+        [
+          id,
+          { sourceClass: 'own-personal', sourceRef: 'own:1', authorized: true, reason: 'verified' },
+        ],
+      ]),
+    });
+    expect(resolved.merged.sourceClass).toBe('own-personal');
+    expect(resolved.conflicts).toHaveLength(0);
+  });
+
+  it('blocks unmatched legacy account issue.closed.authored fail-closed and maps timeline targets', () => {
+    const unmatched = {
+      id: 'issue.closed.authored:account:me:1234567891',
+      kind: 'issue.closed.authored' as const,
+      occurredAt: '2026-10-05T10:00:00Z',
+      sourceId: 'account:me',
+      sourceClass: 'own-personal' as const,
+      updatedAt: '2026-10-05T10:00:00Z',
+    };
+    const mapped = {
+      id: 'issue.closed.authored:account:me:1234567892',
+      kind: 'issue.closed.authored' as const,
+      occurredAt: '2026-10-06T10:00:00Z',
+      sourceId: 'account:me',
+      sourceClass: 'own-personal' as const,
+      updatedAt: '2026-10-06T10:00:00Z',
+    };
+    const plan = planCanonicalConsolidation([unmatched, mapped], [], {
+      legacyIssueCloseMap: new Map([
+        [
+          mapped.id,
+          {
+            canonicalId: 'issue.closed.authored:account:me:12345678901234',
+            occurredAt: '2026-10-06T10:00:01Z',
+          },
+        ],
+      ]),
+    });
+    expect(plan.equivalence).toEqual({ resolved: 1, unmatchedLegacy: 1, ambiguous: 0 });
+    const blocked = plan.upserts.find((u) => u.id === unmatched.id);
+    expect(blocked?.sourceClass).toBe('unknown');
+    const resolved = plan.upserts.find(
+      (u) => u.id === 'issue.closed.authored:account:me:12345678901234',
+    );
+    expect(resolved?.occurredAt).toBe('2026-10-06T10:00:01Z');
+    expect(resolved?.sourceClass).toBe('own-personal');
+  });
 });
