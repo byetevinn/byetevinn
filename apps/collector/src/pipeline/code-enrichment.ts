@@ -145,6 +145,9 @@ export async function enrichStoredCommitCodeStats(
       }
     }
 
+    let gapReason: string | null = null;
+    let permanentMerge = false;
+
     if (!resolvedCode && opts.client && opts.resolveRepoFullName) {
       if (opts.budget && opts.budget.remaining() <= reserve) {
         stoppedByBudget = true;
@@ -163,28 +166,11 @@ export async function enrichStoredCommitCodeStats(
               enrichedApi++;
             }
           } else if (api.kind === 'merge') {
-            recordEnrichmentGap(queue, sha, 'merge-commit-excluded', nowMs, opts.nowIso, true);
-            queueDirty = true;
+            gapReason = 'merge-commit-excluded';
+            permanentMerge = true;
             skippedMerge++;
-            gapsRecorded++;
-            processed++;
-            processedInBatch++;
-            if (processedInBatch >= batchSize) await flush();
-            continue;
           } else {
-            recordEnrichmentGap(
-              queue,
-              sha,
-              api.kind === 'truncated' ? 'diff-truncated' : 'diff-unavailable',
-              nowMs,
-              opts.nowIso,
-            );
-            queueDirty = true;
-            gapsRecorded++;
-            processed++;
-            processedInBatch++;
-            if (processedInBatch >= batchSize) await flush();
-            continue;
+            gapReason = api.kind === 'truncated' ? 'diff-truncated' : 'diff-unavailable';
           }
         } catch (e) {
           if (
@@ -194,26 +180,20 @@ export async function enrichStoredCommitCodeStats(
             stoppedByBudget = true;
             break;
           }
-          recordEnrichmentGap(queue, sha, 'api-error', nowMs, opts.nowIso);
-          queueDirty = true;
-          gapsRecorded++;
-          processed++;
-          processedInBatch++;
-          if (processedInBatch >= batchSize) await flush();
-          continue;
+          gapReason = 'api-error';
         }
       } else {
-        recordEnrichmentGap(queue, sha, 'repo-unresolved', nowMs, opts.nowIso);
-        queueDirty = true;
-        gapsRecorded++;
-        processed++;
-        processedInBatch++;
-        if (processedInBatch >= batchSize) await flush();
-        continue;
+        gapReason = 'repo-unresolved';
       }
     }
 
-    if (resolvedCode) {
+    if (gapReason) {
+      recordEnrichmentGap(queue, sha, gapReason, nowMs, opts.nowIso, permanentMerge);
+      queueDirty = true;
+      gapsRecorded++;
+      processed++;
+      processedInBatch++;
+    } else if (resolvedCode) {
       if (queue.gaps[sha]) {
         delete queue.gaps[sha];
         queueDirty = true;
@@ -221,8 +201,9 @@ export async function enrichStoredCommitCodeStats(
       batch.push({ ...ev, code: resolvedCode });
       processed++;
       processedInBatch++;
-      if (batch.length >= batchSize || processedInBatch >= batchSize) await flush();
     }
+
+    if (batch.length >= batchSize || processedInBatch >= batchSize) await flush();
   }
 
   await flush();

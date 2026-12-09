@@ -131,4 +131,59 @@ describe('durable code-enrichment queue (F3 / F3b)', () => {
     expect(r2.apiCalls).toBe(1);
     expect(r2.gapsRecorded).toBe(1);
   });
+
+  it('F3c: propagates Store.commit failure during gap checkpoint without masking as api-error and resumes from last persisted state', async () => {
+    const fs = createMemoryFs();
+    const store = await openStore(fs, { methodologyVersion: 'v1', owner: 'me' });
+    const shas = ['d'.repeat(40), 'e'.repeat(40)];
+    await store.commit({ events: shas.map((s) => mkCommitEvent(s)) });
+
+    const origCommit = store.commit.bind(store);
+    let failNextCommit = true;
+    store.commit = async (input) => {
+      if (failNextCommit) {
+        failNextCommit = false;
+        throw new Error('disk-io-failure');
+      }
+      return origCommit(input);
+    };
+
+    const client = {
+      async rest() {
+        throw new GithubError('not-found', 404, '404');
+      },
+    } as unknown as GithubClient;
+
+    await expect(
+      enrichStoredCommitCodeStats({
+        store,
+        fs,
+        methodologyVersion: 'v1',
+        nowIso: '2026-12-09T15:00:00Z',
+        batchSize: 1,
+        client,
+        resolveRepoFullName: async () => 'me/app',
+      }),
+    ).rejects.toThrow('disk-io-failure');
+
+    // No partial gap was persisted when commit failed; resuming processes both SHAs cleanly once.
+    expect(await fs.read(QUEUE_PATH)).toBeNull();
+    const resumed = await enrichStoredCommitCodeStats({
+      store,
+      fs,
+      methodologyVersion: 'v1',
+      nowIso: '2026-12-09T15:00:05Z',
+      batchSize: 1,
+      client,
+      resolveRepoFullName: async () => 'me/app',
+    });
+    expect(resumed.apiCalls).toBe(2);
+    expect(resumed.gapsRecorded).toBe(2);
+    const q = JSON.parse((await fs.read(QUEUE_PATH))!) as {
+      gaps: Record<string, { attempts: number; reason: string }>;
+    };
+    expect(q.gaps[shas[0]!]?.attempts).toBe(1);
+    expect(q.gaps[shas[0]!]?.reason).toBe('diff-unavailable');
+    expect(q.gaps[shas[1]!]?.attempts).toBe(1);
+  });
 });
