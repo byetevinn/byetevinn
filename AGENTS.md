@@ -79,7 +79,7 @@ Nunca inventar dados. Distinguir zero observado, indisponível, incompleto, parc
 
 ## 9. Handoffs, worktrees e multiagentes
 
-- Cada agente trabalha em branch/worktree isolada; evitar alterações concorrentes nos mesmos arquivos e contratos.
+- O primeiro ou único agente pode trabalhar no checkout original, em branch de trabalho dedicada, quando não houver alterações do mantenedor em risco, ambiente reservado ou outro escritor. Agentes adicionais usam branches/worktrees isoladas conforme necessidade. Manter um único escritor por checkout e no estado privado; não trocar ou criar worktrees sem coordenação. Evitar alterações concorrentes nos mesmos arquivos e contratos.
 - Decisões arquiteturais centralizadas (ADRs). Integrar em ordem de dependências e validar regressões após cada integração.
 - Handoff sanitizado registrado na issue/PR antes de qualquer interrupção: estado, o que falta, arquivos tocados e bloqueios. Novo agente consulta `docs/roadmap.md`, issues, PRs e `HEAD` antes de editar.
 
