@@ -1,0 +1,12 @@
+[Unit]
+Description=Byetevinn incremental metrics sync (5-min best effort)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/byetevinn/sync.env
+ExecStart=%h/.local/share/byetevinn-ops/repo/ops/wsl/run-sync.sh
+TimeoutStartSec=240
+StandardOutput=journal
+StandardError=journal
