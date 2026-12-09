@@ -4,6 +4,15 @@ Histórico de releases do BYETEVINN. Versões seguem a [política SemVer](docs/g
 
 ## Unreleased
 
+## v0.8.0 - 2026-12-09
+
+Pré-release de consolidação e recuperação histórica (A20.01–A20.03 / #243–#245; escopo ponderado da V1 preservado em 210/221 SP e 35/37 entregas).
+
+- Inventário consistente do estado histórico e diagnóstico das lacunas, da proveniência e da cobertura em ambiente privado isolado ([#293](https://github.com/byetevinn/byetevinn/pull/293), [#243](https://github.com/byetevinn/byetevinn/issues/243)).
+- Consolidação de identidades canônicas e atributos, reconciliação de eventos legados, tratamento fail-closed de conflitos e persistência transacional com evidências cumulativas e idempotência ([#295](https://github.com/byetevinn/byetevinn/pull/295), [#244](https://github.com/byetevinn/byetevinn/issues/244)).
+- Recuperação histórica efetivamente executada em base candidata privada, com fila durável de lacunas, paginação adaptativa, retry/backoff, retomada segura e cobertura documentada; preservação da atividade posterior ao corte e verificação de integridade e replay idempotente ([#296](https://github.com/byetevinn/byetevinn/pull/296), [#245](https://github.com/byetevinn/byetevinn/issues/245)).
+- Limites do marco: estatísticas de código, recálculo de indicadores, sincronização incremental e integração da base candidata em produção permanecem no escopo da v0.9.0 (#246–#249). Nenhuma ampliação de autorização ou publicação de dados privados neste marco.
+
 ## v0.7.2 - 2026-12-08
 
 Rodada corretiva final de garantias de integração (`R01–R04` / `#287–#290`; escopo V1 preservado em `210/221 SP` / `35/37` entregas).
