@@ -1,45 +1,14 @@
+import { compareSemver, hasChangelogReleaseEntry, parseReleaseTag, parseSemver } from './semver.ts';
+
+export { compareSemver, hasChangelogReleaseEntry, parseReleaseTag, parseSemver };
+
 const SHA_RE = /^[0-9a-f]{40}$/i;
 const ZERO_SHA = /^0{40}$/;
-
-const PROD_ROOT_FILES = new Set([
-  'pnpm-lock.yaml',
-  'pnpm-workspace.yaml',
-  'package.json',
-  'tsconfig.base.json',
-  '.github/workflows/deploy-pages.yml',
-  'scripts/lib/cd-eligibility.ts',
-  'scripts/checks/check-cd.ts',
-  'scripts/checks/verify-build.ts',
-]);
-const PROD_WORKSPACE_PREFIXES = [
-  'apps/dashboard/',
-  'packages/contracts/',
-  'packages/i18n/',
-  'packages/design/',
-];
-const NON_PROD_PATTERNS = [/\/tests\//, /\.test\.tsx?$/, /\.spec\.tsx?$/, /\.md$/];
-
-/**
- * Determines whether a set of changed paths requires a static dashboard Pages deploy.
- * Fail-safe: `null` (unavailable diff) returns `true` so real changes are never silently skipped.
- */
-export function isDashboardDeployEligible(paths: readonly string[] | null): boolean {
-  if (paths === null) return true;
-  if (paths.length === 0) return false;
-  for (const raw of paths) {
-    const p = raw.replace(/\\/g, '/');
-    if (!p.trim()) continue;
-    if (PROD_ROOT_FILES.has(p)) return true;
-    if (PROD_WORKSPACE_PREFIXES.some((prefix) => p.startsWith(prefix))) {
-      if (!NON_PROD_PATTERNS.some((re) => re.test(p))) return true;
-    }
-  }
-  return false;
-}
 
 export interface DeploymentRecord {
   id: number;
   sha: string;
+  version?: string | null | undefined;
   environment: string;
   latestStatus: string | null;
   creatorLogin?: string | null | undefined;
@@ -49,179 +18,237 @@ export interface DeploymentRecord {
 
 const ALLOWED_DEPLOY_CREATORS = new Set(['github-actions[bot]', 'byetevinn']);
 
-/**
- * Selects the newest `github-pages` deployment whose latest status is `success`,
- * creator is trusted, workflow provenance is verified, and SHA is an ancestor of target (R03 / A05).
- */
+/** Selects the newest verified `github-pages` deployment whose SHA is an ancestor of `main`. */
 export function selectLastSuccessfulDeployment(
   deployments: readonly DeploymentRecord[],
-  isAncestor: (sha: string) => boolean,
+  isOnMain: (sha: string) => boolean,
 ): DeploymentRecord | null {
   for (const d of deployments) {
     if (d.environment !== 'github-pages') continue;
     if (!SHA_RE.test(d.sha) || ZERO_SHA.test(d.sha)) continue;
     if (d.latestStatus !== 'success') continue;
     if (!d.creatorLogin || !ALLOWED_DEPLOY_CREATORS.has(d.creatorLogin)) continue;
-    if (d.verifiedDeployRun !== true) continue;
-    if (!isAncestor(d.sha)) continue;
+    if (d.verifiedDeployRun !== true || !isOnMain(d.sha)) continue;
     return d;
   }
   return null;
 }
 
-export interface CdGateCheck {
+export interface PublishedReleaseRecord {
+  tagName: string;
+  draft: boolean;
+  prerelease: boolean;
+  publishedAt: string | null;
+  targetCommitish?: string | null | undefined;
+}
+
+export function findHighestPublishedRelease(
+  releases: readonly PublishedReleaseRecord[],
+): (PublishedReleaseRecord & { version: string }) | null {
+  let best: (PublishedReleaseRecord & { version: string }) | null = null;
+  for (const r of releases) {
+    if (r.draft || !r.publishedAt) continue;
+    const parsed = parseReleaseTag(r.tagName);
+    if (!parsed) continue;
+    if (!best || compareSemver(parsed.version, best.version) > 0) {
+      best = { ...r, version: parsed.version };
+    }
+  }
+  return best;
+}
+
+export interface ReleaseCdInput {
   pagesEnabled: boolean;
   repository: string;
   eventName: string;
-  targetSha?: string | undefined;
-  mainTipSha?: string | undefined;
-  workflowPath?: string | undefined;
-  workflowRunId?: number | undefined;
-  workflowRunAttempt?: number | undefined;
-  workflowRunConclusion?: string | undefined;
-  workflowRunEvent?: string | undefined;
-  workflowRunBranch?: string | undefined;
-  gateCheckConclusion?: string | undefined;
-  ciWorkflowConclusion?: string | undefined;
-  isTipOfMain?: boolean | undefined;
+  releaseAction?: string | undefined;
+  tagName: string;
+  tagObjectType: string;
+  targetSha: string;
+  releaseRecord: PublishedReleaseRecord | null;
+  packageVersionAtSha: string | null;
+  hasChangelogEntryAtSha: boolean;
+  mainTipSha: string;
+  isAncestorOfMain: boolean;
+  fullCiRun: {
+    id: number;
+    attempt: number;
+    headSha: string;
+    treeMatchesTarget: boolean;
+  } | null;
+  publishedReleases: readonly PublishedReleaseRecord[];
+  lastSuccessfulDeployment: DeploymentRecord | null;
 }
 
-const ALLOWED_CD_CI_EVENTS = new Set(['push', 'workflow_dispatch', 'schedule']);
-
-/**
- * Fail-closed guard for CD execution (COR-03 / R03 / A05).
- * Requires exact repository, non-empty tip-of-main SHA, `.github/workflows/ci.yml` run ID/attempt,
- * and `gate` job `success` from that same CI run.
- */
-export function evaluateCdPreconditions(input: CdGateCheck): { ok: boolean; reason: string } {
-  if (!input.pagesEnabled) return { ok: false, reason: 'BYETEVINN_PAGES_ENABLED is not true' };
-  if (input.repository !== 'byetevinn/byetevinn') {
-    return { ok: false, reason: `unexpected repository: ${input.repository}` };
-  }
-  if (!input.targetSha || !SHA_RE.test(input.targetSha) || ZERO_SHA.test(input.targetSha)) {
-    return { ok: false, reason: 'target SHA is empty or invalid' };
-  }
-  if (!input.mainTipSha || !SHA_RE.test(input.mainTipSha) || ZERO_SHA.test(input.mainTipSha)) {
-    return { ok: false, reason: 'main tip SHA is empty or invalid' };
-  }
-  if (input.targetSha !== input.mainTipSha || input.isTipOfMain === false) {
-    return { ok: false, reason: 'target SHA is behind origin/main (stale deploy blocked)' };
-  }
-
-  if (input.eventName === 'workflow_run') {
-    if (input.workflowPath !== '.github/workflows/ci.yml') {
-      return {
-        ok: false,
-        reason: `unexpected CI workflow path: ${input.workflowPath ?? 'missing'}`,
-      };
-    }
-    if (!input.workflowRunEvent || !ALLOWED_CD_CI_EVENTS.has(input.workflowRunEvent)) {
-      return {
-        ok: false,
-        reason: `workflow_run event not allowed: ${input.workflowRunEvent ?? 'missing'}`,
-      };
-    }
-    if (input.workflowRunBranch !== 'main') {
-      return {
-        ok: false,
-        reason: `workflow_run branch must be main, got ${input.workflowRunBranch ?? 'missing'}`,
-      };
-    }
-    if (input.workflowRunConclusion !== 'success') {
-      return {
-        ok: false,
-        reason: `CI workflow_run conclusion is ${input.workflowRunConclusion ?? 'missing'}`,
-      };
-    }
-    if (
-      !input.workflowRunId ||
-      input.workflowRunId < 1 ||
-      !input.workflowRunAttempt ||
-      input.workflowRunAttempt < 1
-    ) {
-      return { ok: false, reason: 'missing valid CI workflow_run id or attempt' };
-    }
-    if (input.gateCheckConclusion !== 'success') {
-      return {
-        ok: false,
-        reason: `CI run gate job did not succeed (${input.gateCheckConclusion ?? 'missing'})`,
-      };
-    }
-  } else if (input.eventName === 'workflow_dispatch') {
-    if (
-      !input.workflowRunId ||
-      input.workflowRunId < 1 ||
-      !input.workflowRunAttempt ||
-      input.workflowRunAttempt < 1
-    ) {
-      return {
-        ok: false,
-        reason: 'manual dispatch requires verified CI workflow run id and attempt',
-      };
-    }
-    if (input.ciWorkflowConclusion !== 'success') {
-      return {
-        ok: false,
-        reason: `manual dispatch requires successful .github/workflows/ci.yml run (${input.ciWorkflowConclusion ?? 'missing'})`,
-      };
-    }
-    if (input.gateCheckConclusion !== 'success') {
-      return { ok: false, reason: 'manual dispatch requires green gate job in that same CI run' };
-    }
-  } else {
-    return { ok: false, reason: `unsupported CD trigger event: ${input.eventName}` };
-  }
-  return { ok: true, reason: 'cd-preconditions-satisfied' };
-}
-
-export interface CumulativeCdDecision {
+export interface ReleaseCdDecision {
   ok: boolean;
   eligible: boolean;
+  tagName: string;
+  targetVersion: string;
+  targetSha: string;
+  ciRunId: number | null;
   baselineSha: string | null;
   reason: string;
 }
 
-export function evaluateCumulativeCd(input: {
-  preconditions: CdGateCheck;
-  lastSuccessfulSha: string | null;
-  diffPathsSinceBaseline: readonly string[] | null;
-  isReleaseTarget?: boolean;
-}): CumulativeCdDecision {
-  const pre = evaluateCdPreconditions(input.preconditions);
-  if (!pre.ok) {
-    return { ok: false, eligible: false, baselineSha: input.lastSuccessfulSha, reason: pre.reason };
-  }
-  if (!input.lastSuccessfulSha) {
+function checkVersionOrdering(
+  targetVersion: string,
+  targetSha: string,
+  publishedReleases: readonly PublishedReleaseRecord[],
+  lastSuccessfulDeployment: DeploymentRecord | null,
+): { ok: true; idempotent: boolean } | { ok: false; reason: string } {
+  const highest = findHighestPublishedRelease(publishedReleases);
+  if (highest && compareSemver(targetVersion, highest.version) < 0) {
     return {
-      ok: true,
-      eligible: true,
-      baselineSha: null,
-      reason: 'no-successful-deployment-baseline-rebuild',
+      ok: false,
+      reason: `stale-release-behind-newer-published-release (${targetVersion} < ${highest.version})`,
     };
   }
-  if (input.diffPathsSinceBaseline === null) {
-    return {
-      ok: true,
-      eligible: true,
-      baselineSha: input.lastSuccessfulSha,
-      reason: 'unavailable-cumulative-diff-rebuild',
-    };
+  if (lastSuccessfulDeployment?.version && parseSemver(lastSuccessfulDeployment.version)) {
+    const cmp = compareSemver(targetVersion, lastSuccessfulDeployment.version);
+    if (cmp < 0) {
+      return {
+        ok: false,
+        reason: `release-regression-blocked (${targetVersion} < deployed ${lastSuccessfulDeployment.version})`,
+      };
+    }
+    if (cmp === 0) {
+      if (lastSuccessfulDeployment.sha !== targetSha) {
+        return {
+          ok: false,
+          reason: `retag-sha-mismatch (version ${targetVersion} already deployed at ${lastSuccessfulDeployment.sha})`,
+        };
+      }
+      return { ok: true, idempotent: true };
+    }
   }
-  if (input.isReleaseTarget) {
-    return {
-      ok: true,
-      eligible: true,
-      baselineSha: input.lastSuccessfulSha,
-      reason: 'release-target-requires-verified-artifact',
-    };
+  return { ok: true, idempotent: false };
+}
+
+/** Fail-closed gate for release-driven GitHub Pages CD (#249). */
+export function evaluateReleaseCd(input: ReleaseCdInput): ReleaseCdDecision {
+  const baselineSha = input.lastSuccessfulDeployment?.sha ?? null;
+  const parsedTag = parseReleaseTag(input.tagName);
+  const tag = parsedTag?.tagName ?? input.tagName;
+  const targetVersion = parsedTag?.version ?? '';
+  const fail = (reason: string): ReleaseCdDecision => ({
+    ok: false,
+    eligible: false,
+    tagName: tag,
+    targetVersion,
+    targetSha: input.targetSha,
+    ciRunId: null,
+    baselineSha,
+    reason,
+  });
+
+  if (!input.pagesEnabled) return fail('BYETEVINN_PAGES_ENABLED is not true');
+  if (input.repository !== 'byetevinn/byetevinn')
+    return fail(`unexpected repository: ${input.repository}`);
+  if (input.eventName === 'release') {
+    if (input.releaseAction !== 'published')
+      return fail(`release action not allowed: ${input.releaseAction ?? 'missing'}`);
+  } else if (input.eventName !== 'workflow_dispatch') {
+    return fail(`unsupported CD trigger event: ${input.eventName}`);
   }
-  const eligible = isDashboardDeployEligible(input.diffPathsSinceBaseline);
+  if (!parsedTag) return fail(`invalid SemVer release tag: "${input.tagName}"`);
+  if (input.tagObjectType !== 'tag') {
+    return fail(`tag ${tag} must be an annotated tag (got ${input.tagObjectType || 'missing'})`);
+  }
+  if (!SHA_RE.test(input.targetSha) || ZERO_SHA.test(input.targetSha)) {
+    return fail('resolved target SHA is empty or invalid');
+  }
+  if (!input.releaseRecord || input.releaseRecord.draft || !input.releaseRecord.publishedAt) {
+    return fail(`published non-draft GitHub Release not found for ${tag}`);
+  }
+  if (input.releaseRecord.tagName !== tag) {
+    return fail(`release tag mismatch: ${input.releaseRecord.tagName} != ${tag}`);
+  }
+  if (
+    input.releaseRecord.targetCommitish &&
+    SHA_RE.test(input.releaseRecord.targetCommitish) &&
+    input.releaseRecord.targetCommitish.toLowerCase() !== input.targetSha.toLowerCase()
+  ) {
+    return fail('release target_commitish SHA does not match annotated tag commit');
+  }
+  if (input.packageVersionAtSha !== targetVersion) {
+    return fail(
+      `package.json version (${input.packageVersionAtSha ?? 'missing'}) != tag version (${targetVersion})`,
+    );
+  }
+  if (!input.hasChangelogEntryAtSha) {
+    return fail(`CHANGELOG.md at ${input.targetSha} is missing section for v${targetVersion}`);
+  }
+  if (
+    !SHA_RE.test(input.mainTipSha) ||
+    ZERO_SHA.test(input.mainTipSha) ||
+    !input.isAncestorOfMain
+  ) {
+    return fail('target SHA is not an ancestor of protected origin/main');
+  }
+  if (
+    !input.fullCiRun ||
+    input.fullCiRun.id < 1 ||
+    input.fullCiRun.attempt < 1 ||
+    (input.fullCiRun.headSha !== input.targetSha && !input.fullCiRun.treeMatchesTarget)
+  ) {
+    return fail('missing genuine FULL CI run on main for release SHA/tree');
+  }
+
+  const ordering = checkVersionOrdering(
+    targetVersion,
+    input.targetSha,
+    input.publishedReleases,
+    input.lastSuccessfulDeployment,
+  );
+  if (!ordering.ok) return fail(ordering.reason);
+
   return {
     ok: true,
-    eligible,
-    baselineSha: input.lastSuccessfulSha,
-    reason: eligible
-      ? 'production-inputs-changed-since-last-success'
-      : 'production-inputs-unchanged-since-last-success',
+    eligible: true,
+    tagName: tag,
+    targetVersion,
+    targetSha: input.targetSha,
+    ciRunId: input.fullCiRun.id,
+    baselineSha,
+    reason: ordering.idempotent ? 'release-idempotent-redeploy' : 'release-cd-eligible',
   };
+}
+
+export interface RevalidationInput {
+  repository: string;
+  tagName: string;
+  expectedTargetSha: string;
+  remotePeeledSha: string;
+  releaseRecord: PublishedReleaseRecord | null;
+  publishedReleases: readonly PublishedReleaseRecord[];
+  lastSuccessfulDeployment: DeploymentRecord | null;
+}
+
+/** Revalidates tag immutability and SemVer ordering immediately before artifact upload or Pages deploy. */
+export function evaluateReleaseRevalidation(input: RevalidationInput): {
+  ok: boolean;
+  reason: string;
+} {
+  if (input.repository !== 'byetevinn/byetevinn') {
+    return { ok: false, reason: `unexpected repository: ${input.repository}` };
+  }
+  const parsedTag = parseReleaseTag(input.tagName);
+  if (!parsedTag) return { ok: false, reason: `invalid SemVer release tag: "${input.tagName}"` };
+  if (!SHA_RE.test(input.expectedTargetSha) || input.remotePeeledSha !== input.expectedTargetSha) {
+    return {
+      ok: false,
+      reason: `tag ${parsedTag.tagName} moved or disappeared (${input.remotePeeledSha} != ${input.expectedTargetSha})`,
+    };
+  }
+  if (!input.releaseRecord || input.releaseRecord.draft || !input.releaseRecord.publishedAt) {
+    return { ok: false, reason: `release ${parsedTag.tagName} is no longer published/non-draft` };
+  }
+  const ordering = checkVersionOrdering(
+    parsedTag.version,
+    input.expectedTargetSha,
+    input.publishedReleases,
+    input.lastSuccessfulDeployment,
+  );
+  return ordering.ok ? { ok: true, reason: 'release-revalidation-ok' } : ordering;
 }
