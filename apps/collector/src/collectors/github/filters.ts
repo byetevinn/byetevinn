@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { languageOf } from './languages-map.js';
 
 /**
@@ -18,20 +19,25 @@ export const CODE_FILTER_RULES: readonly Rule[] = [
   {
     id: 'migrations-db',
     action: 'exclude',
-    pattern: /(^|\/)(drizzle|migrations?|db\/migrations?)\/|(^|\/)\d{4,}[-_][a-z0-9_-]+\.sql$/i,
+    pattern:
+      /(^|\/)(drizzle|migrations?|db\/migrations?|db\/migrate|alembic\/versions)\/|(^|\/)\d{4,}[-_][a-z0-9_-]+\.sql$|\.(sqlite3?|db)$/i,
   },
   {
     id: 'lockfiles',
     action: 'exclude',
     pattern:
-      /(^|\/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|Pipfile\.lock|Gemfile\.lock|composer\.lock|go\.sum)$/,
+      /(^|\/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|Pipfile\.lock|Gemfile\.lock|composer\.lock|go\.sum|uv\.lock|flake\.lock)$/,
   },
   { id: 'snapshots', action: 'exclude', pattern: /(^|\/)__snapshots__\/|\.snap$/ },
   { id: 'drizzle-metadata', action: 'exclude', pattern: /(^|\/)drizzle\/meta\// },
   { id: 'migration-metadata', action: 'exclude', pattern: /(^|\/)migrations?\/meta\// },
   { id: 'build-output', action: 'exclude', pattern: /(^|\/)(dist|build|out|\.next|coverage)\// },
-  { id: 'minified', action: 'exclude', pattern: /\.min\.(js|css)$/ },
-  { id: 'vendored', action: 'exclude', pattern: /(^|\/)(vendor|node_modules|third_party)\// },
+  { id: 'minified', action: 'exclude', pattern: /\.min\.(js|css)$|\.(js|css)\.map$/ },
+  {
+    id: 'vendored',
+    action: 'exclude',
+    pattern: /(^|\/)(vendor|node_modules|third_party|\.venv|__pycache__)\//,
+  },
   {
     id: 'generated-markers',
     action: 'exclude',
@@ -40,9 +46,18 @@ export const CODE_FILTER_RULES: readonly Rule[] = [
   {
     id: 'sql-dumps',
     action: 'exclude',
-    pattern: /(^|\/)[^/]*(dump[^/]*\.sql|\.dump)(\.gz)?$/i,
+    pattern: /(^|\/)[^/]*(dump[^/]*\.sql|\.dump)(\.gz)?$|\.sql\.gz$/i,
   },
 ];
+
+export const CODE_FILTER_REVISION = createHash('sha256')
+  .update(
+    JSON.stringify(
+      CODE_FILTER_RULES.map((r) => [r.id, r.action, r.pattern.source, r.pattern.flags]),
+    ),
+  )
+  .digest('hex')
+  .slice(0, 8);
 
 export function isExcluded(path: string): { excluded: boolean; rule: string | null } {
   for (const r of CODE_FILTER_RULES)
@@ -64,7 +79,8 @@ export interface CodeStats {
   adjAdded: number;
   adjRemoved: number;
   filterVersion: string;
-  methodologyVersion?: string;
+  filterRevision?: string | undefined;
+  methodologyVersion?: string | undefined;
   languages: Record<string, number>;
   unclassifiedLines: number;
 }
@@ -77,6 +93,7 @@ export function codeStats(files: readonly FileStat[]): CodeStats {
     adjAdded: 0,
     adjRemoved: 0,
     filterVersion: CODE_FILTER_VERSION,
+    filterRevision: CODE_FILTER_REVISION,
     languages: {},
     unclassifiedLines: 0,
   };
@@ -93,4 +110,42 @@ export function codeStats(files: readonly FileStat[]): CodeStats {
     }
   }
   return s;
+}
+
+/** Verifies RN05/RN06 arithmetic invariants on computed CodeStats. */
+export function verifyCodeStatsInvariants(c: CodeStats): boolean {
+  if (c.rawAdded < 0 || c.rawRemoved < 0 || c.adjAdded < 0 || c.adjRemoved < 0) return false;
+  if (c.adjAdded > c.rawAdded || c.adjRemoved > c.rawRemoved) return false;
+  const langSum = Object.values(c.languages).reduce((sum, n) => sum + n, 0);
+  return c.adjAdded + c.adjRemoved === langSum + c.unclassifiedLines;
+}
+
+/** True only when `code` matches current `cf2` version, technical rule revision, methodology, and invariants. */
+export function isCurrentCf2Code(
+  c:
+    | {
+        rawAdded: number;
+        rawRemoved: number;
+        adjAdded: number;
+        adjRemoved: number;
+        filterVersion?: string | undefined;
+        filterRevision?: string | undefined;
+        methodologyVersion?: string | undefined;
+        languages?: Record<string, number> | undefined;
+        unclassifiedLines?: number | undefined;
+      }
+    | undefined,
+  methodologyVersion?: string,
+): boolean {
+  if (!c) return false;
+  if (c.filterVersion !== CODE_FILTER_VERSION || c.filterRevision !== CODE_FILTER_REVISION) {
+    return false;
+  }
+  if (methodologyVersion !== undefined && c.methodologyVersion !== methodologyVersion) return false;
+  return verifyCodeStatsInvariants({
+    ...c,
+    filterVersion: c.filterVersion,
+    languages: c.languages ?? {},
+    unclassifiedLines: c.unclassifiedLines ?? 0,
+  });
 }

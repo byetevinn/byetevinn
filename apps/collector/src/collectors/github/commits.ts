@@ -3,7 +3,7 @@ import { normalizeCommit, type NormalizedEvent } from '@byetevinn/collection';
 import { GithubError, type GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest, CollectResult, Collector, Gap } from '../types.js';
 import { splitName, type GithubRuntimeContext } from './common.js';
-import { CODE_FILTER_VERSION, codeStats, type FileStat } from './filters.js';
+import { CODE_FILTER_VERSION, codeStats, isCurrentCf2Code, type FileStat } from './filters.js';
 import type { GitFallback } from './git-fallback.js';
 
 const PER_PAGE = 100;
@@ -22,6 +22,7 @@ const Item = z.object({
   committer: z.object({ login: z.string() }).nullable(),
 });
 const Detail = z.object({
+  parents: z.array(z.object({ sha: z.string() })).optional(),
   stats: z.object({ additions: Count, deletions: Count }),
   // No default: a missing list is "unavailable", never "no files".
   files: z.array(z.object({ filename: z.string(), additions: Count, deletions: Count })),
@@ -34,8 +35,9 @@ export interface CommitOptions {
   branches?: readonly string[];
 }
 
-type DetailResult =
+export type DetailResult =
   | { kind: 'ok'; files: FileStat[] }
+  | { kind: 'merge' }
   | { kind: 'truncated'; totals: { additions: number; deletions: number } | null }
   | { kind: 'unavailable' };
 
@@ -70,6 +72,7 @@ export async function fetchCommitFiles(
       throw e;
     }
     totals = data.stats;
+    if (data.parents && data.parents.length > 1) return { kind: 'merge' };
     files.push(...data.files);
     if (data.files.length < PER_PAGE) break;
   }
@@ -179,10 +182,9 @@ export function commitsCollector(
         const { e, sha } = mine[idx]!;
         const hit = stored.get(e.id);
         const reusable =
-          hit?.code !== undefined &&
+          hit !== undefined &&
           hit.sourceId === e.sourceId &&
-          hit.code.filterVersion === CODE_FILTER_VERSION &&
-          hit.code.methodologyVersion === ctx.methodologyVersion;
+          isCurrentCf2Code(hit.code, ctx.methodologyVersion);
         if (reusable && hit) {
           events.push({ ...e, code: hit.code });
           continue;
@@ -247,6 +249,7 @@ async function statsFor(
     throw e;
   }
   const withMeta = (files: FileStat[]) => ({ ...codeStats(files), methodologyVersion });
+  if (api.kind === 'merge') return {};
   if (api.kind === 'ok') return { code: withMeta(api.files) };
   const git = await fallback?.stats(req.sourceId, sha);
   if (!git) return { gap: api.kind === 'truncated' ? 'diff-truncated' : 'diff-unavailable' };
