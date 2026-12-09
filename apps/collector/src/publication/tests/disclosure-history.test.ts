@@ -173,3 +173,57 @@ describe('durable disclosure history in StateFs (F1.2)', () => {
     expect(await fs.read('published/approved.json')).toBeNull();
   });
 });
+
+describe('withdrawal with missing baseline', () => {
+  it('never treats orphan invalidation or withdrawal receipt as first-publication', async () => {
+    const state = new Map<string, ReturnType<typeof emptyBucket>>();
+    for (let m = 1; m <= 12; m++) {
+      for (let d = 1; d <= (m === 1 ? 2 : m === 2 ? 3 : 6); d++) {
+        state.set('2025-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'), {
+          ...emptyBucket(),
+          active: true,
+          commits: 1,
+          commitsWithCode: 1,
+        });
+      }
+    }
+    const options = {
+      state,
+      coverage: (['official', 'commits', 'prs', 'issues', 'reviews'] as const).map((source) => ({
+        source,
+        status: 'complete' as const,
+        from: '2025-01-01',
+        to: '2026-12-09',
+      })),
+      nowIso: '2026-12-09T15:00:00Z',
+      methodologyVersion: '1.0.0',
+      fingerprint: 'fp',
+      authorized: true,
+      synthetic: false,
+      languages: [],
+      sync: { outcome: 'full' as const, mode: 'sync' as const, reconcileFull: false },
+      dataScope: 'private-aggregates' as const,
+      allMonths: true,
+      bootstrap: true,
+      dryRun: true,
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    };
+    const first = await approveAndStore({ ...options, fs: createMemoryFs() });
+    const year = (r: typeof first) =>
+      r.approved.periods.find((p) => p.period.granularity === 'year' && p.period.year === 2025)
+        ?.metrics.activeDays;
+    expect(year(first)).toEqual({ status: 'observed', value: 65 });
+    for (const [path, raw] of [
+      [
+        'published/invalidation.json',
+        JSON.stringify({ version: 1, at: '2026-12-08T15:00:00Z', reason: 'manual' }),
+      ],
+      ['published/withdrawal-confirmed.json', '{}'],
+    ] as const) {
+      const fs = createMemoryFs();
+      await fs.writeAtomic(path, raw);
+      const guarded = await approveAndStore({ ...options, fs });
+      expect(year(guarded)).toEqual({ status: 'suppressed', value: null });
+    }
+  });
+});
