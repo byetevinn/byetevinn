@@ -105,6 +105,7 @@ export async function enrichStoredCommitCodeStats(
   let apiCalls = 0;
   let stoppedByBudget = false;
   let processed = 0;
+  let processedInBatch = 0;
   let batch: NormalizedEvent[] = [];
 
   const flush = async () => {
@@ -115,6 +116,7 @@ export async function enrichStoredCommitCodeStats(
     });
     batch = [];
     queueDirty = false;
+    processedInBatch = 0;
   };
 
   for (const ev of pending) {
@@ -166,6 +168,8 @@ export async function enrichStoredCommitCodeStats(
             skippedMerge++;
             gapsRecorded++;
             processed++;
+            processedInBatch++;
+            if (processedInBatch >= batchSize) await flush();
             continue;
           } else {
             recordEnrichmentGap(
@@ -178,6 +182,8 @@ export async function enrichStoredCommitCodeStats(
             queueDirty = true;
             gapsRecorded++;
             processed++;
+            processedInBatch++;
+            if (processedInBatch >= batchSize) await flush();
             continue;
           }
         } catch (e) {
@@ -192,6 +198,8 @@ export async function enrichStoredCommitCodeStats(
           queueDirty = true;
           gapsRecorded++;
           processed++;
+          processedInBatch++;
+          if (processedInBatch >= batchSize) await flush();
           continue;
         }
       } else {
@@ -199,6 +207,8 @@ export async function enrichStoredCommitCodeStats(
         queueDirty = true;
         gapsRecorded++;
         processed++;
+        processedInBatch++;
+        if (processedInBatch >= batchSize) await flush();
         continue;
       }
     }
@@ -210,7 +220,8 @@ export async function enrichStoredCommitCodeStats(
       }
       batch.push({ ...ev, code: resolvedCode });
       processed++;
-      if (batch.length >= batchSize) await flush();
+      processedInBatch++;
+      if (batch.length >= batchSize || processedInBatch >= batchSize) await flush();
     }
   }
 

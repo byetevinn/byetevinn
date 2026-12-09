@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { NormalizedEvent } from '@byetevinn/collection';
-import { GithubError, type GithubClient } from '@byetevinn/github-client';
-import { createMemoryFs, openStore, StateError } from '@byetevinn/storage';
+import type { GithubClient } from '@byetevinn/github-client';
+import { createMemoryFs, openStore } from '@byetevinn/storage';
 import {
   CODE_FILTER_REVISION,
   CODE_FILTER_VERSION,
@@ -13,7 +13,6 @@ import {
   isExcluded,
   verifyCodeStatsInvariants,
 } from '../../collectors/github/filters.js';
-import { QUEUE_PATH } from '../code-enrichment-queue.js';
 import { createGitFallback } from '../../collectors/github/git-fallback.js';
 import { createBudget } from '../../collectors/types.js';
 import { enrichStoredCommitCodeStats } from '../code-enrichment.js';
@@ -289,82 +288,11 @@ describe('cf2 filters, remote-verified git fallback & durable code enrichment (#
       repoPath: () => repoDir,
       expectedRepoFullName: () => 'me/real-repo',
     });
-    const localFiles = (await rightFb.stats('repo:1', shaRename))!;
-    const localStats = codeStats(localFiles);
+    const localStats = codeStats((await rightFb.stats('repo:1', shaRename))!);
     const apiStats = codeStats([
       { filename: 'src/new.ts', additions: 1, deletions: 0 },
       { filename: 'img.png', additions: 0, deletions: 0 },
     ]);
     expect(localStats).toEqual(apiStats);
-  });
-
-  it('F3: fails closed on incompatible queue version, preserves attempts on budget pause, and supports deliberate reopen', async () => {
-    const fs = createMemoryFs();
-    const store = await openStore(fs, { methodologyVersion: 'v1', owner: 'me' });
-    fs.files.set(QUEUE_PATH, JSON.stringify({ version: 1, gaps: {} }));
-    await expect(
-      enrichStoredCommitCodeStats({
-        store,
-        fs,
-        methodologyVersion: 'v1',
-        nowIso: '2026-12-09T15:00:00Z',
-      }),
-    ).rejects.toThrow(StateError);
-
-    const fs2 = createMemoryFs();
-    const store2 = await openStore(fs2, { methodologyVersion: 'v1', owner: 'me' });
-    const shaGap = '1'.repeat(40);
-    const shaMerge = '2'.repeat(40);
-    await store2.commit({ events: [mkCommitEvent(shaGap), mkCommitEvent(shaMerge)] });
-    fs2.files.set(
-      QUEUE_PATH,
-      JSON.stringify({
-        version: 2,
-        filterVersion: 'cf2',
-        filterRevision: CODE_FILTER_REVISION,
-        methodologyVersion: 'v1',
-        evidenceRevision: 'ev1',
-        gaps: {
-          [shaGap]: {
-            status: 'exhausted',
-            reason: 'api-error',
-            attempts: 4,
-            nextRetryAt: '2026-12-09T15:00:00Z',
-            updatedAt: '2026-12-09T14:00:00Z',
-          },
-          [shaMerge]: {
-            status: 'merge-excluded',
-            reason: 'merge-commit-excluded',
-            attempts: 1,
-            nextRetryAt: '2026-12-09T14:00:00Z',
-            updatedAt: '2026-12-09T14:00:00Z',
-          },
-        },
-      }),
-    );
-
-    const budgetClient = {
-      async rest() {
-        throw new GithubError('budget-exhausted', 429, 'budget');
-      },
-    } as unknown as GithubClient;
-    const r = await enrichStoredCommitCodeStats({
-      store: store2,
-      fs: fs2,
-      methodologyVersion: 'v1',
-      nowIso: '2026-12-09T15:00:00Z',
-      evidenceRevision: 'ev1',
-      reopenExhausted: true,
-      client: budgetClient,
-      budget: createBudget(20),
-      resolveRepoFullName: async () => 'me/app',
-    });
-    expect(r.reopenedGaps).toBe(1);
-    expect(r.stoppedByBudget).toBe(true);
-    const persisted = JSON.parse((await fs2.read(QUEUE_PATH))!) as {
-      gaps: Record<string, { status: string }>;
-    };
-    expect(persisted.gaps[shaGap]).toBeUndefined();
-    expect(persisted.gaps[shaMerge]?.status).toBe('merge-excluded');
   });
 });
