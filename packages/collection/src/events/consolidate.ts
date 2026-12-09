@@ -1,125 +1,22 @@
 import { canonical } from './canon-helper.js';
 import type { NormalizedEvent } from './events.js';
+import {
+  mergeEventAttributes,
+  type ConsolidationConflict,
+  type ConsolidationOptions,
+  type ConsolidationPlan,
+  type EquivalenceSummary,
+} from './merge-attributes.js';
 
-export interface ConsolidationConflict {
-  kind: 'source-class' | 'source-ref' | 'official-count' | 'unresolved-equivalence';
-  id: string;
-  detail: string;
-}
-
-export interface ConsolidationPlan {
-  upserts: NormalizedEvent[];
-  removals: Array<{ id: string; occurredAt: string }>;
-  conflicts: ConsolidationConflict[];
-  stats: {
-    identical: number;
-    enriched: number;
-    updated: number;
-    inserted: number;
-    deduplicated: number;
-    partitionMoved: number;
-  };
-}
-
-export interface ConsolidationOptions {
-  /** Maps legacy `issue.closed.authored` object-based event IDs to canonical timeline event IDs. */
-  legacyIssueCloseMap?: ReadonlyMap<string, string>;
-  /** When true (default), `official-public:*` supersedes `official:*` on overlapping days. */
-  preferPublicOfficial?: boolean;
-}
+export {
+  mergeEventAttributes,
+  type ConsolidationConflict,
+  type ConsolidationOptions,
+  type ConsolidationPlan,
+  type EquivalenceSummary,
+} from './merge-attributes.js';
 
 const SHA_TAIL = /([0-9a-f]{40})$/i;
-
-function codeRank(c: NormalizedEvent['code'] | undefined): number {
-  if (!c) return 0;
-  if (c.filterVersion === 'cf2') return 3;
-  if (c.filterVersion === 'cf1') return 2;
-  return 1;
-}
-
-function pickCode(a: NormalizedEvent, b: NormalizedEvent): NormalizedEvent['code'] | undefined {
-  const ra = codeRank(a.code);
-  const rb = codeRank(b.code);
-  if (ra !== rb) return rb > ra ? b.code : a.code;
-  if (!a.code) return undefined;
-  return b.updatedAt > a.updatedAt ? b.code : a.code;
-}
-
-function pickSourceClass(
-  a: NormalizedEvent,
-  b: NormalizedEvent,
-  conflicts: ConsolidationConflict[],
-): NormalizedEvent['sourceClass'] | undefined {
-  const ca = a.sourceClass;
-  const cb = b.sourceClass;
-  if (!ca) return cb;
-  if (!cb || ca === cb) return ca;
-  if (ca === 'unknown') return cb;
-  if (cb === 'unknown') return ca;
-  // Revocation: third-party-public -> third-party always wins (fail-closed).
-  if (ca === 'third-party-public' && cb === 'third-party') return 'third-party';
-  if (cb === 'third-party-public' && ca === 'third-party') return 'third-party';
-  conflicts.push({
-    kind: 'source-class',
-    id: a.id,
-    detail: `${ca} vs ${cb}`,
-  });
-  return b.updatedAt > a.updatedAt ? cb : ca;
-}
-
-/**
- * Deterministic attribute-level merge for two observations of the same logical event.
- * Richer attributes (`code` cf2 > cf1, `sourceClass`, `sourceRef`, `mergedAt`, `cycleSeconds`)
- * are preserved even when a newer observation omits them.
- */
-export function mergeEventAttributes(
-  existing: NormalizedEvent,
-  incoming: NormalizedEvent,
-): { merged: NormalizedEvent; conflicts: ConsolidationConflict[] } {
-  const conflicts: ConsolidationConflict[] = [];
-  const newer = incoming.updatedAt > existing.updatedAt ? incoming : existing;
-  const older = newer === incoming ? existing : incoming;
-
-  const code = pickCode(existing, incoming);
-  const sourceClass = pickSourceClass(existing, incoming, conflicts);
-  const sourceRef = newer.sourceRef ?? older.sourceRef;
-  if (newer.sourceRef && older.sourceRef && newer.sourceRef !== older.sourceRef) {
-    conflicts.push({ kind: 'source-ref', id: existing.id, detail: 'sourceRef mismatch' });
-  }
-  const mergedAt = newer.mergedAt ?? older.mergedAt;
-  const cycleSeconds = newer.cycleSeconds ?? older.cycleSeconds;
-  const day = newer.day ?? older.day;
-  const count = newer.count ?? older.count;
-  if (
-    existing.kind === 'contribution.official' &&
-    existing.updatedAt === incoming.updatedAt &&
-    existing.count !== incoming.count
-  ) {
-    conflicts.push({
-      kind: 'official-count',
-      id: existing.id,
-      detail: `${existing.count ?? 0} vs ${incoming.count ?? 0}`,
-    });
-  }
-
-  const merged: NormalizedEvent = {
-    ...older,
-    ...newer,
-    id: existing.id,
-    kind: existing.kind,
-    sourceId: existing.sourceId,
-    occurredAt: newer.occurredAt,
-    updatedAt: newer.updatedAt,
-    ...(sourceClass !== undefined && { sourceClass }),
-    ...(sourceRef !== undefined && { sourceRef }),
-    ...(day !== undefined && { day }),
-    ...(count !== undefined && { count }),
-    ...(mergedAt !== undefined && { mergedAt }),
-    ...(cycleSeconds !== undefined && { cycleSeconds }),
-    ...(code !== undefined && { code }),
-  };
-  return { merged, conflicts };
-}
 
 function commitShaOf(e: NormalizedEvent): string | null {
   if (e.kind !== 'commit.authored') return null;
@@ -127,10 +24,19 @@ function commitShaOf(e: NormalizedEvent): string | null {
   return m ? m[1]!.toLowerCase() : null;
 }
 
+function sortEventsDeterministic(events: readonly NormalizedEvent[]): NormalizedEvent[] {
+  return [...events].sort(
+    (a, b) =>
+      a.id.localeCompare(b.id) ||
+      a.updatedAt.localeCompare(b.updatedAt) ||
+      canonical(a).localeCompare(canonical(b)),
+  );
+}
+
 /**
- * Plans an idempotent, deterministic consolidation of `incomingEvents` onto `baseEvents`.
- * Resolves attribute-level enrichment, partition moves, `official` vs `official-public`
- * overlap, legacy `issue.closed.authored` object->timeline equivalence, and cross-source SHA dedupe.
+ * Plans an idempotent, order-independent consolidation of `incomingEvents` onto `baseEvents`.
+ * Preserves RN02 authorship/action separation, fails closed on unresolved conflicts, and
+ * preserves private evidence for `official` vs `official-public` divergences.
  */
 export function planCanonicalConsolidation(
   baseEvents: readonly NormalizedEvent[],
@@ -139,7 +45,9 @@ export function planCanonicalConsolidation(
 ): ConsolidationPlan {
   const preferPublicOfficial = opts.preferPublicOfficial ?? true;
   const legacyMap = opts.legacyIssueCloseMap ?? new Map<string, string>();
+  const ambiguousIds = opts.ambiguousIssueCloseIds ?? new Set<string>();
   const conflicts: ConsolidationConflict[] = [];
+  const equivalence: EquivalenceSummary = { resolved: 0, unmatchedLegacy: 0, ambiguous: 0 };
   const stats = {
     identical: 0,
     enriched: 0,
@@ -153,19 +61,21 @@ export function planCanonicalConsolidation(
   const working = new Map<string, NormalizedEvent>(baseEvents.map((e) => [e.id, e]));
   const removals = new Map<string, { id: string; occurredAt: string }>();
 
-  const sortedIncoming = [...incomingEvents].sort((a, b) => a.id.localeCompare(b.id));
-  for (const raw of sortedIncoming) {
+  for (const raw of sortEventsDeterministic(incomingEvents)) {
     const targetId =
       raw.kind === 'issue.closed.authored' && legacyMap.has(raw.id)
         ? legacyMap.get(raw.id)!
         : raw.id;
     const candidate: NormalizedEvent = targetId === raw.id ? raw : { ...raw, id: targetId };
 
-    if (targetId !== raw.id && baseById.has(raw.id)) {
-      const legacy = baseById.get(raw.id)!;
-      removals.set(legacy.id, { id: legacy.id, occurredAt: legacy.occurredAt });
-      working.delete(raw.id);
-      stats.deduplicated++;
+    if (targetId !== raw.id) {
+      equivalence.resolved++;
+      if (baseById.has(raw.id)) {
+        const legacy = baseById.get(raw.id)!;
+        removals.set(legacy.id, { id: legacy.id, occurredAt: legacy.occurredAt });
+        working.delete(raw.id);
+        stats.deduplicated++;
+      }
     }
 
     const prev = working.get(candidate.id);
@@ -178,10 +88,12 @@ export function planCanonicalConsolidation(
     working.set(candidate.id, merged);
   }
 
-  // Reconcile any legacy issue.closed.authored still in base when mapped to a timeline ID.
-  for (const [legacyId, canonicalId] of legacyMap) {
+  for (const [legacyId, canonicalId] of [...legacyMap.entries()].sort((a, b) =>
+    a[0].localeCompare(b[0]),
+  )) {
     const legacy = working.get(legacyId);
     if (!legacy) continue;
+    equivalence.resolved++;
     const canon = working.get(canonicalId);
     if (canon) {
       const { merged, conflicts: c } = mergeEventAttributes(canon, { ...legacy, id: canonicalId });
@@ -198,31 +110,55 @@ export function planCanonicalConsolidation(
     }
   }
 
-  // Deduplicate official vs official-public on overlapping days (prefer official-public).
-  if (preferPublicOfficial) {
-    const publicDays = new Set<string>();
-    for (const e of working.values()) {
-      if (e.kind === 'contribution.official' && e.sourceId.startsWith('official-public:')) {
-        publicDays.add(e.day ?? e.occurredAt.slice(0, 10));
-      }
-    }
-    for (const [id, e] of [...working.entries()]) {
-      if (
-        e.kind === 'contribution.official' &&
-        e.sourceId.startsWith('official:') &&
-        publicDays.has(e.day ?? e.occurredAt.slice(0, 10))
-      ) {
-        working.delete(id);
-        if (baseById.has(id)) {
-          const b = baseById.get(id)!;
-          removals.set(id, { id, occurredAt: b.occurredAt });
-        }
-        stats.deduplicated++;
-      }
+  for (const [id, e] of [...working.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (e.kind !== 'issue.closed.authored') continue;
+    if (ambiguousIds.has(id)) {
+      equivalence.ambiguous++;
+      working.set(id, { ...e, sourceClass: 'unknown' });
+      conflicts.push({
+        kind: 'unresolved-equivalence',
+        id,
+        detail: 'ambiguous issue.closed.authored object/timeline correspondence (fail-closed)',
+      });
+    } else if (e.sourceId.startsWith('account:')) {
+      equivalence.unmatchedLegacy++;
     }
   }
 
-  // Deduplicate commit.authored by trailing 40-char SHA across different sourceIds (prefer repo:*).
+  if (preferPublicOfficial) {
+    const publicByDay = new Map<string, NormalizedEvent>();
+    for (const e of working.values()) {
+      if (e.kind === 'contribution.official' && e.sourceId.startsWith('official-public:')) {
+        publicByDay.set(e.day ?? e.occurredAt.slice(0, 10), e);
+      }
+    }
+    for (const [id, e] of [...working.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      if (e.kind !== 'contribution.official' || !e.sourceId.startsWith('official:')) continue;
+      const day = e.day ?? e.occurredAt.slice(0, 10);
+      const pub = publicByDay.get(day);
+      if (!pub) continue;
+      if (e.count !== pub.count) {
+        conflicts.push({
+          kind: 'official-count',
+          id,
+          detail: `official:${e.count ?? 0} vs official-public:${pub.count ?? 0} on ${day}`,
+          evidence: {
+            day,
+            publicCount: pub.count ?? 0,
+            legacyCount: e.count ?? 0,
+            legacyUpdatedAt: e.updatedAt,
+          },
+        });
+      }
+      working.delete(id);
+      if (baseById.has(id)) {
+        const b = baseById.get(id)!;
+        removals.set(id, { id, occurredAt: b.occurredAt });
+      }
+      stats.deduplicated++;
+    }
+  }
+
   const bySha = new Map<string, NormalizedEvent[]>();
   for (const e of working.values()) {
     const sha = commitShaOf(e);
@@ -274,7 +210,10 @@ export function planCanonicalConsolidation(
   return {
     upserts,
     removals: [...removals.values()].sort((a, b) => a.id.localeCompare(b.id)),
-    conflicts,
+    conflicts: [...conflicts].sort(
+      (a, b) => a.id.localeCompare(b.id) || a.kind.localeCompare(b.kind),
+    ),
+    equivalence,
     stats,
   };
 }

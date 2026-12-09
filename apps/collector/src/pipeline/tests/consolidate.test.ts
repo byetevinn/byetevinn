@@ -59,14 +59,28 @@ describe('consolidateIntoStore', () => {
 
     // Backup and restore round-trip
     await createBackup(store.fs, 'pre-test');
-    await consolidateIntoStore(store, [
+    const conflictRes = await consolidateIntoStore(store, [
       ev({
-        id: 'pr.created:repo:1:42',
-        kind: 'pr.created',
+        id: 'contribution.official:official:me:2026-12-02',
+        kind: 'contribution.official',
         occurredAt: '2026-12-02T00:00:00Z',
+        sourceId: 'official:me',
         updatedAt: '2026-12-02T00:00:00Z',
+        day: '2026-12-02',
+        count: 5,
+      }),
+      ev({
+        id: 'contribution.official:official-public:me:2026-12-02',
+        kind: 'contribution.official',
+        occurredAt: '2026-12-02T00:00:00Z',
+        sourceId: 'official-public:me',
+        updatedAt: '2026-12-02T00:00:00Z',
+        day: '2026-12-02',
+        count: 3,
       }),
     ]);
+    expect(conflictRes.conflicts.some((c) => c.kind === 'official-count')).toBe(true);
+    expect(await store.fs.read('indexes/consolidation-conflicts.json')).not.toBeNull();
     expect(await store.loadEvents()).toHaveLength(2);
     await restoreBackup(store.fs, 'pre-test');
     await store.reload();

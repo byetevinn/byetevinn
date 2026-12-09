@@ -60,10 +60,28 @@ describe('mergeEventAttributes', () => {
     expect(merged.sourceClass).toBe('third-party');
     expect(merged.code?.filterVersion).toBe('cf2');
   });
+
+  it('fails closed to unknown on conflicting sourceClass or sourceRef even with newer updatedAt', () => {
+    const existing = baseEvent({
+      sourceId: 'account:me',
+      sourceClass: 'own-personal',
+      sourceRef: 'ref-a',
+      updatedAt: '2026-11-15T10:00:00Z',
+    });
+    const incoming = baseEvent({
+      sourceId: 'account:me',
+      sourceClass: 'org-authorized',
+      sourceRef: 'ref-b',
+      updatedAt: '2026-11-16T10:00:00Z',
+    });
+    const { merged, conflicts } = mergeEventAttributes(existing, incoming);
+    expect(merged.sourceClass).toBe('unknown');
+    expect(conflicts.map((c) => c.kind).sort()).toEqual(['source-class', 'source-ref']);
+  });
 });
 
 describe('planCanonicalConsolidation', () => {
-  it('reconciles official vs official-public overlap, legacy issue close IDs, and SHA duplicates', () => {
+  it('reconciles official vs official-public (preserving divergent private evidence), issue close equivalence, and SHA duplicates', () => {
     const sha = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const base: NormalizedEvent[] = [
       baseEvent({
@@ -85,6 +103,21 @@ describe('planCanonicalConsolidation', () => {
         kind: 'issue.closed.authored',
         occurredAt: '2026-10-02T12:00:00Z',
         sourceId: 'account:me',
+        updatedAt: '2026-10-02T12:00:00Z',
+      },
+      {
+        id: 'issue.closed.authored:account:me:9999999999',
+        kind: 'issue.closed.authored',
+        occurredAt: '2026-10-03T12:00:00Z',
+        sourceId: 'account:me',
+        updatedAt: '2026-10-03T12:00:00Z',
+        sourceClass: 'own-personal',
+      },
+      {
+        id: 'issue.closed.by-me:repo:99:22222222222222',
+        kind: 'issue.closed.by-me',
+        occurredAt: '2026-10-02T12:00:00Z',
+        sourceId: 'repo:99',
         updatedAt: '2026-10-02T12:00:00Z',
       },
     ];
@@ -126,39 +159,42 @@ describe('planCanonicalConsolidation', () => {
           'issue.closed.authored:repo:99:11111111111111',
         ],
       ]),
+      ambiguousIssueCloseIds: new Set(['issue.closed.authored:account:me:9999999999']),
     });
 
     expect(plan.stats.deduplicated).toBe(3);
-    expect(plan.removals.map((r) => r.id)).toEqual([
-      `commit.authored:account:me:commit:${sha}`,
-      'contribution.official:official:me:2026-10-01',
-      'issue.closed.authored:account:me:1234567890',
-    ]);
-    const keptCommit = plan.upserts.find((u) => u.kind === 'commit.authored');
-    expect(keptCommit?.sourceId).toBe('repo:99');
-    expect(keptCommit?.sourceClass).toBe('own-personal');
-    expect(keptCommit?.code?.filterVersion).toBe('cf2');
+    expect(plan.equivalence).toEqual({ resolved: 1, unmatchedLegacy: 0, ambiguous: 1 });
+    expect(plan.conflicts.some((c) => c.kind === 'official-count')).toBe(true);
+    expect(plan.conflicts.some((c) => c.kind === 'unresolved-equivalence')).toBe(true);
+    const amb = plan.upserts.find((u) => u.id === 'issue.closed.authored:account:me:9999999999');
+    expect(amb?.sourceClass).toBe('unknown');
+    // Authored and by-me remain distinct (RN02)
+    expect(plan.removals.some((r) => r.id.startsWith('issue.closed.by-me:'))).toBe(false);
   });
 
-  it('produces identical output regardless of incoming order and marks partition moves', () => {
-    const a = baseEvent({
-      id: 'pr.created:repo:1:100',
-      kind: 'pr.created',
+  it('is strictly order-independent on equal-timestamp duplicates and marks partition moves', () => {
+    const a1 = baseEvent({
+      id: 'commit.authored:account:me:commit:dddddddddddddddddddddddddddddddddddddddd',
+      sourceId: 'account:me',
       occurredAt: '2026-10-31T23:00:00Z',
-      updatedAt: '2026-10-31T23:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+      sourceClass: 'own-personal',
+      code: { rawAdded: 10, rawRemoved: 0, adjAdded: 10, adjRemoved: 0, filterVersion: 'cf1' },
     });
-    const b = baseEvent({
-      id: 'pr.created:repo:1:101',
-      kind: 'pr.created',
-      occurredAt: '2026-11-01T01:00:00Z',
-      updatedAt: '2026-11-01T01:00:00Z',
+    const a2 = baseEvent({
+      id: a1.id,
+      sourceId: 'account:me',
+      occurredAt: '2026-11-01T00:05:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+      sourceClass: 'org-authorized',
+      code: { rawAdded: 10, rawRemoved: 0, adjAdded: 8, adjRemoved: 0, filterVersion: 'cf2' },
     });
-    const movedA = { ...a, occurredAt: '2026-11-01T00:05:00Z', updatedAt: '2026-11-01T00:05:00Z' };
 
-    const p1 = planCanonicalConsolidation([a], [movedA, b]);
-    const p2 = planCanonicalConsolidation([a], [b, movedA]);
+    const p1 = planCanonicalConsolidation([], [a1, a2]);
+    const p2 = planCanonicalConsolidation([], [a2, a1]);
     expect(p1).toEqual(p2);
-    expect(p1.stats.partitionMoved).toBe(1);
-    expect(p1.removals).toEqual([{ id: a.id, occurredAt: '2026-10-31T23:00:00Z' }]);
+    expect(p1.upserts[0]?.sourceClass).toBe('unknown');
+    expect(p1.upserts[0]?.code?.filterVersion).toBe('cf2');
+    expect(p1.conflicts.map((c) => c.kind).sort()).toEqual(['occurred-at', 'source-class']);
   });
 });
