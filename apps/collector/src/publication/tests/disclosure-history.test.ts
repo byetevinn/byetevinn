@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import { createMemoryFs } from '@byetevinn/storage';
+import { emptyBucket } from '@byetevinn/metrics';
 import { beginPublication, confirmDisclosure, effectivePrevious } from '../disclosure.js';
 import { DISCLOSURE_HISTORY } from '../disclosure-history.js';
+import { approveAndStore } from '../publish.js';
+import { cloneToMemory } from '../../state/state-cache.js';
 
 function makeDataset(
   generatedAt: string,
@@ -116,5 +119,57 @@ describe('durable disclosure history in StateFs (F1.2)', () => {
     fs.files.set(DISCLOSURE_HISTORY, '{corrupted');
     const effCorrupt = await effectivePrevious(fs);
     expect(effCorrupt!.disclosedHistory.complete).toBe(false);
+  });
+
+  it('never treats orphan disclosure-history.json as first-publication and preserves code-enrichment in dry-run clone', async () => {
+    const fs = createMemoryFs();
+    await fs.writeAtomic(
+      DISCLOSURE_HISTORY,
+      JSON.stringify({
+        version: 1,
+        complete: true,
+        periods: [
+          { key: 'month:2026-01', start: '2026-01-01', end: '2026-01-31', metrics: ['activeDays'] },
+        ],
+        records: [],
+      }),
+    );
+    await fs.writeAtomic(
+      'indexes/code-enrichment.json',
+      JSON.stringify({ version: 1, gaps: { [SHA1]: { status: 'merge-excluded' } } }),
+    );
+    const cloned = await cloneToMemory(fs);
+    expect(await cloned.read('indexes/code-enrichment.json')).not.toBeNull();
+    expect(await cloned.read(DISCLOSURE_HISTORY)).not.toBeNull();
+
+    // Even without disclosed.json, orphan disclosure-history.json prevents first-publication parent release.
+    const res = await approveAndStore({
+      fs: cloned,
+      state: new Map([
+        [
+          '2026-01-10',
+          {
+            ...emptyBucket(),
+            commits: 5,
+            commitsWithCode: 5,
+            code: { rawAdded: 10, rawRemoved: 0, adjAdded: 10, adjRemoved: 0 },
+            active: true,
+          },
+        ],
+      ]),
+      coverage: [],
+      nowIso: '2026-04-10T15:00:00Z',
+      methodologyVersion: '1.0.0',
+      fingerprint: 'fp-1',
+      authorized: true,
+      synthetic: false,
+      languages: [],
+      sync: { outcome: 'full', mode: 'sync', reconcileFull: false },
+      dataScope: 'private-aggregates',
+      bootstrap: true,
+      dryRun: true,
+    });
+    expect(res.written).toBe(false);
+    expect(await fs.read('published/approved.json')).toBeNull();
   });
 });
