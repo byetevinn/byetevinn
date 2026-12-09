@@ -67,7 +67,7 @@ Frequências: detector público `2-57/5 * * * *` (5 min, **melhor esforço** em 
 
 ## 6. Pages [mantenedor]
 
-Copie `ops/workflows/deploy-pages.yml`, habilite Pages (fonte: GitHub Actions) e defina `BYETEVINN_PAGES_ENABLED=true`. URL prevista: `https://byetevinn.github.io/byetevinn/`. O build usa `VITE_BASE_PATH=/byetevinn/` e `VITE_DATA_BASE_URL` apontando para a `generated`; sincronizar métricas não exige novo deploy.
+Habilite Pages (fonte: GitHub Actions) e defina `BYETEVINN_PAGES_ENABLED=true`. O ambiente `github-pages` (`custom_branch_policies=true`) deve permitir apenas a branch `main` e o padrão de tag `v*` (sem abrir branches arbitrárias). O workflow ativo `.github/workflows/deploy-pages.yml` publica o dashboard estático exclusivamente a partir de uma GitHub Release publicada (`release: published`, inclusive pré-releases/RC) ou via `workflow_dispatch` na ref da própria tag (`gh workflow run deploy-pages.yml --ref vX.Y.Z -f tag=vX.Y.Z`, nunca na `main`), ou `gh run rerun <run-id>` sobre o run da release elegível. A criação de release via `gh release create` com credencial autorizada dispara o evento `release: published` normalmente (não usar `GITHUB_TOKEN` para criar release esperando disparo de workflow). A primeira release com o novo fluxo é a `v0.9.0`; `#249` só declara CD operacional após deploy real verificado. URL prevista: `https://byetevinn.github.io/byetevinn/`. O build usa `VITE_BASE_PATH=/byetevinn/` e `VITE_DATA_BASE_URL` apontando para a `generated`; sincronizar métricas não exige novo deploy.
 
 ## 7. Promoção dos READMEs [mantenedor]
 

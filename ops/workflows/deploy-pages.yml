@@ -1,20 +1,21 @@
 name: deploy-pages
 
-# TEMPLATE DESATIVADO (ver collect-publish.yml). Publica apenas o dashboard ESTÁTICO; os dados vêm da
-# branch `generated` em tempo de execução, então uma sincronização de métricas não exige novo deploy.
-# Só roda com BYETEVINN_PAGES_ENABLED=true (ativação do Pages é decisão do mantenedor, #31).
+# TEMPLATE DESATIVADO (ver .github/workflows/deploy-pages.yml para o workflow ativo por release publicada).
+# Publica apenas o dashboard ESTÁTICO a partir de uma GitHub Release publicada autorizada (#249).
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/dashboard/**'
-      - 'packages/contracts/**'
-      - 'packages/i18n/**'
-      - 'packages/design/**'
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag SemVer da release publicada (ex.: v0.9.0)'
+        required: true
+        type: string
 
 permissions:
   contents: read
+  actions: read
+  deployments: read
 
 concurrency:
   group: pages
@@ -36,7 +37,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm check
-      # Build de PRODUÇÃO: sem fixtures. VITE_PREVIEW_FIXTURE nunca é definido aqui.
       - name: Build estático
         env:
           VITE_BASE_PATH: /byetevinn/
