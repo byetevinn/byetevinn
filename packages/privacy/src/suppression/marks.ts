@@ -134,11 +134,26 @@ function directChildren(data: PublicDataset, parent: Rec, cells: readonly Cell[]
   return [];
 }
 
+function expectedChildCount(parent: Rec, parentCell: Cell): number {
+  if (parent.period.granularity === 'year') {
+    const startMonth = Number(parentCell.start.slice(5, 7));
+    const endMonth = Number(parentCell.end.slice(5, 7));
+    return endMonth >= startMonth ? endMonth - startMonth + 1 : 0;
+  }
+  if (parent.period.granularity === 'history') {
+    const startYear = Number(parentCell.start.slice(0, 4));
+    const endYear = Number(parentCell.end.slice(0, 4));
+    return endYear >= startYear ? endYear - startYear + 1 : 0;
+  }
+  return 0;
+}
+
 /**
  * A parent aggregate (year/history) with suppressed children is safe to publish only when:
- * 1) every overlapping suppressed period is accounted for by at least 2 suppressed direct children,
- * 2) no non-child suppressed period straddles a published child, and
- * 3) the combined suppressed remainder has at least `minCount` contributors (or count sum).
+ * 1) direct children form a complete disjoint partition of the parent with `metrics[id]` defined,
+ * 2) at least 2 direct children are suppressed,
+ * 3) no non-child period straddles a suppressed/published boundary, and
+ * 4) distinct contributors (or non-null counts over disjoint children) reach `minCount`.
  */
 function isSafeParentAggregate(
   data: PublicDataset,
@@ -149,26 +164,42 @@ function isSafeParentAggregate(
   policy: ResolvedPolicy,
   evidence?: SuppressionEvidence,
 ): boolean {
+  if (!ADDITIVE_SET.has(id)) return false;
   const rec = data.periods[parentIdx]!;
+  const parentCell = cells[parentIdx]!;
   const children = directChildren(data, rec, cells);
-  if (children.length === 0) return false;
-  const suppressedChildren = children.filter(
-    (idx) => data.periods[idx]!.metrics[id] !== undefined && marks.has(mark(cells[idx]!.key, id)),
-  );
+  const expected = expectedChildCount(rec, parentCell);
+  if (expected === 0 || children.length !== expected) return false;
+  if (children.some((idx) => data.periods[idx]!.metrics[id] === undefined)) return false;
+  const childSet = new Set(children);
+  const suppressedChildren = children.filter((idx) => marks.has(mark(cells[idx]!.key, id)));
   if (suppressedChildren.length < 2) return false;
+  for (let j = 0; j < data.periods.length; j++) {
+    if (j === parentIdx || childSet.has(j)) continue;
+    if (data.periods[j]!.metrics[id] === undefined) continue;
+    if (!overlaps(parentCell, cells[j]!) || strictlyInside(parentCell, cells[j]!)) continue;
+    if (marks.has(mark(cells[j]!.key, id))) {
+      const covered = suppressedChildren.some((cIdx) => strictlyInside(cells[j]!, cells[cIdx]!));
+      if (!covered) return false;
+    } else if (suppressedChildren.some((cIdx) => overlaps(cells[j]!, cells[cIdx]!))) {
+      return false;
+    }
+  }
   if (CODE_VOLUME_METRICS.has(id) && !data.synthetic) {
     if (!evidence?.contributors) return false;
-    const contribSum = suppressedChildren.reduce(
-      (sum, idx) => sum + (evidence.contributors!.get(mark(cells[idx]!.key, id)) ?? 0),
-      0,
-    );
+    let contribSum = 0;
+    for (const idx of suppressedChildren) {
+      const c = evidence.contributors.get(mark(cells[idx]!.key, id));
+      if (c === undefined) return false;
+      contribSum += c;
+    }
     return contribSum >= policy.minCount;
   }
-  const valSum = suppressedChildren.reduce(
-    (sum, idx) => sum + Math.abs(data.periods[idx]!.metrics[id]?.value ?? 0),
-    0,
-  );
-  return valSum >= policy.minCount;
+  const vals = suppressedChildren.map((idx) => data.periods[idx]!.metrics[id]?.value ?? null);
+  if (vals.every((v) => v !== null)) {
+    return vals.reduce<number>((sum, v) => sum + Math.abs(v!), 0) >= policy.minCount;
+  }
+  return suppressedChildren.length >= policy.minCount;
 }
 
 /** One propagation pass; returns true when something was added. */
@@ -218,8 +249,7 @@ export function propagate(
       if (
         rec.metrics[id] === undefined ||
         marks.has(mark(cells[i]!.key, id)) ||
-        isExemptFromSmallCountSuppression(id, policy) ||
-        !ADDITIVE_SET.has(id)
+        isExemptFromSmallCountSuppression(id, policy)
       )
         continue;
       const exposed = data.periods.some((other, j) => {

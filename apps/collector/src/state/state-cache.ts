@@ -13,6 +13,7 @@ import {
 import {
   canonical,
   createMemoryFs,
+  StateError,
   stateFiles,
   ymOf,
   type Delta,
@@ -29,24 +30,33 @@ import {
   CODE_FILTER_VERSION,
   isCurrentCf2Code,
 } from '../collectors/github/filters.js';
-import { QUEUE_PATH } from '../pipeline/code-enrichment-queue.js';
+import { QUEUE_PATH, QueueSchema } from '../pipeline/code-enrichment-queue.js';
 
 const CACHE = 'indexes/day-state.json';
 const LAYOUT = 3;
 
-async function loadExcludedMergeShas(fs: StateFs): Promise<Set<string>> {
+async function loadExcludedMergeShas(fs: StateFs): Promise<{ shas: Set<string>; hash: string }> {
   const raw = await fs.read(QUEUE_PATH);
-  if (!raw) return new Set();
+  if (raw === null) return { shas: new Set(), hash: 'none' };
+  let json: unknown;
   try {
-    const gaps = (JSON.parse(raw) as { gaps?: Record<string, { status?: string }> }).gaps ?? {};
-    return new Set(
-      Object.entries(gaps)
-        .filter(([, e]) => e?.status === 'merge-excluded')
-        .map(([sha]) => sha.toLowerCase()),
-    );
+    json = JSON.parse(raw);
   } catch {
-    return new Set();
+    throw new StateError('STATE_CORRUPT', 'code-enrichment queue unreadable');
   }
+  const parsed = QueueSchema.safeParse(json);
+  if (!parsed.success) {
+    throw new StateError('STATE_CORRUPT', 'code-enrichment queue schema/version incompatible');
+  }
+  const shas = new Set(
+    Object.entries(parsed.data.gaps)
+      .filter(([, e]) => e.status === 'merge-excluded')
+      .map(([sha]) => sha.toLowerCase()),
+  );
+  const hash = createHash('sha256')
+    .update(canonical([...shas].sort()))
+    .digest('hex');
+  return { shas, hash };
 }
 
 /** Private digest of the disclosure allowlist: the list itself never reaches the public dataset. */
@@ -72,6 +82,7 @@ interface Cache {
   generation: number;
   methodologyVersion: string;
   codeFilterRevision?: string;
+  mergeExcludedHash?: string;
   fingerprint: string;
   days: Array<[string, unknown]>;
 }
@@ -105,6 +116,7 @@ export async function loadDayState(
   delta: readonly Delta[],
   eventFilter?: (e: EventLike) => boolean,
   aggregateOpts?: AggregateOptions,
+  mergeExcludedHash = 'none',
 ): Promise<{ state: DayState; rebuilt: boolean }> {
   const raw = await fs.read(CACHE);
   let cache: Cache | null = null;
@@ -119,6 +131,7 @@ export async function loadDayState(
     cache.generation === baseGeneration &&
     cache.methodologyVersion === methodologyVersion &&
     cache.codeFilterRevision === CODE_FILTER_REVISION &&
+    cache.mergeExcludedHash === mergeExcludedHash &&
     cache.fingerprint === fingerprint;
   let state: DayState;
   let rebuilt = false;
@@ -158,6 +171,7 @@ export async function loadDayState(
     generation: store.manifest().generation,
     methodologyVersion,
     codeFilterRevision: CODE_FILTER_REVISION,
+    mergeExcludedHash,
     fingerprint,
     days: [...state.entries()],
   };
@@ -191,7 +205,7 @@ export async function loadPipelineDayState(
     : undefined;
   const fingerprint = authFingerprint(cfg.authorization, cfg.authorized, effectivePolicy);
   const filter = accountEventFilter(effectivePolicy);
-  const excludedMergeShas = await loadExcludedMergeShas(fs);
+  const { shas: excludedMergeShas, hash: mergeExcludedHash } = await loadExcludedMergeShas(fs);
   const aggregateOpts: AggregateOptions = {
     excludedMergeShas,
     ...(cfg.synthetic
@@ -212,6 +226,7 @@ export async function loadPipelineDayState(
     deltas,
     filter,
     aggregateOpts,
+    mergeExcludedHash,
   );
   const all = await store.loadEvents();
   const hasAccountDisclosed = [...cfg.authorization.disclose].some((k) => k.startsWith('account:'));

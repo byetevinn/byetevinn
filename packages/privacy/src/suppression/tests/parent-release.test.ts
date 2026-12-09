@@ -19,37 +19,18 @@ function realDataset(periods: object[]) {
 const obs = (value: number) => ({ status: 'observed', value });
 const part = (value: number) => ({ status: 'partial', value });
 
-describe('RN12: safe parent aggregate release & non-additive streaks', () => {
-  it('releases a year when >= 2 suppressed months have combined remainder >= minCount, and blocks 1 suppressed month', () => {
-    const months2024 = [
-      {
-        period: { granularity: 'month', month: '2024-01' },
-        state: 'complete',
-        metrics: { activeDays: obs(2), longestStreak: obs(2) },
-      },
-      {
-        period: { granularity: 'month', month: '2024-02' },
-        state: 'complete',
-        metrics: { activeDays: obs(3), longestStreak: obs(3) },
-      },
-      ...Array.from({ length: 10 }, (_, i) => ({
-        period: { granularity: 'month', month: `2024-${String(i + 3).padStart(2, '0')}` },
-        state: 'complete',
-        metrics: { activeDays: obs(10), longestStreak: obs(6) },
-      })),
-    ];
-    const months2025 = [
-      {
-        period: { granularity: 'month', month: '2025-01' },
-        state: 'complete',
-        metrics: { activeDays: obs(4), longestStreak: obs(4) },
-      },
-      ...Array.from({ length: 11 }, (_, i) => ({
-        period: { granularity: 'month', month: `2025-${String(i + 2).padStart(2, '0')}` },
-        state: 'complete',
-        metrics: { activeDays: obs(10), longestStreak: obs(6) },
-      })),
-    ];
+const monthsOf = (year: number, overrides: Record<number, number>) =>
+  Array.from({ length: 12 }, (_, i) => ({
+    period: { granularity: 'month', month: `${year}-${String(i + 1).padStart(2, '0')}` },
+    state: 'complete',
+    metrics: {
+      activeDays: obs(overrides[i + 1] ?? 10),
+      longestStreak: obs((overrides[i + 1] ?? 10) >= 5 ? 6 : 2),
+    },
+  }));
+
+describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => {
+  it('releases a year when >= 2 suppressed months have remainder >= minCount, blocks 1 month, < minCount, and non-additive streaks', () => {
     const d = realDataset([
       {
         period: { granularity: 'history', from: '2024-01-01' },
@@ -66,30 +47,116 @@ describe('RN12: safe parent aggregate release & non-additive streaks', () => {
         state: 'complete',
         metrics: { activeDays: obs(114), longestStreak: obs(6) },
       },
-      ...months2024,
-      ...months2025,
+      ...monthsOf(2024, { 1: 2, 2: 3 }), // sum = 5 >= 5 -> safe
+      ...monthsOf(2025, { 1: 4 }), // single suppressed month -> unsafe
     ]);
     const out = publishDataset(d, AUTH, {
       previous: 'first-publication',
       policy: { minCount: 5, ownCountsAuthorized: true },
     });
     const byKey = new Map(out.periods.map((p) => [JSON.stringify(p.period), p.metrics]));
-    // 2024 has 2 suppressed months (2 + 3 = 5 >= 5) -> year:2024 is safe to publish.
     expect(byKey.get(JSON.stringify({ granularity: 'year', year: 2024 }))?.activeDays).toEqual(
       obs(105),
     );
-    // 2025 has only 1 suppressed month (4) -> year:2025 MUST stay suppressed (exact differencing risk).
     expect(byKey.get(JSON.stringify({ granularity: 'year', year: 2025 }))?.activeDays?.status).toBe(
       'suppressed',
     );
-    // Non-additive longestStreak is not suppressed by overlap with small months.
-    expect(byKey.get(JSON.stringify({ granularity: 'year', year: 2025 }))?.longestStreak).toEqual(
-      obs(6),
-    );
-    // History has only 1 suppressed year (2025) -> history activeDays MUST stay suppressed.
+    // Streaks are NOT exempt from overlap propagation.
+    expect(
+      byKey.get(JSON.stringify({ granularity: 'year', year: 2025 }))?.longestStreak?.status,
+    ).toBe('suppressed');
+    // History has only 1 suppressed year (2025) -> stays suppressed.
     expect(
       byKey.get(JSON.stringify({ granularity: 'history', from: '2024-01-01' }))?.activeDays?.status,
     ).toBe('suppressed');
+  });
+
+  it('blocks parent release when a custom/rolling window straddles a suppressed month or remainder < minCount', () => {
+    const d = realDataset([
+      {
+        period: { granularity: 'year', year: 2024 },
+        state: 'complete',
+        metrics: { activeDays: obs(103) },
+      },
+      ...monthsOf(2024, { 1: 1, 2: 2 }), // sum = 3 < 5 -> unsafe
+      {
+        period: { granularity: 'year', year: 2025 },
+        state: 'complete',
+        metrics: { activeDays: obs(105) },
+      },
+      ...monthsOf(2025, { 1: 2, 2: 3 }), // sum = 5 >= 5, BUT straddled by custom window below
+      {
+        period: { granularity: 'custom', from: '2025-02-15', to: '2025-03-15' },
+        state: 'complete',
+        metrics: { activeDays: obs(12) },
+      },
+    ]);
+    const out = publishDataset(d, AUTH, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    const byKey = new Map(out.periods.map((p) => [JSON.stringify(p.period), p.metrics]));
+    expect(byKey.get(JSON.stringify({ granularity: 'year', year: 2024 }))?.activeDays?.status).toBe(
+      'suppressed',
+    );
+    expect(byKey.get(JSON.stringify({ granularity: 'year', year: 2025 }))?.activeDays?.status).toBe(
+      'suppressed',
+    );
+  });
+
+  it('requires distinct contributors >= minCount for code-volume parent release', () => {
+    const codeMonths = Array.from({ length: 12 }, (_, i) => ({
+      period: { granularity: 'month', month: `2024-${String(i + 1).padStart(2, '0')}` },
+      state: 'complete',
+      metrics: { linesAdded: obs(100) },
+    }));
+    const d = realDataset([
+      {
+        period: { granularity: 'year', year: 2024 },
+        state: 'complete',
+        metrics: { linesAdded: obs(1200) },
+      },
+      ...codeMonths,
+    ]);
+    const contributors = new Map<string, number>([['year:2024|linesAdded', 50]]);
+    for (let i = 1; i <= 12; i++) {
+      const m = `month:2024-${String(i).padStart(2, '0')}|linesAdded`;
+      contributors.set(m, i <= 2 ? 3 : 10); // 2 suppressed months with 3 + 3 = 6 >= 5 contributors
+    }
+    const safe = publishDataset(d, AUTH, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true },
+      evidence: { contributors },
+    });
+    expect(safe.periods[0]!.metrics.linesAdded).toEqual(obs(1200));
+
+    // Without evidence, code-volume parent must stay suppressed (fail-closed).
+    const noEv = publishDataset(d, AUTH, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    expect(noEv.periods[0]!.metrics.linesAdded?.status).toBe('suppressed');
+  });
+
+  it('F2: re-evaluates ApprovedDataset when presented under a different/stricter policy', () => {
+    const d = realDataset([
+      {
+        period: { granularity: 'month', month: '2025-05' },
+        state: 'complete',
+        metrics: { commitsObserved: obs(3) },
+      },
+    ]);
+    const approved = publishDataset(d, AUTH, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    expect(approved.periods[0]!.metrics.commitsObserved).toEqual(obs(3));
+    // Re-presenting the ApprovedDataset without ownCountsAuthorized MUST suppress the count of 3.
+    const restricted = publishDataset(approved, AUTH, {
+      previous: approved,
+      policy: { minCount: 5, ownCountsAuthorized: false },
+    });
+    expect(restricted.periods[0]!.metrics.commitsObserved?.status).toBe('suppressed');
   });
 
   it('suppresses activeDays instead of holding 0 when commitsObserved > 0', () => {
