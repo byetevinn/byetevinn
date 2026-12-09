@@ -6,6 +6,7 @@ const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const EXPECTED_MILESTONES: Record<string, number> = {
   'v0.7.0': 2,
   'v0.7.1': 7,
+  'v0.7.2': 8,
   'v0.8.0': 3,
   'v0.9.0': 4,
   'v1.0.0-rc.1': 5,

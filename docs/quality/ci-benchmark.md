@@ -58,3 +58,4 @@ Medições locais observadas:
 - Amostras remotas de `FAST` (`n=1`, 39s) e `STANDARD` (`n=1`, 2m39s) comprovam o funcionamento proporcional ponta a ponta, mas são insuficientes para P50/P95 estatísticos; percentis por classe serão calculados após >= 5 execuções naturais.
 - Em conta pessoal do GitHub sem _required workflows_ organizacionais, alterações em `.github/workflows/**` exigem `FULL` e revisão explícita do mantenedor/orquestração.
 - Sem acesso a billing, não há afirmação de economia faturável; comparações distinguem wall-clock do job mais longo versus soma de minutos de runners.
+- Na `v0.7.2`, o reuso cruzado `PR -> main` e o cache local seletivo de resultado foram desativados por segurança (preservando o cache de dependências `pnpm` e a execução proporcional `FAST`/`STANDARD`/`FULL` na `main`); economia local (`2.26s` / `21.17s`) permanece comprovada e amostras pós-merge serão acumuladas naturalmente durante a A20.

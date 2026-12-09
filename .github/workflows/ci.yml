@@ -1,18 +1,27 @@
 name: ci
 
-# CI de PRs e da main. Sem secrets de coleta e com permissões mínimas (ADR 0005).
+# CI de PRs e da main. Sem secrets de coleta e com permissões mínimas (ADR 0005 / R01–R04 / A01–A05).
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      full_checkpoint:
+        description: 'Executar checkpoint FULL na main'
+        type: boolean
+        default: true
+  schedule:
+    - cron: '17 6 * * *'
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   classify:
@@ -27,6 +36,11 @@ jobs:
       run_node22: ${{ steps.cls.outputs.run_node22 }}
       node_matrix: ${{ steps.cls.outputs.node_matrix }}
       affected: ${{ steps.cls.outputs.affected }}
+      base_sha: ${{ steps.cls.outputs.base_sha }}
+      tested_sha: ${{ steps.cls.outputs.tested_sha }}
+      tested_tree_sha: ${{ steps.cls.outputs.tested_tree_sha }}
+      policy_revision: ${{ steps.cls.outputs.policy_revision }}
+      no_change_skip: ${{ steps.cls.outputs.no_change_skip }}
       plan: ${{ steps.cls.outputs.plan }}
       plan_digest: ${{ steps.cls.outputs.plan_digest }}
     steps:
@@ -44,12 +58,23 @@ jobs:
         with:
           node-version: 24
       - id: cls
+        name: Classify repository changes
         env:
           IS_DRAFT: ${{ github.event.pull_request.draft || false }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_TESTED_SHA: ${{ github.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          CI_BASE_REF: ${{ github.event.pull_request.base.ref || github.ref_name }}
+          CI_POLICY_REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "::error::Checkpoint manual permitido apenas na branch main." >&2
+            exit 1
+          fi
           if [ "$IS_DRAFT" = "true" ]; then
             echo "mode=governance" >> "$GITHUB_OUTPUT"
             echo "profile=DRAFT" >> "$GITHUB_OUTPUT"
@@ -58,10 +83,19 @@ jobs:
             echo "run_node22=false" >> "$GITHUB_OUTPUT"
             echo "node_matrix=[24]" >> "$GITHUB_OUTPUT"
             echo "affected=" >> "$GITHUB_OUTPUT"
+            echo "base_sha=$CI_BASE_SHA" >> "$GITHUB_OUTPUT"
+            echo "tested_sha=$CI_TESTED_SHA" >> "$GITHUB_OUTPUT"
+            echo "tested_tree_sha=" >> "$GITHUB_OUTPUT"
+            echo "policy_revision=$CI_POLICY_REVISION" >> "$GITHUB_OUTPUT"
+            echo "no_change_skip=false" >> "$GITHUB_OUTPUT"
             echo "plan=" >> "$GITHUB_OUTPUT"
             echo "plan_digest=" >> "$GITHUB_OUTPUT"
             echo "PR em rascunho (draft): jobs pesados dispensados até ready_for_review." >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$EVENT_NAME" = "pull_request" ] && [ -f ".base-ci/scripts/checks/classify-ci.ts" ]; then
+          elif [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ ! -f ".base-ci/scripts/checks/classify-ci.ts" ]; then
+              echo "::error::Missing trusted .base-ci/scripts/checks/classify-ci.ts (silent candidate fallback disabled)." >&2
+              exit 1
+            fi
             node --experimental-strip-types .base-ci/scripts/checks/classify-ci.ts --root=.
           else
             node --experimental-strip-types scripts/checks/classify-ci.ts
@@ -70,7 +104,7 @@ jobs:
   check:
     name: check (node ${{ matrix.node }})
     needs: classify
-    if: github.event.pull_request.draft != true
+    if: github.event.pull_request.draft != true && needs.classify.outputs.no_change_skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -78,8 +112,10 @@ jobs:
       matrix:
         node: ${{ fromJson(needs.classify.outputs.node_matrix) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout tested SHA and verify tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.classify.outputs.tested_sha || github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -88,35 +124,55 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - if: needs.classify.outputs.profile == 'FAST'
+        name: Run pnpm check:changed
         env:
           BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
+          EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_SHA: ${{ needs.classify.outputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_TESTED_TREE_SHA: ${{ needs.classify.outputs.tested_tree_sha }}
         run: pnpm check:changed
       - if: needs.classify.outputs.profile == 'STANDARD' && matrix.node == 24
+        name: Run pnpm check:affected
         env:
           BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
+          EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_SHA: ${{ needs.classify.outputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_TESTED_TREE_SHA: ${{ needs.classify.outputs.tested_tree_sha }}
         run: pnpm check:affected
       - if: needs.classify.outputs.profile == 'STANDARD' && matrix.node == 22
+        name: Run pnpm test:affected
         env:
           BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
+          EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_SHA: ${{ needs.classify.outputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_TESTED_TREE_SHA: ${{ needs.classify.outputs.tested_tree_sha }}
         run: pnpm test:affected
       - if: needs.classify.outputs.profile == 'FULL'
+        name: Run pnpm check:full
+        env:
+          BYETEVINN_CI_PLAN_JSON: ${{ needs.classify.outputs.plan }}
+          EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_SHA: ${{ needs.classify.outputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_TESTED_TREE_SHA: ${{ needs.classify.outputs.tested_tree_sha }}
         run: pnpm check:full
 
-  # Smoke visual focado (dados sintéticos de prévia): todas as áreas, EN/PT-BR, claro/escuro, 5 larguras,
-  # sem overflow e contraste WCAG AA automatizado. Em PRs estritamente de governança, valida o roadmap offline.
   e2e:
     name: e2e (dashboard smoke)
     needs: classify
-    if: github.event.pull_request.draft != true && (needs.classify.outputs.run_e2e == 'true' || needs.classify.outputs.profile == 'FULL')
-    # Imagem oficial Playwright 1.65.2 (Ubuntu 24.04 Noble) fixada por digest: elimina APT repetitivo.
-    # Fallback documentado em docs/quality/ci-benchmark.md caso a imagem oficial fique indisponível.
+    if: github.event.pull_request.draft != true && needs.classify.outputs.no_change_skip != 'true' && (needs.classify.outputs.run_e2e == 'true' || needs.classify.outputs.profile == 'FULL')
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout tested SHA and verify tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.classify.outputs.tested_sha || github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -124,14 +180,17 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      - name: Run pnpm build (fixture)
+        run: pnpm build
         env:
           VITE_PREVIEW_FIXTURE: 'true'
       - if: needs.classify.outputs.e2e_suite == 'smoke'
+        name: Run pnpm test:e2e:affected
         run: pnpm --filter @byetevinn/dashboard test:e2e:affected
         env:
           CI: 'true'
       - if: needs.classify.outputs.e2e_suite != 'smoke'
+        name: Run pnpm test:e2e
         run: pnpm --filter @byetevinn/dashboard test:e2e
         env:
           CI: 'true'
@@ -139,7 +198,7 @@ jobs:
   gate:
     name: gate
     needs: [classify, check, e2e]
-    if: always()
+    if: always() && needs.classify.outputs.no_change_skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -168,10 +227,18 @@ jobs:
           E2E_RESULT: ${{ needs.e2e.result }}
           RUN_E2E: ${{ needs.classify.outputs.run_e2e }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ needs.classify.outputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          TESTED_SHA: ${{ needs.classify.outputs.tested_sha || github.sha }}
+          TESTED_TREE_SHA: ${{ needs.classify.outputs.tested_tree_sha }}
+          POLICY_REVISION: ${{ needs.classify.outputs.policy_revision }}
           IS_EXTERNAL_PR: ${{ github.event.pull_request.head.repo.fork || false }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$EVENT_NAME" = "pull_request" ] && [ -f ".base-ci/scripts/checks/ci-gate.ts" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ ! -f ".base-ci/scripts/checks/ci-gate.ts" ]; then
+              echo "::error::Missing trusted .base-ci/scripts/checks/ci-gate.ts (silent candidate fallback disabled)." >&2
+              exit 1
+            fi
             node --experimental-strip-types .base-ci/scripts/checks/ci-gate.ts
           else
             node --experimental-strip-types scripts/checks/ci-gate.ts

@@ -1,7 +1,9 @@
 import {
   computePlanDigest,
+  type CiEventName,
   type ClassificationPlan,
   type CiProfile,
+  type E2eSuite,
   type LegacyCiMode,
 } from './ci-plan.ts';
 import { computeAffectedWorkspaces, type WorkspaceGraph } from './workspace-graph.ts';
@@ -27,14 +29,16 @@ const TRUST_SURFACE_PATTERNS: readonly RegExp[] = [
   /^\.github\/workflows\//,
   /^\.husky\//,
   /^scripts\/checks\/(?:classify-ci|ci-gate|check|pre-commit)\.ts$/,
-  /^scripts\/lib\/(?:ci-classifier|ci-gate|ci-git-diff|ci-plan|workspace-graph|local-evidence)\.ts$/,
+  /^scripts\/lib\/(?:ci-classifier|ci-gate|ci-git-diff|ci-plan|ci-plan-v1|ci-checkpoint|merge-guard|cd-eligibility|workspace-graph|local-evidence)\.ts$/,
+  /^scripts\/ops\/merge-guard\.ts$/,
   /^docs\/quality\/(?:ci-cd-policy|devops-01-plan)\.md$/,
 ];
 
 const CRITICAL_FULL_PATTERNS: readonly RegExp[] = [
   ...TRUST_SURFACE_PATTERNS,
   /^ops\//,
-  /^(?:pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json|tsconfig.*\.json|eslint\.config\..*|vitest\.config\..*|\.prettierrc.*|\.prettierignore|\.jscpd\.json|\.nvmrc|\.editorconfig)$/,
+  /(?:^|\/)package\.json$/,
+  /^(?:pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig.*\.json|eslint\.config\..*|vitest\.config\..*|\.prettierrc.*|\.prettierignore|\.jscpd\.json|\.nvmrc|\.editorconfig)$/,
   /^scripts\/(?:checks|lib|ops|publish|bench)\//,
   /^scripts\/tests\/(?!roadmap-v2\.test\.ts$).+\.test\.ts$/,
   /^packages\/(?:contracts|privacy|storage)\//,
@@ -60,8 +64,23 @@ const STANDARD_PREFIXES: readonly string[] = [
 export interface ClassifyMeta {
   baseSha?: string | null;
   headSha?: string | null;
+  testedSha?: string | null;
+  testedTreeSha?: string | null;
+  policyRevision?: string | null;
+  prNumber?: number | null;
+  baseRef?: string | null;
   repository?: string;
-  eventName?: string;
+  eventName?: CiEventName;
+}
+
+function uniqueSorted(values: readonly string[]): string[] {
+  return [...new Set(values)].sort();
+}
+
+function computeRequiredChecks(nodeMatrix: readonly number[], runE2e: boolean): string[] {
+  const checks = nodeMatrix.map((n) => `check (node ${n})`);
+  if (runE2e) checks.push('e2e (dashboard smoke)');
+  return uniqueSorted(checks);
 }
 
 function finalizePlan(raw: Omit<ClassificationPlan, 'planDigest'>): ClassificationPlan {
@@ -77,19 +96,28 @@ function fullPlan(
 ): ClassificationPlan {
   const allWorkspaces = graph ? [...graph.keys()].sort() : [];
   const computed = graph ? computeAffectedWorkspaces(graph, changedPaths) : null;
+  const affected = uniqueSorted(computed?.affected.length ? computed.affected : allWorkspaces);
+  const buildOrder = computed?.buildOrder.length ? computed.buildOrder : allWorkspaces;
+  const nodeMatrix = [22, 24];
   return finalizePlan({
-    schemaVersion: '1.0.0',
+    schemaVersion: '2.0.0',
     repository: meta.repository ?? 'byetevinn/byetevinn',
     eventName: meta.eventName ?? 'pull_request',
+    prNumber: meta.prNumber ?? null,
+    baseRef: meta.baseRef ?? null,
     profile: 'FULL',
     legacyMode: 'full',
     reason,
     baseSha: meta.baseSha ?? null,
     headSha: meta.headSha ?? null,
-    changedPaths,
-    affectedWorkspaces: computed?.affected.length ? computed.affected : allWorkspaces,
-    buildOrderWorkspaces: computed?.buildOrder.length ? computed.buildOrder : allWorkspaces,
-    nodeMatrix: [22, 24],
+    testedSha: meta.testedSha ?? meta.headSha ?? null,
+    testedTreeSha: meta.testedTreeSha ?? null,
+    policyRevision: meta.policyRevision ?? null,
+    changedPaths: uniqueSorted(changedPaths),
+    affectedWorkspaces: affected,
+    buildOrderWorkspaces: buildOrder,
+    nodeMatrix,
+    requiredChecks: computeRequiredChecks(nodeMatrix, true),
     runDocsChecks: true,
     runRoadmapChecks: true,
     runAffectedChecks: true,
@@ -101,8 +129,19 @@ function fullPlan(
   });
 }
 
+function resolveDashboardE2eSuite(changedPaths: readonly string[], uiAffected: boolean): E2eSuite {
+  if (!uiAffected) return 'none';
+  const requiresFullE2e = changedPaths.some(
+    (p) =>
+      p.startsWith('apps/dashboard/tests/e2e/') ||
+      p.startsWith('packages/design/') ||
+      (p.startsWith('apps/dashboard/') && !p.startsWith('apps/dashboard/src/')),
+  );
+  return requiresFullE2e ? 'full' : 'smoke';
+}
+
 /**
- * Central FAST/STANDARD/FULL classifier (DEV-03 / DEV-04).
+ * Central FAST/STANDARD/FULL classifier (DEV-03 / DEV-04 / R02).
  * Always falls back to FULL on empty/null diffs, missing workspace graph, critical paths, or unknown paths.
  */
 export function classifyChanges(
@@ -117,7 +156,7 @@ export function classifyChanges(
     return fullPlan('unavailable-workspace-graph', [...rawPaths], null, meta);
   }
 
-  const changedPaths = rawPaths.map((p) => p.replace(/\\/g, '/'));
+  const changedPaths = uniqueSorted(rawPaths.map((p) => p.replace(/\\/g, '/')));
   if (changedPaths.some((p) => p.trim().length === 0 || /[\r\n\0]/.test(p))) {
     return fullPlan('invalid-path-entry', changedPaths, graph, meta);
   }
@@ -148,19 +187,26 @@ export function classifyChanges(
 
   if (!hasStandard) {
     const governanceOnly = changedPaths.every((p) => GOVERNANCE_ALLOWLIST.some((re) => re.test(p)));
+    const nodeMatrix = [24];
     return finalizePlan({
-      schemaVersion: '1.0.0',
+      schemaVersion: '2.0.0',
       repository: meta.repository ?? 'byetevinn/byetevinn',
       eventName: meta.eventName ?? 'pull_request',
+      prNumber: meta.prNumber ?? null,
+      baseRef: meta.baseRef ?? null,
       profile: 'FAST',
       legacyMode: governanceOnly ? 'governance' : 'full',
       reason: governanceOnly ? 'governance-only' : 'docs-only',
       baseSha: meta.baseSha ?? null,
       headSha: meta.headSha ?? null,
+      testedSha: meta.testedSha ?? meta.headSha ?? null,
+      testedTreeSha: meta.testedTreeSha ?? null,
+      policyRevision: meta.policyRevision ?? null,
       changedPaths,
       affectedWorkspaces: [],
       buildOrderWorkspaces: [],
-      nodeMatrix: [24],
+      nodeMatrix,
+      requiredChecks: computeRequiredChecks(nodeMatrix, false),
       runDocsChecks: hasDocs || hasRoadmap,
       runRoadmapChecks: hasRoadmap,
       runAffectedChecks: false,
@@ -185,27 +231,35 @@ export function classifyChanges(
   const uiAffected =
     affected.includes('@byetevinn/dashboard') ||
     changedPaths.some((p) => p.startsWith('apps/dashboard/'));
+  const e2eSuite = resolveDashboardE2eSuite(changedPaths, uiAffected);
+  const nodeMatrix = [22, 24];
 
   return finalizePlan({
-    schemaVersion: '1.0.0',
+    schemaVersion: '2.0.0',
     repository: meta.repository ?? 'byetevinn/byetevinn',
     eventName: meta.eventName ?? 'pull_request',
+    prNumber: meta.prNumber ?? null,
+    baseRef: meta.baseRef ?? null,
     profile: 'STANDARD',
     legacyMode: 'full',
     reason: uiAffected ? 'standard-ui-affected' : 'standard-non-ui-affected',
     baseSha: meta.baseSha ?? null,
     headSha: meta.headSha ?? null,
+    testedSha: meta.testedSha ?? meta.headSha ?? null,
+    testedTreeSha: meta.testedTreeSha ?? null,
+    policyRevision: meta.policyRevision ?? null,
     changedPaths,
-    affectedWorkspaces: affected,
+    affectedWorkspaces: uniqueSorted(affected),
     buildOrderWorkspaces: buildOrder,
-    nodeMatrix: [22, 24],
+    nodeMatrix,
+    requiredChecks: computeRequiredChecks(nodeMatrix, uiAffected),
     runDocsChecks: hasDocs || hasRoadmap,
     runRoadmapChecks: hasRoadmap,
     runAffectedChecks: true,
     runFullSuite: false,
     runNode22: true,
     runE2e: uiAffected,
-    e2eSuite: uiAffected ? 'smoke' : 'none',
+    e2eSuite,
     trustSurfaceTouched: false,
   });
 }

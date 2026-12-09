@@ -1,7 +1,8 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { classifyRepository, type ClassificationPlan } from './classify-ci.ts';
+import { parseAndVerifyPlan } from '../lib/ci-plan.ts';
 import {
   computeInputFingerprint,
   readValidEvidence,
@@ -48,8 +49,36 @@ function runSteps(steps: Array<[string, string[]]>): void {
 
 function resolvePlan(): ClassificationPlan {
   const ciPlanRaw = process.env['BYETEVINN_CI_PLAN_JSON'];
-  if (process.env['CI'] === 'true' && ciPlanRaw && ciPlanRaw.trim() !== '') {
-    return JSON.parse(ciPlanRaw) as ClassificationPlan;
+  if (process.env['CI'] === 'true') {
+    const repository = process.env['GITHUB_REPOSITORY'] ?? 'byetevinn/byetevinn';
+    const eventName = process.env['EVENT_NAME'] ?? process.env['GITHUB_EVENT_NAME'];
+    const headSha = process.env['CI_HEAD_SHA'] ?? '';
+    const baseSha = process.env['CI_BASE_SHA'] ?? '';
+    const testedTreeSha = process.env['CI_TESTED_TREE_SHA'] || undefined;
+    const parsed = parseAndVerifyPlan(ciPlanRaw, {
+      repository,
+      ...(eventName ? { eventName } : {}),
+      headSha,
+      baseSha,
+      testedTreeSha,
+      allowLegacyV1: true,
+    });
+    if (!parsed.ok) {
+      console.error(`Plano de classificação inválido na CI: ${parsed.reason}`);
+      process.exit(1);
+    }
+    if (parsed.plan.schemaVersion === '2.0.0' && parsed.plan.testedTreeSha) {
+      const actualTree = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], {
+        encoding: 'utf8',
+      }).trim();
+      if (actualTree !== parsed.plan.testedTreeSha) {
+        console.error(
+          `Tree mismatch no checkout do job: esperado ${parsed.plan.testedTreeSha}, atual ${actualTree}`,
+        );
+        process.exit(1);
+      }
+    }
+    return parsed.plan as ClassificationPlan;
   }
   return classifyRepository({ mode: 'local-union', base: 'origin/main' });
 }
@@ -148,6 +177,13 @@ function runProportional(
     ['privacy', ['check:privacy']],
     ['workflows', ['check:workflows']],
     ['version', ['check:version']],
+    ...(plan.runDocsChecks ? ([['links', ['check:links']]] as Array<[string, string[]]>) : []),
+    ...(plan.runRoadmapChecks
+      ? ([
+          ['roadmap', ['roadmap:validate']],
+          ['roadmap:test', ['exec', 'vitest', 'run', 'scripts/tests/roadmap-v2.test.ts']],
+        ] as Array<[string, string[]]>)
+      : []),
   ]);
 }
 
@@ -168,11 +204,12 @@ if (mode === 'release') {
   process.exit(0);
 }
 
-const plan = mode === 'full' ? null : resolvePlan();
+const plan = mode === 'full' && process.env['CI'] !== 'true' ? null : resolvePlan();
 const effectiveMode = plan?.profile === 'FULL' && mode !== 'test-affected' ? 'full' : mode;
 const relevant = plan ? plan.changedPaths : [];
-const fingerprint = computeInputFingerprint(root, effectiveMode, relevant);
-const cached = readValidEvidence(root, effectiveMode, fingerprint);
+const localCacheOptIn = process.env['BYETEVINN_LOCAL_CACHE'] === '1';
+const fingerprint = localCacheOptIn ? computeInputFingerprint(root, effectiveMode, relevant) : null;
+const cached = fingerprint ? readValidEvidence(root, effectiveMode, fingerprint) : null;
 
 if (cached && fingerprint) {
   console.log(

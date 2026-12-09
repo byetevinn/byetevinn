@@ -18,6 +18,7 @@ function makeRepo(version: string, changelog: string, extraMilestoneMismatch = f
       releases: [
         { version: 'v0.7.0', milestone: extraMilestoneMismatch ? 99 : 2 },
         { version: 'v0.7.1', milestone: 7 },
+        { version: 'v0.7.2', milestone: 8 },
         { version: 'v0.8.0', milestone: 3 },
         { version: 'v0.9.0', milestone: 4 },
         { version: 'v1.0.0-rc.1', milestone: 5 },

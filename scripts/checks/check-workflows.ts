@@ -51,6 +51,7 @@ export function checkWorkflow(name: string, text: string, active: boolean): stri
   if (usesSecrets && !/BYETEVINN_[A-Z_]+_ENABLED/.test(text))
     bad('privileged workflow lacks an explicit enablement guard (BYETEVINN_*_ENABLED)');
   const isGuardedPublicWorkflow =
+    (name === '.github/workflows/ci.yml' && !usesSecrets) ||
     (name === '.github/workflows/detect-public.yml' &&
       /vars\.BYETEVINN_DETECT_ENABLED\s*==\s*'true'/.test(text) &&
       /github\.repository\s*==\s*'byetevinn\/byetevinn'/.test(text)) ||

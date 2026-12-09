@@ -1,7 +1,7 @@
 name: deploy-pages
 
-# Publica apenas o dashboard ESTÁTICO após aprovação do gate na `main` (COR-03).
-# Os dados vêm da branch `generated` em tempo de execução; sincronizações de métricas não disparam deploy.
+# Publica apenas o dashboard ESTÁTICO após aprovação do gate na `main` (COR-03 / R03 / A05).
+# Baseline = último deployment `success` em `github-pages` (diff cumulativo, build único, manifesto sem self-hash).
 on:
   workflow_run:
     workflows: ['ci']
@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  deployments: read
 
 concurrency:
   group: pages
@@ -23,78 +25,83 @@ jobs:
       github.repository == 'byetevinn/byetevinn' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_branch == 'main'))
+        github.event.workflow_run.head_branch == 'main' &&
+        (github.event.workflow_run.event == 'push' ||
+         github.event.workflow_run.event == 'workflow_dispatch' ||
+         github.event.workflow_run.event == 'schedule')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       eligible: ${{ steps.cd.outputs.eligible }}
       target_sha: ${{ steps.cd.outputs.target_sha }}
+      baseline_sha: ${{ steps.cd.outputs.baseline_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Verificar tip-of-main antes do setup
+        env:
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          MAIN_TIP=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+          if [ -z "$MAIN_TIP" ] || [ "$TARGET_SHA" != "$MAIN_TIP" ]; then
+            echo "Deploy bloqueado antes do setup: TARGET_SHA ($TARGET_SHA) != MAIN_TIP ($MAIN_TIP)." >&2
+            exit 1
+          fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Verify CD preconditions, tip-of-main, and production eligibility
+      - name: Verify cumulative CD baseline, tip-of-main, and production eligibility
         id: cd
         env:
+          PAGES_ENABLED: ${{ vars.BYETEVINN_PAGES_ENABLED }}
           EVENT_NAME: ${{ github.event_name }}
           TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          WR_RUN_ID: ${{ github.event.workflow_run.id || '' }}
+          WR_PATH: ${{ github.event.workflow_run.path || '' }}
           WR_CONCLUSION: ${{ github.event.workflow_run.conclusion || '' }}
           WR_EVENT: ${{ github.event.workflow_run.event || '' }}
           WR_BRANCH: ${{ github.event.workflow_run.head_branch || '' }}
+          WR_ATTEMPT: ${{ github.event.workflow_run.run_attempt || '' }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: |
-          MAIN_TIP=$(git ls-remote origin refs/heads/main | awk '{print $1}')
-          if [ -n "$MAIN_TIP" ] && [ "$TARGET_SHA" != "$MAIN_TIP" ]; then
-            echo "Deploy bloqueado: TARGET_SHA ($TARGET_SHA) não é o topo atual da main ($MAIN_TIP)." >&2
-            exit 1
-          fi
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            GATE_STATE=$(gh api "repos/$REPO/commits/$TARGET_SHA/check-runs" --jq '[.check_runs[] | select(.name == "gate") | .conclusion] | .[0] // ""')
-            if [ "$GATE_STATE" != "success" ]; then
-              echo "Deploy manual bloqueado: check 'gate' não aprovado no SHA $TARGET_SHA ($GATE_STATE)." >&2
-              exit 1
-            fi
-            echo "eligible=true" >> "$GITHUB_OUTPUT"
-            echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          BASE_SHA=$(git rev-parse "${TARGET_SHA}^" 2>/dev/null || echo "")
-          ELIGIBLE=$(BASE_SHA="$BASE_SHA" TARGET_SHA="$TARGET_SHA" node --experimental-strip-types -e "
-            import { isDashboardDeployEligible } from './scripts/lib/cd-eligibility.ts';
-            import { listGitChangedPaths } from './scripts/lib/ci-git-diff.ts';
-            const paths = listGitChangedPaths('range', { base: process.env.BASE_SHA, head: process.env.TARGET_SHA });
-            console.log(isDashboardDeployEligible(paths) ? 'true' : 'false');
-          ")
-          echo "eligible=$ELIGIBLE" >> "$GITHUB_OUTPUT"
-          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
-      # Build de PRODUÇÃO: sem fixtures. VITE_PREVIEW_FIXTURE nunca é definido aqui.
+        run: node --experimental-strip-types scripts/checks/check-cd.ts
       - if: steps.cd.outputs.eligible == 'true'
-        name: Build completo do workspace
-        run: pnpm build
-      - if: steps.cd.outputs.eligible == 'true'
-        name: Build estático de produção e verificação de artefato
+        name: Build único de produção, proveniência e manifesto SHA-256
         env:
           VITE_BASE_PATH: /byetevinn/
           VITE_DATA_BASE_URL: https://raw.githubusercontent.com/byetevinn/byetevinn/generated/
           VITE_APP_BUILD_SHA: ${{ steps.cd.outputs.target_sha }}
+          TARGET_SHA: ${{ steps.cd.outputs.target_sha }}
+          CI_RUN_ID: ${{ steps.cd.outputs.ci_run_id }}
+          DEPLOY_RUN_ID: ${{ github.run_id }}
         run: |
           if [ -n "${VITE_PREVIEW_FIXTURE:-}" ]; then
             echo "ERRO: VITE_PREVIEW_FIXTURE não pode estar definido em build de produção." >&2
             exit 1
           fi
-          pnpm --filter @byetevinn/dashboard build
+          pnpm build
           pnpm verify:build
-          sha256sum apps/dashboard/dist/index.html >> "$GITHUB_STEP_SUMMARY"
+          APP_VER=$(node -e "console.log(JSON.parse(require('fs').readFileSync('package.json','utf8')).version)")
+          APP_VER="$APP_VER" node -e "require('fs').writeFileSync('apps/dashboard/dist/provenance.json', JSON.stringify({version: process.env.APP_VER, sha: process.env.TARGET_SHA, ciRunId: process.env.CI_RUN_ID, deployRunId: process.env.DEPLOY_RUN_ID}, null, 2) + '\n')"
+          (cd apps/dashboard/dist && find . -type f ! -name 'artifact-manifest.sha256' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > /tmp/artifact-manifest.sha256 && sha256sum -c /tmp/artifact-manifest.sha256 > /dev/null)
+          mv /tmp/artifact-manifest.sha256 apps/dashboard/dist/artifact-manifest.sha256
+          cat apps/dashboard/dist/artifact-manifest.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.cd.outputs.eligible == 'true'
+        name: Revalidar tip-of-main antes do upload
+        env:
+          TARGET_SHA: ${{ steps.cd.outputs.target_sha }}
+        run: |
+          MAIN_TIP=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+          if [ -z "$MAIN_TIP" ] || [ "$TARGET_SHA" != "$MAIN_TIP" ]; then
+            echo "Deploy bloqueado antes do upload: TARGET_SHA ($TARGET_SHA) != MAIN_TIP ($MAIN_TIP)." >&2
+            exit 1
+          fi
       - if: steps.cd.outputs.eligible == 'true'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - if: steps.cd.outputs.eligible == 'true'
@@ -114,5 +121,15 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Revalidar tip-of-main imediatamente antes de deploy-pages
+        env:
+          TARGET_SHA: ${{ needs.build.outputs.target_sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          MAIN_TIP=$(git ls-remote "https://github.com/${REPO}.git" refs/heads/main | awk '{print $1}')
+          if [ -z "$MAIN_TIP" ] || [ "$TARGET_SHA" != "$MAIN_TIP" ]; then
+            echo "Deploy bloqueado no job deploy: TARGET_SHA ($TARGET_SHA) != MAIN_TIP ($MAIN_TIP)." >&2
+            exit 1
+          fi
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
