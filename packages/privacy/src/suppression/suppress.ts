@@ -31,7 +31,7 @@ export function applySuppression(
   const data = held.data;
   const marks = initialMarks(data, policy, previous, evidence);
   held.extra.forEach((m) => marks.add(m));
-  while (propagate(data, marks, policy, evidence)) {
+  while (propagate(data, marks, policy, evidence, previous)) {
     /* converges: marks only grow and are bounded by the cell count */
   }
   const periods = data.periods.map((rec) => {

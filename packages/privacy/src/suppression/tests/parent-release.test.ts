@@ -138,7 +138,7 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
     expect(noEv.periods[0]!.metrics.linesAdded?.status).toBe('suppressed');
   });
 
-  it('F2: re-evaluates ApprovedDataset when presented under a different/stricter policy', () => {
+  it('F2: re-evaluates ApprovedDataset when presented under a different/stricter policy or without explicit policy', () => {
     const d = realDataset([
       {
         period: { granularity: 'month', month: '2025-05' },
@@ -157,6 +157,109 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
       policy: { minCount: 5, ownCountsAuthorized: false },
     });
     expect(restricted.periods[0]!.metrics.commitsObserved?.status).toBe('suppressed');
+    // Re-presenting the exact same ApprovedDataset WITHOUT explicit policy (default policy) MUST also suppress.
+    const defaultPolicy = publishDataset(approved, AUTH, { previous: approved });
+    expect(defaultPolicy.periods[0]!.metrics.commitsObserved?.status).toBe('suppressed');
+  });
+
+  it('F1.1: blocks parent release when combining current suppressed children with previously disclosed child reveals a small count', () => {
+    const basePeriods = [
+      {
+        period: { granularity: 'year', year: 2026 },
+        state: 'partial',
+        metrics: { activeDays: part(23) },
+      },
+      {
+        period: { granularity: 'month', month: '2026-01' },
+        state: 'complete',
+        metrics: { activeDays: obs(5) },
+      },
+      {
+        period: { granularity: 'month', month: '2026-02' },
+        state: 'complete',
+        metrics: { activeDays: obs(3) },
+      },
+      {
+        period: { granularity: 'month', month: '2026-03' },
+        state: 'complete',
+        metrics: { activeDays: obs(10) },
+      },
+      {
+        period: { granularity: 'month', month: '2026-04' },
+        state: 'partial',
+        metrics: { activeDays: part(5) },
+      },
+    ];
+    const baseline = publishDataset(realDataset(basePeriods), AUTH, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    const baseByKey = new Map(baseline.periods.map((p) => [JSON.stringify(p.period), p.metrics]));
+    expect(
+      baseByKey.get(JSON.stringify({ granularity: 'month', month: '2026-01' }))?.activeDays,
+    ).toEqual(obs(5));
+    expect(
+      baseByKey.get(JSON.stringify({ granularity: 'year', year: 2026 }))?.activeDays?.status,
+    ).toBe('suppressed');
+
+    const next = publishDataset(
+      realDataset([
+        ...basePeriods,
+        {
+          period: { granularity: 'custom', from: '2026-01-01', to: '2026-01-05' },
+          state: 'complete',
+          metrics: { activeDays: obs(1) },
+        },
+      ]),
+      AUTH,
+      { previous: baseline, policy: { minCount: 5, ownCountsAuthorized: true } },
+    );
+    const nextByKey = new Map(next.periods.map((p) => [JSON.stringify(p.period), p.metrics]));
+    expect(
+      nextByKey.get(JSON.stringify({ granularity: 'month', month: '2026-01' }))?.activeDays?.status,
+    ).toBe('suppressed');
+    expect(
+      nextByKey.get(JSON.stringify({ granularity: 'year', year: 2026 }))?.activeDays?.status,
+    ).toBe('suppressed');
+  });
+
+  it('F1.1: allows parent release across snapshots when >= 2 children were never disclosed in previous', () => {
+    const periods = [
+      {
+        period: { granularity: 'year', year: 2026 },
+        state: 'partial',
+        metrics: { activeDays: part(20) },
+      },
+      {
+        period: { granularity: 'month', month: '2026-01' },
+        state: 'complete',
+        metrics: { activeDays: obs(2) },
+      },
+      {
+        period: { granularity: 'month', month: '2026-02' },
+        state: 'complete',
+        metrics: { activeDays: obs(3) },
+      },
+      {
+        period: { granularity: 'month', month: '2026-03' },
+        state: 'complete',
+        metrics: { activeDays: obs(10) },
+      },
+      {
+        period: { granularity: 'month', month: '2026-04' },
+        state: 'partial',
+        metrics: { activeDays: part(5) },
+      },
+    ];
+    const prev = publishDataset(realDataset(periods), AUTH, {
+      previous: 'first-publication',
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    const next = publishDataset(realDataset(periods), AUTH, {
+      previous: prev,
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    expect(next.periods[0]!.metrics.activeDays).toEqual(part(20));
   });
 
   it('suppresses activeDays instead of holding 0 when commitsObserved > 0', () => {
