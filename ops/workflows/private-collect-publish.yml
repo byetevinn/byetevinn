@@ -218,7 +218,15 @@ jobs:
           BYETEVINN_PUBLIC_REPO: byetevinn/byetevinn
           BYETEVINN_STATE_SERIALIZED: '1'
         run: |
+          git -C ../.private-state fetch --quiet origin main
+          git -C ../.private-state pull --ff-only --quiet origin main
           pnpm --silent exec tsx scripts/ops/writer-authority.ts check --state-dir ../.private-state --expect actions
+          guard_json=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir ../.private-state)
+          guard=$(node -e "const p=JSON.parse(process.argv[1]);if(typeof p.pending!=='boolean'||typeof p.invalidationPending!=='boolean')process.exit(1);console.log(p.pending||p.invalidationPending?'true':'false')" "$guard_json")
+          if [ "$guard" != true ]; then
+            echo "code=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           set +e
           pnpm publish:run --state ../.private-state --repo ../.generated --phase push
           code=$?

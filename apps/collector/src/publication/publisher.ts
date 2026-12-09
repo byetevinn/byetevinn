@@ -26,6 +26,7 @@ import { reuseFromRemote } from './bundle/reuse.js';
 import { buildInvalidationBundle } from './bundle/invalidate.js';
 import { sha256Hex } from './bundle/manifest.js';
 import { assertIntentMatches, beginIntent, IntentError } from './intent.js';
+import { hasConfirmedWithdrawal } from './withdrawal-confirmation.js';
 import { PublicStatusSchema, type PublicStatus } from './bundle/status.js';
 
 export type PublisherResult =
@@ -144,7 +145,12 @@ async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResul
   let last: PublisherResult = { status: 'stale-base' };
   for (let n = 0; n < attempts; n++) {
     const remote = readRemoteFiles(o.repoDir, o.branch);
-    if (withdraw && !(await mayBePublic(fs, disclosed, remote))) return { status: 'unchanged' };
+    if (withdraw && !(await mayBePublic(fs, disclosed, remote))) {
+      if (!o.dryRun && !(await hasConfirmedWithdrawal(fs))) {
+        await confirmInvalidated(fs, remoteHead(o.repoDir, o.branch), o.nowIso);
+      }
+      return { status: 'unchanged' };
+    }
     const bundle = withdraw
       ? buildInvalidationBundle({
           snapshotSha256: disclosed?.record.snapshotSha256 ?? '0'.repeat(64),
@@ -183,6 +189,9 @@ async function execute(o: PublisherOptions, fs: StateFs): Promise<PublisherResul
       }
     }
     if (o.phase === 'begin') return { status: 'pending' };
+    if (withdraw && o.phase === 'push' && (await hasConfirmedWithdrawal(fs))) {
+      return { status: 'stale-base' };
+    }
 
     const r = publishBundle(publishArgs(o, bundle, false));
     if (r.status === 'published') {
@@ -224,7 +233,7 @@ async function alreadyPublic(
   const rec = (await tolerant(() => readDisclosure(fs)))?.record;
   const manifest = sha256Hex(bundle.files.get('data/manifest.json')!);
   const recorded = withdraw
-    ? rec?.state === 'invalidated'
+    ? await hasConfirmedWithdrawal(fs)
     : rec?.state === 'disclosed' && rec.manifestSha256 === manifest;
   if (recorded) return { status: 'unchanged' };
   if (o.dryRun) return { status: 'unchanged' };

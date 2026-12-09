@@ -24,7 +24,12 @@ fi
 export BYETEVINN_STATE_SERIALIZED=1
 
 # F3: enforce pinned 40-hex operational SHA and clean checkout before any collection or state write.
+PINNED_SHA="${1:-}"
 CODE_SHA="${BYETEVINN_CODE_SHA:-}"
+if [[ -n "$PINNED_SHA" && "$CODE_SHA" != "$PINNED_SHA" ]]; then
+  echo "BLOCKED: service pin differs from configured SHA" >&2
+  exit 3
+fi
 if ! [[ "$CODE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
   echo "BLOCKED: BYETEVINN_CODE_SHA must be a 40-hex immutable SHA" >&2
   exit 3
@@ -128,10 +133,16 @@ stage_and_commit_state() {
   fi
 }
 
-# A: pull remote private state (source of truth) and verify active global WSL writer authority.
-if [[ -d "$STATE_DIR/.git" ]]; then
-  git -C "$STATE_DIR" fetch --quiet origin main
-  git -C "$STATE_DIR" pull --ff-only --quiet origin main
+# A: real publication always uses the private Git main as the remote authority.
+if [[ ! -d "$STATE_DIR/.git" ]] || [[ "$(git -C "$STATE_DIR" symbolic-ref --short HEAD)" != main ]]; then
+  echo "BLOCKED: private state must be a Git main checkout" >&2
+  exit 3
+fi
+git -C "$STATE_DIR" fetch --quiet origin main
+git -C "$STATE_DIR" pull --ff-only --quiet origin main
+if [[ "$(git -C "$STATE_DIR" rev-parse HEAD)" != "$(git -C "$STATE_DIR" rev-parse origin/main)" ]]; then
+  echo "BLOCKED: private state requires reconciliation with remote" >&2
+  exit 3
 fi
 pnpm --silent exec tsx scripts/ops/writer-authority.ts check --state-dir "$STATE_DIR" --expect wsl
 
@@ -208,8 +219,14 @@ if [[ "$NEEDS_PUBLISH" == "true" && "${BYETEVINN_PUBLISH_ENABLED:-0}" == "1" && 
     git -C "$STATE_DIR" pull --ff-only --quiet origin main
   fi
   pnpm --silent exec tsx scripts/ops/writer-authority.ts check --state-dir "$STATE_DIR" --expect wsl
-  pnpm --silent publish:run --state "$STATE_DIR" --repo "$PUBLIC_DIR" --phase push
-  stage_and_commit_state "chore(state): registrar divulgação (wsl)"
+  # A begin may recover an already verified publication, including a withdrawal with no baseline.
+  # Never execute a push phase unless the remotely persisted intent/withdrawal still protects it.
+  PUB_GUARD=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir "$STATE_DIR")
+  HAS_GUARD=$(node -e 'const p=JSON.parse(process.argv[1]);if(typeof p.pending!=="boolean"||typeof p.invalidationPending!=="boolean")process.exit(1);console.log(p.pending||p.invalidationPending?"true":"false")' "$PUB_GUARD")
+  if [[ "$HAS_GUARD" == true ]]; then
+    pnpm --silent publish:run --state "$STATE_DIR" --repo "$PUBLIC_DIR" --phase push
+    stage_and_commit_state "chore(state): registrar divulgação (wsl)"
+  fi
 fi
 
 exit "$SYNC_EXIT"

@@ -10,7 +10,7 @@ Environment=PATH=__EXEC_PATH__
 Environment=BYETEVINN_REPO_DIR=__REPO_DIR__
 Environment=BYETEVINN_CODE_SHA=__CODE_SHA__
 EnvironmentFile=__ENV_FILE__
-ExecStart=__REPO_DIR__/ops/wsl/run-sync.sh
+ExecStart=__REPO_DIR__/ops/wsl/run-sync.sh __CODE_SHA__
 TimeoutStartSec=240
 StandardOutput=journal
 StandardError=journal

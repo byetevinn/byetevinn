@@ -21,9 +21,15 @@ if ! flock -n 9; then
 fi
 
 sync_remote() {
-  if [[ -d "$STATE_DIR/.git" ]]; then
-    git -C "$STATE_DIR" fetch --quiet origin main
-    git -C "$STATE_DIR" pull --ff-only --quiet origin main
+  if [[ ! -d "$STATE_DIR/.git" ]] || [[ "$(git -C "$STATE_DIR" symbolic-ref --short HEAD)" != main ]]; then
+    echo "BLOCKED: private state must be a Git main checkout" >&2
+    exit 3
+  fi
+  git -C "$STATE_DIR" fetch --quiet origin main
+  git -C "$STATE_DIR" pull --ff-only --quiet origin main
+  if [[ "$(git -C "$STATE_DIR" rev-parse HEAD)" != "$(git -C "$STATE_DIR" rev-parse origin/main)" ]]; then
+    echo "BLOCKED: private state requires reconciliation with remote" >&2
+    exit 3
   fi
 }
 

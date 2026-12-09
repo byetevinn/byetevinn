@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { syntheticDataset } from '@byetevinn/contracts/fixtures';
-import { openStateFs } from '@byetevinn/storage';
+import { openStateFs, withStateLock } from '@byetevinn/storage';
+import { confirmInvalidated } from '../../apps/collector/src/publication/disclosure.js';
 import { writeWriterAuthority } from '../ops/writer-authority.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -179,22 +180,8 @@ describe('A20.07 (#249): real SQLite StateFs, authority TOCTOU, status-only, and
 
       // Once withdrawal is confirmed (disclosed.record.state === 'invalidated'), transfer succeeds.
       const fs3 = openStateFs(localA, { BYETEVINN_STATE_BACKEND: 'sqlite' });
-      await fs3.writeAtomic(
-        'published/disclosed.json',
-        JSON.stringify({
-          record: {
-            version: 1,
-            sequence: 1,
-            snapshotSha256: HEX,
-            manifestSha256: HEX,
-            authorizationHash: HEX,
-            methodologyVersion: '1.0.0',
-            at: '2026-12-09T20:01:00Z',
-            commit: SHA1,
-            state: 'invalidated',
-          },
-          dataset: syntheticDataset(),
-        }),
+      await withStateLock(fs3, 'test', Date.now, (locked) =>
+        confirmInvalidated(locked, SHA1, '2026-12-09T20:01:00Z'),
       );
       await fs3.close?.();
       const transferred = await writeWriterAuthority(

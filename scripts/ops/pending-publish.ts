@@ -4,6 +4,8 @@ import { parseArgs } from 'node:util';
 import { PublicDatasetSchema, type PublicDataset } from '../../packages/contracts/src/index.js';
 import { contentHashes } from '../../packages/metrics/src/index.js';
 import { openStateFs, type StateFs } from '../../packages/storage/src/index.js';
+import { readInvalidation } from '../../apps/collector/src/publication/disclosure.js';
+import { hasConfirmedWithdrawal } from '../../apps/collector/src/publication/withdrawal-confirmation.js';
 
 export interface PublicationStatus {
   pending: boolean;
@@ -56,7 +58,7 @@ export async function inspectPublicationState(stateDir: string): Promise<Publica
     ]);
     const pending = pendingRaw !== null;
     if (pendingRaw !== null) parseJsonStrict(pendingRaw, 'pending');
-    if (invRaw !== null) parseJsonStrict(invRaw, 'invalidation');
+    const invalidation = invRaw !== null ? await readInvalidation(fs) : null;
 
     const disclosedObj =
       disclosedRaw !== null
@@ -74,13 +76,22 @@ export async function inspectPublicationState(stateDir: string): Promise<Publica
       throw new Error('publication-state-corrupt:disclosed-record');
     }
 
-    const invalidationPending = invRaw !== null && disclosedState !== 'invalidated';
+    const invalidationPending = invalidation !== null && !(await hasConfirmedWithdrawal(fs));
 
     let contentChanged = false;
     if (approvedRaw !== null) {
       const approved = PublicDatasetSchema.safeParse(parseJsonStrict(approvedRaw, 'approved'));
       if (!approved.success) throw new Error('publication-state-corrupt:approved');
-      if (disclosedObj === null || disclosedState === 'invalidated') {
+      const heldByWithdrawal =
+        invalidation !== null &&
+        Date.parse(approved.data.generatedAt) <= Date.parse(invalidation.at);
+      if (heldByWithdrawal) {
+        contentChanged = false;
+      } else if (
+        disclosedObj === null ||
+        disclosedState === 'invalidated' ||
+        invalidation !== null
+      ) {
         contentChanged = true;
       } else {
         const discDs = PublicDatasetSchema.safeParse(disclosedObj.dataset);

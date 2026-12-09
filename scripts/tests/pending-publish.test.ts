@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { syntheticDataset } from '@byetevinn/contracts/fixtures';
-import { openStateFs } from '@byetevinn/storage';
+import { openStateFs, withStateLock } from '@byetevinn/storage';
+import { confirmInvalidated } from '../../apps/collector/src/publication/disclosure.js';
 import { hasPendingPublication, inspectPublicationState } from '../ops/pending-publish.js';
 
 const HEX = 'a'.repeat(64);
@@ -97,7 +98,9 @@ describe('F2: inspectPublicationState & hasPendingPublication (real SQLite)', ()
       // Once disclosed.record.state === 'invalidated' and approved removed -> withdrawal complete.
       const fs6 = openStateFs(dir, { BYETEVINN_STATE_BACKEND: 'sqlite' });
       await fs6.remove('published/approved.json');
-      await fs6.writeAtomic('published/disclosed.json', makeDisclosedEnvelope(base, 'invalidated'));
+      await withStateLock(fs6, 'test', Date.now, (locked) =>
+        confirmInvalidated(locked, SHA1, '2026-12-09T12:06:00Z'),
+      );
       await fs6.close?.();
       expect((await inspectPublicationState(dir)).invalidationPending).toBe(false);
       expect((await inspectPublicationState(dir)).needsPublish).toBe(false);

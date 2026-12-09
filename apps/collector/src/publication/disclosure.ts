@@ -8,6 +8,7 @@ import { type DisclosedHistory } from '@byetevinn/privacy';
 import { canonical, commitFiles, type StateFs } from '@byetevinn/storage';
 import { z } from 'zod';
 import { buildNextDisclosureHistoryFile, loadDisclosedHistory } from './disclosure-history.js';
+import { WITHDRAWAL_CONFIRMED, withdrawalConfirmationFile } from './withdrawal-confirmation.js';
 
 /**
  * Lifecycle of a snapshot, kept in PRIVATE state (the public repository and the private state are
@@ -240,6 +241,7 @@ export async function confirmDisclosure(
     [DISCLOSED, canonical(entry)],
     [PENDING, null],
     [INVALIDATION, null],
+    [WITHDRAWAL_CONFIRMED, null],
     historyFile,
     ...stale,
   ]);
@@ -260,9 +262,11 @@ export async function confirmInvalidated(fs: StateFs, commit: string, at: string
         dataset: cur.dataset,
       })
     : null;
+  const receipt = await withdrawalConfirmationFile(fs, commit, at);
   await commitFiles(fs, [
     ...(next ? ([[DISCLOSED, canonical(next)]] as Array<[string, string]>) : []),
     [PENDING, null],
+    ...(receipt ? [receipt] : []),
   ]);
 }
 
@@ -272,5 +276,8 @@ export async function requestInvalidation(
   at: string,
 ): Promise<void> {
   if ((await fs.read(INVALIDATION)) !== null) return;
-  await commitFiles(fs, [[INVALIDATION, canonical({ version: 1, at, reason })]]);
+  await commitFiles(fs, [
+    [INVALIDATION, canonical({ version: 1, at, reason })],
+    [WITHDRAWAL_CONFIRMED, null],
+  ]);
 }
