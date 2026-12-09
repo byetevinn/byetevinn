@@ -179,4 +179,131 @@ describe('account-recovery (Marco 1)', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('bisects no-progress windows adaptively and retries transient errors atomically until complete', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bv-recover-bisect-'));
+    try {
+      const now = () => Date.parse('2026-12-08T03:00:00Z');
+      const fs = openStateFs(dir, { BYETEVINN_STATE_BACKEND: 'sqlite' });
+      const store = await openStore(fs, { owner: 'byetevinn', methodologyVersion: '1', now });
+
+      const calls: Array<{ from: string; to: string }> = [];
+      let transientOnce = true;
+      const collector: Collector = {
+        name: 'account-commits',
+        kind: 'commits',
+        kinds: ['commit.authored'],
+        authoritativeDelete: false,
+        async collect(req) {
+          calls.push({ from: req.window.from, to: req.window.to });
+          req.budget.spend(1);
+          // Band 0 (7d) hits no-progress on full window, succeeds when bisected
+          if (
+            req.window.from === '2026-12-01T03:00:00Z' &&
+            req.window.to === '2026-12-08T03:00:00Z'
+          ) {
+            return { events: [], remove: [], gaps: [], cursor: req.cursor ?? 'stuck' };
+          }
+          // Transient error once on first bisected half
+          if (transientOnce && req.window.from === '2026-12-01T03:00:00Z') {
+            transientOnce = false;
+            return {
+              events: [],
+              remove: [],
+              gaps: [{ from: req.window.from, to: req.window.to, reason: 'rate-limited' }],
+              cursor: null,
+            };
+          }
+          return {
+            events: [
+              {
+                id: `commit.authored:account:byetevinn:${calls.length}`,
+                kind: 'commit.authored',
+                occurredAt: req.window.from,
+                sourceId: 'account:byetevinn',
+                sourceClass: 'own-personal',
+                updatedAt: req.window.from,
+              },
+            ],
+            remove: [],
+            gaps: [],
+            cursor: null,
+          };
+        },
+      };
+
+      const sources = [{ id: 'account:byetevinn', kinds: ['commits'] as const }];
+      const policy = { allowOwnPersonal: true };
+      const ctx: RunCtx = { store, budget: createBudget(50), now, methodologyVersion: '1' };
+
+      // Run with floor = 2026-12-01 so only band 0 exists; step enough rounds to resolve bisected halves + retry
+      await recoverAccountSources(
+        fs,
+        ctx,
+        [collector],
+        sources,
+        policy,
+        10,
+        5,
+        '2026-12-01T03:00:00Z',
+      );
+      const cps = await loadCheckpoints(store, [collector], sources);
+      const cp = cps.find((c) => c.collector === 'account-commits:recover');
+      expect(cp?.state).toBe('complete');
+      expect(cp?.gaps).toEqual([]);
+      expect((await store.loadEvents({})).length).toBe(5);
+
+      await store.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not misclassify pausedByBudget with unchanged cursor as no-progress', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bv-recover-pause-'));
+    try {
+      const now = () => Date.parse('2026-12-08T03:00:00Z');
+      const fs = openStateFs(dir, { BYETEVINN_STATE_BACKEND: 'sqlite' });
+      const store = await openStore(fs, { owner: 'byetevinn', methodologyVersion: '1', now });
+      let pausedOnce = true;
+      const collector: Collector = {
+        name: 'account-prs',
+        kind: 'prs',
+        kinds: ['pr.created'],
+        authoritativeDelete: false,
+        async collect(req) {
+          req.budget.spend(1);
+          if (pausedOnce) {
+            pausedOnce = false;
+            return {
+              events: [],
+              remove: [],
+              gaps: [],
+              cursor: req.cursor ?? 'p1',
+              pausedByBudget: true,
+            };
+          }
+          return { events: [], remove: [], gaps: [], cursor: null };
+        },
+      };
+      const sources = [{ id: 'account:byetevinn', kinds: ['prs'] as const }];
+      const ctx: RunCtx = { store, budget: createBudget(50), now, methodologyVersion: '1' };
+      const res = await recoverAccountSources(
+        fs,
+        ctx,
+        [collector],
+        sources,
+        { allowOwnPersonal: true },
+        6,
+        5,
+        '2026-12-01T03:00:00Z',
+      );
+      expect(res.gaps).toEqual([]);
+      const cps = await loadCheckpoints(store, [collector], sources);
+      expect(cps[0]?.state).toBe('complete');
+      await store.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
