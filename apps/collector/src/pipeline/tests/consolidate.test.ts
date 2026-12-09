@@ -268,4 +268,77 @@ describe('consolidateIntoStore', () => {
       '5555',
     ]);
   });
+
+  it('fails closed on corrupt conflict index and preserves distinct evidences/resolutions without repeat growth (F-A)', async () => {
+    const dbPath = mkDb();
+    const fs = createSqliteFs(dbPath);
+    const store = await openStore(fs, { owner: 't-fa', methodologyVersion: 'm1' });
+
+    const cId = 'commit.authored:repo:1:commit:9999999999999999999999999999999999999999';
+    await consolidateIntoStore(store, [
+      ev({ id: cId, sourceClass: 'unknown', updatedAt: '2026-11-20T12:00:00Z' }),
+    ]);
+    const genBeforeCorrupt = store.manifest().generation;
+
+    // Corrupt JSON index -> rejects fail-closed with STATE_CORRUPT, no promotion, no partial commit
+    await store.fs.writeAtomic('indexes/consolidation-conflicts.json', '{corrupt-json');
+    await expect(
+      consolidateIntoStore(store, [
+        ev({ id: cId, sourceClass: 'own-personal', updatedAt: '2026-11-21T12:00:00Z' }),
+      ]),
+    ).rejects.toThrow(/unreadable|STATE_CORRUPT/i);
+    expect(store.manifest().generation).toBe(genBeforeCorrupt);
+    expect((await store.loadEvents()).find((e) => e.id === cId)?.['sourceClass']).toBe('unknown');
+
+    // Invalid schema (resolved without authorized proof) -> rejects fail-closed
+    await store.fs.writeAtomic(
+      'indexes/consolidation-conflicts.json',
+      JSON.stringify({
+        version: 1,
+        equivalence: { resolved: 0, unmatchedLegacy: 0, ambiguous: 0 },
+        records: [{ id: cId, kind: 'source-class', status: 'resolved', detail: 'bad' }],
+      }),
+    );
+    await expect(
+      consolidateIntoStore(store, [
+        ev({ id: cId, sourceClass: 'own-personal', updatedAt: '2026-11-21T12:00:00Z' }),
+      ]),
+    ).rejects.toThrow(/invalid|STATE_CORRUPT/i);
+
+    // Valid legacy format migrates cleanly and preserves distinct evidences across batches
+    await store.fs.writeAtomic(
+      'indexes/consolidation-conflicts.json',
+      JSON.stringify({
+        equivalence: { resolved: 0, unmatchedLegacy: 0, ambiguous: 0 },
+        conflicts: [
+          {
+            id: cId,
+            kind: 'source-class',
+            detail: 'initial conflict',
+            evidence: { batch: 1 },
+          },
+        ],
+      }),
+    );
+    const rBatch2 = await consolidateIntoStore(store, [
+      ev({ id: cId, sourceClass: 'org-authorized', updatedAt: '2026-11-22T12:00:00Z' }),
+    ]);
+    const rec = rBatch2.durableConflicts.records.find((r) => r.id === cId);
+    expect(rec?.status).toBe('open');
+    expect(rec?.distinctEvidences).toHaveLength(2);
+
+    // Identical repeat after state settles -> commit: null, zero growth
+    await consolidateIntoStore(store, [
+      ev({ id: cId, sourceClass: 'org-authorized', updatedAt: '2026-11-22T12:00:00Z' }),
+    ]);
+    const genSettled = store.manifest().generation;
+    const rRepeat = await consolidateIntoStore(store, [
+      ev({ id: cId, sourceClass: 'org-authorized', updatedAt: '2026-11-22T12:00:00Z' }),
+    ]);
+    expect(rRepeat.commit).toBeNull();
+    expect(store.manifest().generation).toBe(genSettled);
+
+    await store.close();
+    await fs.close?.();
+  });
 });

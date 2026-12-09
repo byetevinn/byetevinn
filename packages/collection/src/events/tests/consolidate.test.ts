@@ -281,4 +281,69 @@ describe('planCanonicalConsolidation', () => {
     expect(resolved?.occurredAt).toBe('2026-10-06T10:00:01Z');
     expect(resolved?.sourceClass).toBe('own-personal');
   });
+
+  it('preserves rich base attributes, revocations, and conflict locks when remapping incoming legacy IDs (F-B)', () => {
+    const legacyId = 'issue.closed.authored:account:me:1234567893';
+    const canonicalId = 'issue.closed.authored:account:me:12345678901235';
+    const richBase = {
+      id: legacyId,
+      kind: 'issue.closed.authored' as const,
+      occurredAt: '2026-10-07T10:00:00Z',
+      sourceId: 'account:me',
+      sourceClass: 'own-personal' as const,
+      sourceRef: 'own:1',
+      updatedAt: '2026-10-07T10:00:00Z',
+    };
+    const incompleteIncoming = {
+      id: legacyId,
+      kind: 'issue.closed.authored' as const,
+      occurredAt: '2026-10-07T10:00:00Z',
+      sourceId: 'account:me',
+      updatedAt: '2026-10-08T10:00:00Z',
+    };
+    const map = new Map([[legacyId, { canonicalId, occurredAt: '2026-10-07T10:00:02Z' }]]);
+
+    // Target absent: preserves sourceClass + sourceRef from base, applies timeline occurredAt
+    const p1 = planCanonicalConsolidation([richBase], [incompleteIncoming], {
+      legacyIssueCloseMap: map,
+    });
+    expect(p1.upserts).toHaveLength(1);
+    expect(p1.upserts[0]?.id).toBe(canonicalId);
+    expect(p1.upserts[0]?.sourceClass).toBe('own-personal');
+    expect(p1.upserts[0]?.sourceRef).toBe('own:1');
+    expect(p1.upserts[0]?.occurredAt).toBe('2026-10-07T10:00:02Z');
+    expect(p1.removals.map((r) => r.id)).toEqual([legacyId]);
+
+    // Repeat with remapped base: zero upserts/removals
+    const pRepeat = planCanonicalConsolidation(p1.upserts, [incompleteIncoming], {
+      legacyIssueCloseMap: map,
+    });
+    expect(pRepeat.upserts).toHaveLength(0);
+    expect(pRepeat.removals).toHaveLength(0);
+
+    // Target present with own-personal, base legacy has third-party revocation -> revocation preserved
+    const revokedLegacy = { ...richBase, sourceClass: 'third-party' as const };
+    const existingCanon = {
+      ...richBase,
+      id: canonicalId,
+      occurredAt: '2026-10-07T10:00:02Z',
+      sourceClass: 'own-personal' as const,
+    };
+    const pRevoked = planCanonicalConsolidation(
+      [revokedLegacy, existingCanon],
+      [incompleteIncoming],
+      {
+        legacyIssueCloseMap: map,
+      },
+    );
+    expect(pRevoked.upserts.find((u) => u.id === canonicalId)?.sourceClass).toBe('third-party');
+
+    // Open conflict lock on legacyId propagates to canonicalId
+    const pLocked = planCanonicalConsolidation(
+      [{ ...richBase, sourceClass: 'unknown' as const }],
+      [{ ...incompleteIncoming, sourceClass: 'own-personal' as const }],
+      { legacyIssueCloseMap: map, openConflictIds: new Set([legacyId]) },
+    );
+    expect(pLocked.upserts.find((u) => u.id === canonicalId)?.sourceClass).toBe('unknown');
+  });
 });

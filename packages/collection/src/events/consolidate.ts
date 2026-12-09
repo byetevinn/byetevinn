@@ -56,6 +56,9 @@ export function planCanonicalConsolidation(
   const ambiguousIds = opts.ambiguousIssueCloseIds ?? new Set<string>();
   const lockedIds = new Set<string>(opts.openConflictIds ?? []);
   for (const id of ambiguousIds) lockedIds.add(id);
+  for (const [legacyId, rawTarget] of legacyMap.entries()) {
+    if (lockedIds.has(legacyId)) lockedIds.add(resolveTarget(rawTarget).canonicalId);
+  }
   const resolvedConflicts = opts.resolvedConflicts;
   const mergeCtx: MergeContext = {
     openConflictIds: lockedIds,
@@ -92,29 +95,7 @@ export function planCanonicalConsolidation(
     }
   };
 
-  for (const raw of sortEventsDeterministic(incomingEvents)) {
-    const mapped =
-      raw.kind === 'issue.closed.authored' && legacyMap.has(raw.id)
-        ? resolveTarget(legacyMap.get(raw.id)!)
-        : undefined;
-    const candidate: NormalizedEvent = mapped
-      ? {
-          ...raw,
-          id: mapped.canonicalId,
-          ...(mapped.occurredAt !== undefined && { occurredAt: mapped.occurredAt }),
-        }
-      : raw;
-
-    if (mapped && mapped.canonicalId !== raw.id) {
-      equivalence.resolved++;
-      if (baseById.has(raw.id)) {
-        const legacy = baseById.get(raw.id)!;
-        removals.set(legacy.id, { id: legacy.id, occurredAt: legacy.occurredAt });
-        working.delete(raw.id);
-        stats.deduplicated++;
-      }
-    }
-
+  for (const candidate of sortEventsDeterministic(incomingEvents)) {
     const prev = working.get(candidate.id);
     if (!prev) {
       if (lockedIds.has(candidate.id)) {
@@ -137,6 +118,7 @@ export function planCanonicalConsolidation(
     const legacy = working.get(legacyId);
     if (!legacy) continue;
     const target = resolveTarget(rawTarget);
+    if (lockedIds.has(legacyId)) lockedIds.add(target.canonicalId);
     equivalence.resolved++;
     const remapped: NormalizedEvent = {
       ...legacy,
@@ -146,6 +128,10 @@ export function planCanonicalConsolidation(
     const canon = working.get(target.canonicalId);
     if (canon) {
       const { merged, conflicts: c } = mergeEventAttributes(canon, remapped, mergeCtx);
+      recordConflicts(c);
+      working.set(target.canonicalId, merged);
+    } else if (lockedIds.has(target.canonicalId)) {
+      const { merged, conflicts: c } = mergeEventAttributes(remapped, remapped, mergeCtx);
       recordConflicts(c);
       working.set(target.canonicalId, merged);
     } else {
