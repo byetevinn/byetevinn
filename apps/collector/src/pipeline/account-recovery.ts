@@ -1,26 +1,27 @@
 import { createHash } from 'node:crypto';
-import type { Checkpoint, Delta, StateFs } from '@byetevinn/storage';
+import type { Delta, StateFs } from '@byetevinn/storage';
 import type { Collector, Gap, PipelineSource } from '../collectors/types.js';
 import type { SourceClassPolicy } from '../collectors/github/account-classify.js';
+import {
+  buildRecoveryCheckpoint,
+  campaignAuxFile,
+  enqueueGapForRetry,
+  extractRetryHintMs,
+  nextEligiblePendingIndex,
+  parseCampaign,
+  promoteRetryableGaps,
+  type PendingRecoveryWindow,
+  type RecoveryCampaign,
+} from './recovery-queue.js';
 import { carryOver, errorCode, knownOf, type RunCtx } from './runner.js';
+
+export type { RecoveryCampaign } from './recovery-queue.js';
 
 const DAY_MS = 86_400_000;
 const BANDS_DAYS = [7, 30, 90, 365] as const;
 const DEFAULT_HISTORY_FLOOR = '2021-01-01T00:00:00Z';
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const safeKey = (s: string): string => s.replace(/[^a-zA-Z0-9_-]/g, '_');
-
-export interface RecoveryCampaign {
-  version: 2;
-  anchorIso: string;
-  bandIndex: number;
-  cursor: string | null;
-  policyHash: string;
-  completedFrom: string | null;
-  completedTo: string | null;
-  openGaps: Gap[];
-  exhausted: boolean;
-}
 
 export function computePolicyHash(policy?: SourceClassPolicy): string {
   const norm = {
@@ -72,49 +73,36 @@ export function nextRecoveryWindow(
   return null;
 }
 
-async function readCampaign(fs: StateFs, key: string): Promise<RecoveryCampaign | null> {
-  const raw = await fs.read(`indexes/recovery/${key}.json`);
-  if (!raw) return null;
-  try {
-    const p = JSON.parse(raw) as Partial<RecoveryCampaign>;
-    return p.version === 2 && typeof p.anchorIso === 'string' ? (p as RecoveryCampaign) : null;
-  } catch {
-    return null;
-  }
-}
-
-async function writeCampaign(fs: StateFs, key: string, c: RecoveryCampaign): Promise<void> {
-  await fs.writeAtomic(`indexes/recovery/${key}.json`, JSON.stringify(c));
-}
-
-function buildCheckpoint(
-  collector: string,
+async function commitCampaignStep(
+  ctx: RunCtx,
+  collectorName: string,
   sourceId: string,
-  nowIso: string,
-  methodologyVersion: string,
+  key: string,
   camp: RecoveryCampaign,
-  prevLastSuccess: string | null,
-): Checkpoint {
-  const cleanComplete = camp.exhausted && camp.openGaps.length === 0;
-  const hasSpan = camp.completedFrom !== null && camp.completedTo !== null;
-  return {
-    collector,
+  nowIso: string,
+  prevOk: string | null,
+  events: Parameters<typeof carryOver>[1] = [],
+): Promise<Delta[]> {
+  const cp = buildRecoveryCheckpoint(
+    `${collectorName}:recover`,
     sourceId,
-    state: cleanComplete ? 'complete' : 'running',
-    lastRunAt: nowIso,
-    lastSuccessAt: cleanComplete ? nowIso : prevLastSuccess,
-    cursor: camp.cursor,
-    window: hasSpan ? { from: camp.completedFrom!, to: camp.completedTo! } : null,
-    coveredThrough: hasSpan ? camp.completedTo! : null,
-    gaps: camp.openGaps,
-    schemaVersion: 1,
-    methodologyVersion,
-  };
+    nowIso,
+    ctx.methodologyVersion,
+    camp,
+    prevOk,
+  );
+  const r = await ctx.store.commit({
+    events: events.length > 0 ? await carryOver(ctx.store, events) : [],
+    checkpoints: [cp],
+    auxFiles: [campaignAuxFile(key, camp)],
+  });
+  return r.delta;
 }
 
 /**
- * Resumable, budget-balanced reclassification for `account:*` sources using immutable UTC campaign
- * anchors, per-(collector, source, policy) checkpoints, explicit gap preservation, and no Search tombstones.
+ * Resumable, budget-balanced recovery for `account:*` sources using immutable UTC campaign
+ * anchors, atomic `(events, checkpoint, recovery-queue)` commits, adaptive gap bisection, and
+ * non-blocking bounded backoff without Search tombstones.
  */
 export async function recoverAccountSources(
   fs: StateFs,
@@ -124,6 +112,7 @@ export async function recoverAccountSources(
   policy?: SourceClassPolicy,
   maxStepsPerCollector = 3,
   reserveBudget = 20,
+  historyFloorOverride?: string,
 ): Promise<{ deltas: Delta[]; gaps: Gap[]; ran: boolean }> {
   const accountSources = eligible.filter((s) => s.id.startsWith('account:'));
   if (accountSources.length === 0 || ctx.budget.remaining() <= reserveBudget) {
@@ -146,9 +135,9 @@ export async function recoverAccountSources(
             accEvents[0]!.occurredAt,
           )
         : null;
-    const floorIso = minEvt && minEvt < DEFAULT_HISTORY_FLOOR ? minEvt : DEFAULT_HISTORY_FLOOR;
-
-    // Build active per-collector campaigns and step round-robin so no collector starves
+    const floorIso =
+      historyFloorOverride ??
+      (minEvt && minEvt < DEFAULT_HISTORY_FLOOR ? minEvt : DEFAULT_HISTORY_FLOOR);
     const tasks: Array<{
       c: Collector;
       camp: RecoveryCampaign;
@@ -158,18 +147,18 @@ export async function recoverAccountSources(
     for (const c of collectors) {
       if (!s.kinds.includes(c.kind) || (c.appliesTo && !c.appliesTo(s.id))) continue;
       const key = `${safeKey(c.name)}__${safeKey(s.id)}`;
-      const existing = await readCampaign(fs, key);
+      const existing = parseCampaign(await fs.read(`indexes/recovery/${key}.json`));
       const prevCp = await ctx.store.loadCheckpoint(`${c.name}:recover`, s.id);
       if (
-        existing &&
-        existing.policyHash === pHash &&
+        existing?.policyHash === pHash &&
         existing.exhausted &&
-        existing.openGaps.length === 0
+        existing.openGaps.length === 0 &&
+        (existing.pendingWindows?.length ?? 0) === 0
       ) {
         continue;
       }
       const camp: RecoveryCampaign =
-        existing && existing.policyHash === pHash
+        existing?.policyHash === pHash
           ? existing
           : {
               version: 2,
@@ -180,106 +169,119 @@ export async function recoverAccountSources(
               completedFrom: null,
               completedTo: null,
               openGaps: [],
+              pendingWindows: [],
               exhausted: false,
             };
+      promoteRetryableGaps(camp, nowMs);
       tasks.push({ c, camp, key, prevOk: prevCp?.lastSuccessAt ?? null });
     }
 
     for (let round = 0; round < maxStepsPerCollector; round++) {
       let progressed = false;
       for (const t of tasks) {
-        if (t.camp.exhausted || ctx.budget.remaining() <= reserveBudget) continue;
+        if (ctx.budget.remaining() <= reserveBudget) continue;
+        const stepNowMs = ctx.now();
+        const stepNowIso = iso(stepNowMs);
+        const pending = (t.camp.pendingWindows ??= []);
+        const pendingIdx = nextEligiblePendingIndex(pending, stepNowMs);
+        const pendingItem: PendingRecoveryWindow | undefined =
+          pendingIdx !== -1 ? pending[pendingIdx] : undefined;
+        if (!pendingItem && t.camp.exhausted) continue;
+
         const anchorMs = Date.parse(t.camp.anchorIso);
-        const win = bandWindowAt(anchorMs, t.camp.bandIndex, floorIso);
+        const win = pendingItem
+          ? { from: pendingItem.from, to: pendingItem.to }
+          : bandWindowAt(anchorMs, t.camp.bandIndex, floorIso);
+        const commit = (evs: Parameters<typeof carryOver>[1] = []) =>
+          commitCampaignStep(ctx, t.c.name, s.id, t.key, t.camp, stepNowIso, t.prevOk, evs);
+
         if (!win) {
           t.camp.exhausted = true;
-          await writeCampaign(fs, t.key, t.camp);
-          await ctx.store.commit({
-            events: [],
-            checkpoints: [
-              buildCheckpoint(
-                `${t.c.name}:recover`,
-                s.id,
-                nowIso,
-                ctx.methodologyVersion,
-                t.camp,
-                t.prevOk,
-              ),
-            ],
-          });
+          deltas.push(...(await commit()));
           continue;
         }
         ran = true;
         progressed = true;
+        const activeCursor = pendingItem ? pendingItem.cursor : t.camp.cursor;
         let res;
         try {
           res = await t.c.collect({
             sourceId: s.id,
             window: win,
-            cursor: t.camp.cursor,
+            cursor: activeCursor,
             budget: ctx.budget,
             signal: ctx.signal,
             known: knownOf(ctx.store),
           });
         } catch (e) {
-          const code = errorCode(e);
-          const gap: Gap = { from: win.from, to: win.to, reason: code };
-          t.camp.openGaps.push(gap);
-          reportedGaps.push(gap);
-          await writeCampaign(fs, t.key, t.camp);
-          await ctx.store.commit({
-            events: [],
-            checkpoints: [
-              buildCheckpoint(
-                `${t.c.name}:recover`,
-                s.id,
-                nowIso,
-                ctx.methodologyVersion,
-                t.camp,
-                t.prevOk,
-              ),
-            ],
-          });
-          continue;
-        }
-        const noProgress = res.cursor !== null && res.cursor === t.camp.cursor;
-        if (noProgress) {
-          const gap: Gap = { from: win.from, to: win.to, reason: 'no-progress' };
-          t.camp.openGaps.push(gap);
-          reportedGaps.push(gap);
-          t.camp.cursor = null;
-          t.camp.bandIndex += 1;
-        } else if (res.gaps.length > 0) {
-          t.camp.openGaps.push(...res.gaps);
-          reportedGaps.push(...res.gaps);
-          if (res.cursor === null && !res.pausedByBudget) {
+          const gap: Gap = { from: win.from, to: win.to, reason: errorCode(e) };
+          const hintMs = extractRetryHintMs(e, stepNowMs);
+          if (pendingItem) pending.splice(pendingIdx, 1);
+          else {
+            t.camp.cursor = null;
             t.camp.bandIndex += 1;
           }
-          t.camp.cursor = res.cursor;
+          enqueueGapForRetry(t.camp, gap, {
+            attempts: pendingItem?.attempts ?? 0,
+            cursor: activeCursor,
+            nowMs: stepNowMs,
+            ...(hintMs !== undefined && { hintMs }),
+          });
+          reportedGaps.push(gap);
+          deltas.push(...(await commit()));
+          continue;
+        }
+        const noProgress =
+          !res.pausedByBudget && res.cursor !== null && res.cursor === activeCursor;
+        if (noProgress) {
+          const gap: Gap = { from: win.from, to: win.to, reason: 'no-progress' };
+          if (pendingItem) pending.splice(pendingIdx, 1);
+          else {
+            t.camp.cursor = null;
+            t.camp.bandIndex += 1;
+          }
+          enqueueGapForRetry(t.camp, gap, {
+            attempts: pendingItem?.attempts ?? 0,
+            nowMs: stepNowMs,
+          });
+          reportedGaps.push(gap);
+        } else if (res.gaps.length > 0) {
+          if (pendingItem) {
+            if (res.cursor === null && !res.pausedByBudget) pending.splice(pendingIdx, 1);
+            else pendingItem.cursor = res.cursor;
+          } else {
+            if (res.cursor === null && !res.pausedByBudget) t.camp.bandIndex += 1;
+            t.camp.cursor = res.cursor;
+          }
+          for (const g of res.gaps) {
+            enqueueGapForRetry(t.camp, g, {
+              attempts: pendingItem?.attempts ?? 0,
+              nowMs: stepNowMs,
+            });
+            reportedGaps.push(g);
+          }
         } else if (res.pausedByBudget || res.cursor !== null) {
-          t.camp.cursor = res.cursor;
+          if (pendingItem) pendingItem.cursor = res.cursor;
+          else t.camp.cursor = res.cursor;
+        } else if (pendingItem) {
+          pending.splice(pendingIdx, 1);
+          if (
+            pending.length === 0 &&
+            t.camp.openGaps.length === 0 &&
+            t.camp.completedTo !== null &&
+            pendingItem.to > t.camp.completedTo &&
+            pendingItem.from <= t.camp.completedTo
+          ) {
+            t.camp.completedTo = pendingItem.to;
+          }
         } else {
-          // Contiguous gap-free completion of this band
           if (t.camp.completedTo === null) t.camp.completedTo = win.to;
           t.camp.completedFrom = win.from;
           t.camp.cursor = null;
           t.camp.bandIndex += 1;
           if (!bandWindowAt(anchorMs, t.camp.bandIndex, floorIso)) t.camp.exhausted = true;
         }
-        await writeCampaign(fs, t.key, t.camp);
-        const cp = buildCheckpoint(
-          `${t.c.name}:recover`,
-          s.id,
-          nowIso,
-          ctx.methodologyVersion,
-          t.camp,
-          t.prevOk,
-        );
-        const r = await ctx.store.commit({
-          events: await carryOver(ctx.store, res.events),
-          checkpoints: [cp],
-        });
-        deltas.push(...r.delta);
+        deltas.push(...(await commit(res.events)));
       }
       if (!progressed) break;
     }
