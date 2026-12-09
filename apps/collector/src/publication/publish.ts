@@ -17,6 +17,7 @@ import {
 } from '@byetevinn/privacy';
 import { canonical, commitFiles, sha256, type StateFs, type TxnFiles } from '@byetevinn/storage';
 import { effectivePrevious, readInvalidation } from './disclosure.js';
+import { loadDisclosedHistory, readPersistedDisclosureHistory } from './disclosure-history.js';
 import { ensureSeal } from './seal.js';
 import {
   alignEvidenceToApproved,
@@ -104,14 +105,22 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   const prevHashes = prior?.hashes ?? null;
   // The gate's history is what was EFFECTIVELY disclosed (or may have been: pending push), never a
   // merely approved candidate. A different authorization/methodology, or an invalidation, invalidates it.
-  const [eff, invalidation, prevEvidence] = await Promise.all([
+  const [eff, invalidation, prevEvidence, persistedHist] = await Promise.all([
     effectivePrevious(i.fs),
     readInvalidation(i.fs),
     readEvidence(i.fs),
+    readPersistedDisclosureHistory(i.fs),
   ]);
+  const hasOrphanHistory =
+    eff === null && (persistedHist.history !== null || persistedHist.corrupted);
+  const orphanDisclosedHistory = hasOrphanHistory
+    ? await loadDisclosedHistory(i.fs, [])
+    : undefined;
   const gatePrevious =
     eff === null
-      ? ('first-publication' as const)
+      ? hasOrphanHistory
+        ? ('invalidated' as const)
+        : ('first-publication' as const)
       : invalidation !== null ||
           eff.record.state === 'invalidated' ||
           eff.record.authorizationHash !== authorizationHash(i.fingerprint) ||
@@ -175,6 +184,7 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
     const candidate = candidateFor(changed);
     const ev = buildCodeVolumeEvidence(candidate, i.state, prevEvidence, i.codeEvents);
     lastPersistedEvidence = ev.persisted;
+    const hist = eff?.disclosedHistory ?? orphanDisclosedHistory;
     return publishDataset(
       candidate,
       {
@@ -182,7 +192,14 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
         allowSynthetic: i.synthetic,
         allowLocalOnly: i.localOnly === true,
       },
-      { previous: gatePrevious, ...(i.policy && { policy: i.policy }), evidence: ev.suppression },
+      {
+        previous: gatePrevious,
+        ...(i.policy && { policy: i.policy }),
+        evidence: {
+          ...ev.suppression,
+          ...(hist && { disclosedHistory: hist }),
+        },
+      },
     );
   };
   const provisional = run(false);

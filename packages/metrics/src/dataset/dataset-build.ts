@@ -7,7 +7,7 @@ import {
   type PublicDataset,
 } from '@byetevinn/contracts';
 import { fullAggregate, type DayState } from '../aggregation/aggregate.js';
-import { parseEvents, type EventLike } from '../aggregation/buckets.js';
+import { parseEvents, type AggregateOptions, type EventLike } from '../aggregation/buckets.js';
 import { makeCtx, metricValue, sumRange, type Ctx } from '../indicators/cells.js';
 import type { Coverage } from '../aggregation/coverage.js';
 import { changeLanguages } from '../indicators/languages-changes.js';
@@ -40,6 +40,8 @@ export interface BuildInput {
   activityScope?: PublicDataset['activityScope'];
   /** Authorized granularities; daily cells are published only when `day` is `available`. */
   granularity?: PublicDataset['granularity'];
+  /** Optional strict aggregation options (e.g. cf2 filter version/revision, excluded merge SHAs). */
+  aggregateOptions?: AggregateOptions;
 }
 
 function nativeIdOf(id: string): string {
@@ -103,7 +105,7 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
       today,
       from,
       granularity.day === 'available',
-      input.allMonths === true,
+      input.allMonths !== false,
       input.allDays === true,
     );
   const years = [
@@ -159,7 +161,7 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
 /** Full (reference) build. Incremental callers pass their own state to `buildFrom`. */
 export function buildDataset(input: BuildInput): Built {
   const events = selectDisclosable(parseEvents([...input.events]), input.disclosed);
-  return buildFrom(input, fullAggregate(events));
+  return buildFrom(input, fullAggregate(events, input.aggregateOptions));
 }
 
 function assertValid(d: PublicDataset): PublicDataset {

@@ -2,7 +2,7 @@ import {
   DERIVATIONS,
   METRICS,
   RELATIONS,
-  periodInterval,
+  localDate,
   periodKey,
   definedMetrics,
   type MetricId,
@@ -14,16 +14,18 @@ import {
   type ResolvedPolicy,
   type SuppressionEvidence,
 } from './policy.js';
-
-export type Marks = Set<string>;
-export const mark = (period: string, id: MetricId): string => `${period}|${id}`;
-
-type Rec = PublicDataset['periods'][number];
-interface Cell {
-  key: string;
-  start: string;
-  end: string;
-}
+import {
+  cellsOf,
+  isSafeParentAggregate,
+  mark,
+  overlaps,
+  strictlyInside,
+  type Cell,
+  type Marks,
+  type PreviousStateKind,
+  type Rec,
+} from './parent-safety.js';
+export { mark, type Marks };
 
 /**
  * Initial hidden cells: small non-zero counts, cells already suppressed in the input, and (for
@@ -94,16 +96,18 @@ export function initialMarks(
   return marks;
 }
 
-const cellsOf = (rec: Rec): Cell => ({ key: periodKey(rec.period), ...periodInterval(rec.period) });
-
-const overlaps = (a: Cell, b: Cell): boolean => a.start <= b.end && b.start <= a.end;
-const strictlyInside = (b: Cell, a: Cell): boolean =>
-  a.start <= b.start && b.end <= a.end && (a.start !== b.start || a.end !== b.end);
-
 /** One propagation pass; returns true when something was added. */
-export function propagate(data: PublicDataset, marks: Marks, policy: ResolvedPolicy): boolean {
+export function propagate(
+  data: PublicDataset,
+  marks: Marks,
+  policy: ResolvedPolicy,
+  evidence?: SuppressionEvidence,
+  previous?: PublicDataset,
+  previousKind: PreviousStateKind = previous ? 'dataset' : 'first-publication',
+): boolean {
   const before = marks.size;
-  const cells = data.periods.map(cellsOf);
+  const today = localDate(data.generatedAt);
+  const cells = data.periods.map((rec) => cellsOf(rec, today));
   data.periods.forEach((rec, i) => {
     const key = cells[i]!.key;
     for (const rel of RELATIONS) {
@@ -118,9 +122,25 @@ export function propagate(data: PublicDataset, marks: Marks, policy: ResolvedPol
     }
   });
   if (policy.publicOrigin || policy.localOnly) return marks.size !== before;
-  // Totals and overlapping windows: any published cell that overlaps a hidden one (and is not
-  // strictly inside it) could be differenced against its neighbours, so it is hidden too.
-  data.periods.forEach((rec, i) => {
+  // Totals and overlapping windows: evaluate bottom-up (day -> month -> year -> history) so
+  // parent safety checks see all suppressed children before deciding on the parent.
+  const granOrder: Record<Rec['period']['granularity'], number> = {
+    day: 0,
+    custom: 1,
+    rolling: 1,
+    month: 2,
+    year: 3,
+    history: 4,
+  };
+  const order = data.periods
+    .map((_, i) => i)
+    .sort(
+      (a, b) =>
+        granOrder[data.periods[a]!.period.granularity] -
+        granOrder[data.periods[b]!.period.granularity],
+    );
+  for (const i of order) {
+    const rec = data.periods[i]!;
     for (const id of Object.keys(rec.metrics) as MetricId[]) {
       if (
         rec.metrics[id] === undefined ||
@@ -137,16 +157,22 @@ export function propagate(data: PublicDataset, marks: Marks, policy: ResolvedPol
           !strictlyInside(cells[i]!, cells[j]!)
         );
       });
-      if (exposed) marks.add(mark(cells[i]!.key, id));
+      if (
+        exposed &&
+        !isSafeParentAggregate(data, i, cells, id, marks, policy, evidence, previous, previousKind)
+      ) {
+        marks.add(mark(cells[i]!.key, id));
+      }
     }
-  });
+  }
   return marks.size !== before;
 }
 
 export function hiddenCells(data: PublicDataset, marks: Marks): Map<string, Cell[]> {
   const byMetric = new Map<string, Cell[]>();
+  const today = localDate(data.generatedAt);
   for (const rec of data.periods) {
-    const cell = cellsOf(rec);
+    const cell = cellsOf(rec, today);
     for (const id of Object.keys(rec.metrics)) {
       if (!marks.has(mark(cell.key, id as MetricId))) continue;
       byMetric.set(id, [...(byMetric.get(id) ?? []), cell]);

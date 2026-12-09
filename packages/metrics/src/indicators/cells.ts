@@ -84,7 +84,7 @@ export function sumRange(ctx: Ctx, start: string, end: string): Agg {
     for (const k of Object.keys(b.code) as Array<keyof DayBucket['code']>) b.code[k] += d.code[k];
     for (const k of NUMERIC) (b[k] as number) += d[k] as number;
     if (d.active) activeDays++;
-    if (d.commits !== d.commitsWithCode) commitsAll = false;
+    if (d.commits - (d.commitsCodeExcluded ?? 0) !== d.commitsWithCode) commitsAll = false;
     cycles.push(...d.cycles);
     issueCycles.push(...d.issueCycles);
   }
@@ -95,6 +95,7 @@ const NUMERIC = [
   'official',
   'commits',
   'commitsWithCode',
+  'commitsCodeExcluded',
   'prsCreated',
   'prsMergedAuthored',
   'prsMergedByMe',
@@ -111,6 +112,7 @@ function emptySum(): DayBucket {
     official: 0,
     commits: 0,
     commitsWithCode: 0,
+    commitsCodeExcluded: 0,
     code: { rawAdded: 0, rawRemoved: 0, adjAdded: 0, adjRemoved: 0 },
     prsCreated: 0,
     prsMergedAuthored: 0,

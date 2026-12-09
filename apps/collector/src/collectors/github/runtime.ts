@@ -282,7 +282,8 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     },
     authorized: auth.authorized,
     synthetic: false,
-    ...(auth.purpose === 'local-only' && { localOnly: true, allMonths: true }),
+    allMonths: true,
+    ...(auth.purpose === 'local-only' && { localOnly: true }),
     ...(accountLocalOnlyEnabled &&
       disclose.has(accountKey) && { activityScope: 'account-activity' as const }),
     concurrency: o.base.budget > 4 ? 4 : 1,
