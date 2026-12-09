@@ -177,9 +177,11 @@ export async function buildNextDisclosureHistoryFile(
   fs: StateFs,
   datasets: readonly PublicDataset[],
   hadPriorEntries: boolean,
+  forceIncomplete = false,
 ): Promise<[string, string]> {
   const { history, corrupted } = await readPersistedDisclosureHistory(fs);
-  const complete = !corrupted && (history !== null ? history.complete : !hadPriorEntries);
+  const complete =
+    !forceIncomplete && !corrupted && (history !== null ? history.complete : !hadPriorEntries);
   const next = mergeDisclosureHistories(history, datasets, complete);
   return [DISCLOSURE_HISTORY, canonical(next)];
 }

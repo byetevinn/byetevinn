@@ -227,3 +227,30 @@ describe('withdrawal with missing baseline', () => {
     }
   });
 });
+
+it('keeps disclosure history incomplete when the first new intent follows an orphan invalidation', async () => {
+  const fs = createMemoryFs();
+  await fs.writeAtomic(
+    'published/invalidation.json',
+    JSON.stringify({
+      version: 1,
+      at: '2026-04-01T09:00:00Z',
+      reason: 'manual',
+    }),
+  );
+  await beginPublication(fs, {
+    record: {
+      version: 1,
+      sequence: 1,
+      snapshotSha256: HEX_A,
+      manifestSha256: HEX_A,
+      authorizationHash: HEX_A,
+      methodologyVersion: '1.0.0',
+      at: '2026-04-01T10:00:00Z',
+    },
+    dataset: makeDataset('2026-04-01T10:00:00Z', 'observed', 5),
+  });
+  expect((await effectivePrevious(fs))?.disclosedHistory.complete).toBe(false);
+  await confirmDisclosure(fs, SHA1, '2026-04-01T10:01:00Z', HEX_A);
+  expect((await effectivePrevious(fs))?.disclosedHistory.complete).toBe(false);
+});

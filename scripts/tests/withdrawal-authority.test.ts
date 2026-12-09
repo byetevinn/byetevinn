@@ -83,6 +83,10 @@ describe('withdrawal authority on real SQLite and real publisher', () => {
             'fixture.json',
           );
         }
+        const restored = openStateFs(other, { BYETEVINN_STATE_BACKEND: 'sqlite' });
+        const history = JSON.parse((await restored.read('published/disclosure-history.json'))!);
+        expect(history.complete).toBe(false);
+        await restored.close?.();
         expect(await inspectPublicationState(other)).toEqual({
           pending: false,
           invalidationPending: false,
