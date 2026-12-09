@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
+import { inspectPublicationState } from './pending-publish.js';
 
 export const WRITER_AUTHORITY_REL = 'ops/writer-authority.json';
-const PENDING_REL = 'published/pending.json';
 
 export const WriterAuthoritySchema = z
   .object({
@@ -19,15 +19,24 @@ export const WriterAuthoritySchema = z
 
 export type WriterAuthority = z.infer<typeof WriterAuthoritySchema>;
 
-export function readWriterAuthority(stateDir: string): {
+export async function readWriterAuthority(stateDir: string): Promise<{
   authority: WriterAuthority;
   exists: boolean;
   corrupted: boolean;
-  hasPendingPublication: boolean;
-} {
+  hasInFlightPublication: boolean;
+}> {
   const root = resolve(stateDir);
   const full = join(root, WRITER_AUTHORITY_REL);
-  const hasPendingPublication = existsSync(join(root, PENDING_REL));
+  let hasInFlightPublication = false;
+  let stateCorrupted = false;
+  try {
+    const pub = await inspectPublicationState(root);
+    hasInFlightPublication = pub.pending || pub.invalidationPending;
+  } catch {
+    hasInFlightPublication = true;
+    stateCorrupted = true;
+  }
+
   if (!existsSync(full)) {
     return {
       authority: {
@@ -39,13 +48,13 @@ export function readWriterAuthority(stateDir: string): {
         updatedBy: 'default',
       },
       exists: false,
-      corrupted: false,
-      hasPendingPublication,
+      corrupted: stateCorrupted,
+      hasInFlightPublication,
     };
   }
   try {
     const parsed = WriterAuthoritySchema.parse(JSON.parse(readFileSync(full, 'utf8')));
-    return { authority: parsed, exists: true, corrupted: false, hasPendingPublication };
+    return { authority: parsed, exists: true, corrupted: stateCorrupted, hasInFlightPublication };
   } catch {
     return {
       authority: {
@@ -58,24 +67,24 @@ export function readWriterAuthority(stateDir: string): {
       },
       exists: true,
       corrupted: true,
-      hasPendingPublication,
+      hasInFlightPublication,
     };
   }
 }
 
-export function writeWriterAuthority(
+export async function writeWriterAuthority(
   stateDir: string,
   target: 'actions' | 'wsl',
   updatedBy: string,
   nowIso: string = new Date().toISOString(),
-  opts?: { state?: 'active' | 'draining'; allowPending?: boolean },
-): WriterAuthority {
-  const cur = readWriterAuthority(stateDir);
+  opts?: { state?: 'active' | 'draining'; allowInFlight?: boolean },
+): Promise<WriterAuthority> {
+  const cur = await readWriterAuthority(stateDir);
   if (cur.corrupted) {
     throw new Error('writer-authority-corrupted');
   }
-  if (cur.hasPendingPublication && !opts?.allowPending) {
-    throw new Error('transfer-blocked:pending-publication-in-flight');
+  if (cur.hasInFlightPublication && !opts?.allowInFlight) {
+    throw new Error('transfer-blocked:publication-in-flight');
   }
   const nextState = opts?.state ?? 'active';
   const next: WriterAuthority = {
@@ -114,7 +123,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(64);
   }
   if (cmd === 'check') {
-    const res = readWriterAuthority(stateDir);
+    const res = await readWriterAuthority(stateDir);
     if (res.corrupted) {
       console.error('BLOCKED: writer-authority-invalid');
       process.exit(3);
@@ -146,7 +155,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       process.exit(64);
     }
     try {
-      const next = writeWriterAuthority(stateDir, target, values.by, undefined, { state });
+      const next = await writeWriterAuthority(stateDir, target, values.by, undefined, { state });
       console.log(JSON.stringify(next));
     } catch (e: unknown) {
       console.error(`BLOCKED: ${e instanceof Error ? e.message : 'transfer-failed'}`);

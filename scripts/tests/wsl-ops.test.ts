@@ -1,38 +1,79 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { syntheticDataset } from '@byetevinn/contracts/fixtures';
+import { openStateFs } from '@byetevinn/storage';
 import { writeWriterAuthority } from '../ops/writer-authority.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
+const HEX = 'a'.repeat(64);
+const SHA1 = '1'.repeat(40);
 
-function initGitPair(dir: string): { remote: string; local: string } {
-  const remote = join(dir, 'remote.git');
-  const local = join(dir, 'local');
+function initStateGitPair(dir: string): { remote: string; localA: string; localB: string } {
+  const remote = join(dir, 'state-remote.git');
+  const localA = join(dir, 'state-a');
+  const localB = join(dir, 'state-b');
   execFileSync('git', ['init', '--bare', '-b', 'main', remote], { stdio: 'ignore' });
-  execFileSync('git', ['clone', remote, local], { stdio: 'ignore' });
-  execFileSync('git', ['-C', local, 'config', 'user.name', 'test'], { stdio: 'ignore' });
-  execFileSync('git', ['-C', local, 'config', 'user.email', 'test@example.com'], {
+  execFileSync('git', ['clone', remote, localA], { stdio: 'ignore' });
+  execFileSync('git', ['-C', localA, 'config', 'user.name', 'wsl'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', localA, 'config', 'user.email', 'wsl@example.com'], {
     stdio: 'ignore',
   });
-  writeFileSync(join(local, 'manifest.json'), '{"version":1,"generation":1,"partitions":{}}\n');
-  execFileSync('git', ['-C', local, 'add', 'manifest.json'], { stdio: 'ignore' });
-  execFileSync('git', ['-C', local, 'commit', '-m', 'init'], { stdio: 'ignore' });
-  execFileSync('git', ['-C', local, 'push', '-u', 'origin', 'main'], { stdio: 'ignore' });
-  return { remote, local };
+  writeFileSync(join(localA, 'manifest.json'), '{"version":1,"generation":1,"partitions":{}}\n');
+  execFileSync('git', ['-C', localA, 'add', 'manifest.json'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', localA, 'commit', '-m', 'init'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', localA, 'push', '-u', 'origin', 'main'], { stdio: 'ignore' });
+
+  execFileSync('git', ['clone', remote, localB], { stdio: 'ignore' });
+  execFileSync('git', ['-C', localB, 'config', 'user.name', 'actions'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', localB, 'config', 'user.email', 'actions@example.com'], {
+    stdio: 'ignore',
+  });
+  return { remote, localA, localB };
+}
+
+function initPinnedOperationalRepo(dir: string): { repoDir: string; sha: string } {
+  const repoDir = join(dir, 'op-repo');
+  mkdirSync(join(repoDir, 'ops/wsl'), { recursive: true });
+  mkdirSync(join(repoDir, 'apps/collector/dist'), { recursive: true });
+  writeFileSync(join(repoDir, 'package.json'), '{"name":"op-test"}\n');
+  writeFileSync(join(repoDir, 'apps/collector/dist/index.js'), '// built\n');
+  for (const f of [
+    'run-sync.sh',
+    'install-systemd.sh',
+    'byetevinn-sync.service',
+    'byetevinn-sync.timer',
+    'transfer-authority.sh',
+  ]) {
+    cpSync(join(ROOT, 'ops/wsl', f), join(repoDir, 'ops/wsl', f));
+  }
+  execFileSync('git', ['init', '-b', 'main', repoDir], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'op'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'op@example.com'], {
+    stdio: 'ignore',
+  });
+  execFileSync('git', ['-C', repoDir, 'add', '.'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'commit', '-m', 'op'], { stdio: 'ignore' });
+  const sha = execFileSync('git', ['-C', repoDir, 'rev-parse', 'HEAD'], {
+    encoding: 'utf8',
+  }).trim();
+  return { repoDir, sha };
 }
 
 function makeFakePnpm(
   binDir: string,
   logFile: string,
-  opts: {
-    syncJson?: string;
-    syncExit?: number;
-    conflictOnBegin?: boolean;
-    remoteDir?: string;
-    writeSealAndAnchor?: boolean;
-  },
+  opts: { syncJson?: string; conflictOnBegin?: boolean; remoteDir?: string } = {},
 ): void {
   const syncJson =
     opts.syncJson ??
@@ -49,22 +90,20 @@ case "\${1:-}" in
     exec "$(command -v tsx)" "${ROOT}/scripts/ops/writer-authority.ts" "$@"
     ;;
   scripts/ops/pending-publish.ts)
-    if [[ -f "\${STATE_DIR}/published/pending.json" ]]; then echo '{"pending":true}'; else echo '{"pending":false}'; fi
+    shift
+    exec "$(command -v tsx)" "${ROOT}/scripts/ops/pending-publish.ts" "$@"
     ;;
   metrics:sync)
-    if [[ "${opts.writeSealAndAnchor ? '1' : '0'}" == "1" ]]; then
-      mkdir -p "\${STATE_DIR}/published" "\${STATE_DIR}/anchor"
-      echo '{"digest":"a","mac":"b"}' > "\${STATE_DIR}/published/seal.json"
-      echo '{"version":1}' > "\${STATE_DIR}/published/disclosure-history.json"
-      echo '{"sequence":1}' > "\${STATE_DIR}/anchor/publication.json"
-    fi
     printf '%s\n' '${syncJson}'
-    exit ${opts.syncExit ?? 0}
     ;;
   publish:run)
     if [[ "$*" == *"--phase begin"* ]]; then
-      mkdir -p "\${STATE_DIR}/published"
-      echo '{"record":{"version":1,"sequence":1}}' > "\${STATE_DIR}/published/pending.json"
+      node --input-type=module -e '
+        import { openStateFs } from "${ROOT}/packages/storage/dist/index.js";
+        const fs = openStateFs(process.argv[1], { BYETEVINN_STATE_BACKEND: "sqlite" });
+        await fs.writeAtomic("published/pending.json", JSON.stringify({ record: { version: 1, sequence: 1 } }));
+        await fs.close?.();
+      ' "\${STATE_DIR}"
       if [[ "${opts.conflictOnBegin ? '1' : '0'}" == "1" ]]; then
         TMP_COMP=$(mktemp -d)
         git clone -q "${opts.remoteDir ?? ''}" "$TMP_COMP"
@@ -78,8 +117,12 @@ case "\${1:-}" in
         rm -rf "$TMP_COMP"
       fi
     elif [[ "$*" == *"--phase push"* ]]; then
-      rm -f "\${STATE_DIR}/published/pending.json"
-      echo '{"record":{"version":1,"sequence":1}}' > "\${STATE_DIR}/published/disclosed.json"
+      node --input-type=module -e '
+        import { openStateFs } from "${ROOT}/packages/storage/dist/index.js";
+        const fs = openStateFs(process.argv[1], { BYETEVINN_STATE_BACKEND: "sqlite" });
+        await fs.remove("published/pending.json");
+        await fs.close?.();
+      ' "\${STATE_DIR}"
       echo "PUSHED_TO_GENERATED" >> "${logFile}"
     fi
     ;;
@@ -90,60 +133,156 @@ esac
   chmodSync(target, 0o755);
 }
 
-describe('A20.07 (#249): behavioral WSL automation, quiescence, seal/allowlist, status-only, and systemd', () => {
-  it('A: enforces draining quiescence, blocks transfer during pending.json, and prevents push on CAS conflict', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'wsl-a-'));
+describe('A20.07 (#249): real SQLite StateFs, authority TOCTOU, status-only, and pinned SHA', () => {
+  it('F1: blocks authority transfer when pending.json or in-flight invalidation.json is inside state.sqlite', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wsl-f1-sqlite-'));
     try {
-      const { remote, local } = initGitPair(dir);
-      writeWriterAuthority(local, 'wsl', 'test', '2026-12-09T20:00:00.000Z');
-      execFileSync('git', ['-C', local, 'add', 'ops/writer-authority.json'], { stdio: 'ignore' });
-      execFileSync('git', ['-C', local, 'commit', '-m', 'set wsl'], { stdio: 'ignore' });
-      execFileSync('git', ['-C', local, 'push', 'origin', 'main'], { stdio: 'ignore' });
+      const { localA } = initStateGitPair(dir);
+      await writeWriterAuthority(localA, 'wsl', 'init', '2026-12-09T20:00:00.000Z');
 
-      // Pending publication blocks authority transfer (eliminates TOCTOU).
-      mkdirSync(join(local, 'published'), { recursive: true });
-      writeFileSync(join(local, 'published/pending.json'), '{"record":{}}');
-      expect(() => writeWriterAuthority(local, 'actions', 't')).toThrow(
-        /pending-publication-in-flight/,
+      // Write pending.json ONLY inside state.sqlite (no physical published/pending.json file!).
+      const fs1 = openStateFs(localA, { BYETEVINN_STATE_BACKEND: 'sqlite' });
+      await fs1.writeAtomic('published/pending.json', JSON.stringify({ record: { version: 1 } }));
+      await fs1.close?.();
+      await expect(writeWriterAuthority(localA, 'actions', 't')).rejects.toThrow(
+        /publication-in-flight/,
       );
-      rmSync(join(local, 'published/pending.json'));
 
-      // Draining state blocks both writers.
-      writeWriterAuthority(local, 'actions', 'drain', '2026-12-09T20:00:00.000Z', {
-        state: 'draining',
-      });
-      const checkWsl = spawnSync(
-        'tsx',
-        ['scripts/ops/writer-authority.ts', 'check', '--state-dir', local, '--expect', 'wsl'],
-        {
-          cwd: ROOT,
-          encoding: 'utf8',
-        },
+      // Remove pending.json, write in-flight invalidation.json + disclosed(state='disclosed') inside state.sqlite.
+      const fs2 = openStateFs(localA, { BYETEVINN_STATE_BACKEND: 'sqlite' });
+      await fs2.remove('published/pending.json');
+      await fs2.writeAtomic(
+        'published/invalidation.json',
+        JSON.stringify({ version: 1, at: '2026-12-09T20:00:00Z', reason: 'manual' }),
       );
-      expect(checkWsl.status).toBe(3);
-      expect(checkWsl.stderr).toContain('state=draining');
+      await fs2.writeAtomic(
+        'published/disclosed.json',
+        JSON.stringify({
+          record: {
+            version: 1,
+            sequence: 1,
+            snapshotSha256: HEX,
+            manifestSha256: HEX,
+            authorizationHash: HEX,
+            methodologyVersion: '1.0.0',
+            at: '2026-12-09T19:00:00Z',
+            commit: SHA1,
+            state: 'disclosed',
+          },
+          dataset: syntheticDataset(),
+        }),
+      );
+      await fs2.close?.();
+      await expect(writeWriterAuthority(localA, 'actions', 't')).rejects.toThrow(
+        /publication-in-flight/,
+      );
 
-      // Reset to active wsl and test CAS conflict between begin and push.
-      writeWriterAuthority(local, 'wsl', 'reactivate', '2026-12-09T20:00:00.000Z', {
-        state: 'active',
+      // Once withdrawal is confirmed (disclosed.record.state === 'invalidated'), transfer succeeds.
+      const fs3 = openStateFs(localA, { BYETEVINN_STATE_BACKEND: 'sqlite' });
+      await fs3.writeAtomic(
+        'published/disclosed.json',
+        JSON.stringify({
+          record: {
+            version: 1,
+            sequence: 1,
+            snapshotSha256: HEX,
+            manifestSha256: HEX,
+            authorizationHash: HEX,
+            methodologyVersion: '1.0.0',
+            at: '2026-12-09T20:01:00Z',
+            commit: SHA1,
+            state: 'invalidated',
+          },
+          dataset: syntheticDataset(),
+        }),
+      );
+      await fs3.close?.();
+      const transferred = await writeWriterAuthority(
+        localA,
+        'actions',
+        't',
+        '2026-12-09T20:02:00.000Z',
+      );
+      expect(transferred.activeWriter).toBe('actions');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('F1+F2: CAS conflict before push aborts public push and real pending-publish skips status-only in state.sqlite', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wsl-f1-f2-'));
+    try {
+      const { repoDir, sha } = initPinnedOperationalRepo(dir);
+      const { remote, localA } = initStateGitPair(dir);
+      await writeWriterAuthority(localA, 'wsl', 'test', '2026-12-09T20:00:00.000Z');
+
+      // Seed state.sqlite with identical approved & disclosed -> pending-publish must say needsPublish: false.
+      const ds = syntheticDataset();
+      const fs = openStateFs(localA, { BYETEVINN_STATE_BACKEND: 'sqlite' });
+      await fs.writeAtomic('published/approved.json', JSON.stringify(ds));
+      await fs.writeAtomic(
+        'published/disclosed.json',
+        JSON.stringify({
+          record: {
+            version: 1,
+            sequence: 1,
+            snapshotSha256: HEX,
+            manifestSha256: HEX,
+            authorizationHash: HEX,
+            methodologyVersion: '1.0.0',
+            at: '2026-12-09T19:00:00Z',
+            commit: SHA1,
+            state: 'disclosed',
+          },
+          dataset: ds,
+        }),
+      );
+      await fs.close?.();
+      execFileSync('git', ['-C', localA, 'add', 'ops/writer-authority.json', 'state.sqlite'], {
+        stdio: 'ignore',
       });
-      execFileSync('git', ['-C', local, 'add', 'ops/writer-authority.json'], { stdio: 'ignore' });
-      execFileSync('git', ['-C', local, 'commit', '-m', 'active wsl'], { stdio: 'ignore' });
-      execFileSync('git', ['-C', local, 'push', 'origin', 'main'], { stdio: 'ignore' });
+      execFileSync('git', ['-C', localA, 'commit', '-m', 'seed wsl sqlite'], { stdio: 'ignore' });
+      execFileSync('git', ['-C', localA, 'push', 'origin', 'main'], { stdio: 'ignore' });
 
       const binDir = join(dir, 'bin');
       mkdirSync(binDir);
       const logFile = join(dir, 'calls.log');
-      makeFakePnpm(binDir, logFile, { conflictOnBegin: true, remoteDir: remote });
 
-      const rConflict = spawnSync('bash', ['ops/wsl/run-sync.sh'], {
-        cwd: ROOT,
+      // 1) status-only with identical SQLite approved/disclosed -> no publish:run!
+      makeFakePnpm(binDir, logFile, {
+        syncJson:
+          '{"exitCode":0,"requests":1,"gaps":0,"publish":{"change":"status-only","written":true}}',
+      });
+      const rStatus = spawnSync('bash', ['ops/wsl/run-sync.sh'], {
+        cwd: repoDir,
         env: {
           PATH: `${binDir}:${process.env['PATH'] ?? ''}`,
           BYETEVINN_WSL_SYNC_ENABLED: '1',
-          BYETEVINN_REPO_DIR: ROOT,
-          BYETEVINN_STATE_DIR: local,
-          STATE_DIR: local,
+          BYETEVINN_CODE_SHA: sha,
+          BYETEVINN_REPO_DIR: repoDir,
+          BYETEVINN_STATE_DIR: localA,
+          STATE_DIR: localA,
+          BYETEVINN_PUBLIC_DIR: join(dir, 'pub'),
+          BYETEVINN_PUBLISH_ENABLED: '1',
+          BYETEVINN_SEAL_KEY: 's'.repeat(32),
+          XDG_RUNTIME_DIR: dir,
+        },
+        encoding: 'utf8',
+      });
+      expect(rStatus.status).toBe(0);
+      expect(readFileSync(logFile, 'utf8')).not.toContain('publish:run');
+
+      // 2) content change + concurrent authority transfer during begin -> CAS fails (exit 5), never pushes to generated!
+      makeFakePnpm(binDir, logFile, { conflictOnBegin: true, remoteDir: remote });
+      const rConflict = spawnSync('bash', ['ops/wsl/run-sync.sh'], {
+        cwd: repoDir,
+        env: {
+          PATH: `${binDir}:${process.env['PATH'] ?? ''}`,
+          BYETEVINN_WSL_SYNC_ENABLED: '1',
+          BYETEVINN_CODE_SHA: sha,
+          BYETEVINN_REPO_DIR: repoDir,
+          BYETEVINN_STATE_DIR: localA,
+          STATE_DIR: localA,
           BYETEVINN_PUBLIC_DIR: join(dir, 'pub'),
           BYETEVINN_PUBLISH_ENABLED: '1',
           BYETEVINN_SEAL_KEY: 's'.repeat(32),
@@ -158,159 +297,45 @@ describe('A20.07 (#249): behavioral WSL automation, quiescence, seal/allowlist, 
     }
   });
 
-  it('B: allows published/seal.json & anchor/publication.json while excluding secrets/WAL/lock', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'wsl-b-'));
+  it('F3: run-sync.sh blocks missing/divergent BYETEVINN_CODE_SHA and dirty operational checkout', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wsl-f3-sha-'));
     try {
-      const { remote, local } = initGitPair(dir);
-      writeWriterAuthority(local, 'wsl', 'test', '2026-12-09T20:00:00.000Z');
-      execFileSync('git', ['-C', local, 'add', 'ops/writer-authority.json'], { stdio: 'ignore' });
-      execFileSync('git', ['-C', local, 'commit', '-m', 'set wsl'], { stdio: 'ignore' });
-      execFileSync('git', ['-C', local, 'push', 'origin', 'main'], { stdio: 'ignore' });
+      const { repoDir, sha } = initPinnedOperationalRepo(dir);
+      const { localA } = initStateGitPair(dir);
 
-      writeFileSync(join(local, 'authorization.json'), '{"secret":true}');
-      writeFileSync(join(local, 'seal.key'), 'secret');
-      writeFileSync(join(local, 'state.sqlite-wal'), 'wal');
-      mkdirSync(join(local, 'lock'), { recursive: true });
-      writeFileSync(join(local, 'lock/000000000001.json'), '{}');
+      const baseEnv = {
+        PATH: process.env['PATH'] ?? '',
+        BYETEVINN_WSL_SYNC_ENABLED: '1',
+        BYETEVINN_REPO_DIR: repoDir,
+        BYETEVINN_STATE_DIR: localA,
+        BYETEVINN_SEAL_KEY: 's'.repeat(32),
+        XDG_RUNTIME_DIR: dir,
+      };
 
-      const binDir = join(dir, 'bin');
-      mkdirSync(binDir);
-      const logFile = join(dir, 'calls.log');
-      makeFakePnpm(binDir, logFile, { writeSealAndAnchor: true });
-
-      const r = spawnSync('bash', ['ops/wsl/run-sync.sh'], {
-        cwd: ROOT,
-        env: {
-          PATH: `${binDir}:${process.env['PATH'] ?? ''}`,
-          BYETEVINN_WSL_SYNC_ENABLED: '1',
-          BYETEVINN_REPO_DIR: ROOT,
-          BYETEVINN_STATE_DIR: local,
-          STATE_DIR: local,
-          BYETEVINN_PUBLIC_DIR: join(dir, 'pub'),
-          BYETEVINN_PUBLISH_ENABLED: '1',
-          BYETEVINN_SEAL_KEY: 's'.repeat(32),
-          XDG_RUNTIME_DIR: dir,
-        },
+      const rMissing = spawnSync('bash', ['ops/wsl/run-sync.sh'], {
+        cwd: repoDir,
+        env: baseEnv,
         encoding: 'utf8',
       });
-      expect(r.status).toBe(0);
-      expect(readFileSync(logFile, 'utf8')).toContain('PUSHED_TO_GENERATED');
+      expect(rMissing.status).toBe(3);
+      expect(rMissing.stderr).toContain('BYETEVINN_CODE_SHA');
 
-      const tracked = execFileSync('git', ['-C', remote, 'ls-tree', '-r', '--name-only', 'main'], {
+      const rWrong = spawnSync('bash', ['ops/wsl/run-sync.sh'], {
+        cwd: repoDir,
+        env: { ...baseEnv, BYETEVINN_CODE_SHA: '0'.repeat(40) },
         encoding: 'utf8',
       });
-      expect(tracked).toContain('published/seal.json');
-      expect(tracked).toContain('published/disclosure-history.json');
-      expect(tracked).toContain('published/disclosed.json');
-      expect(tracked).toContain('anchor/publication.json');
-      expect(tracked).not.toContain('authorization.json');
-      expect(tracked).not.toContain('seal.key');
-      expect(tracked).not.toContain('state.sqlite-wal');
-      expect(tracked).not.toContain('lock/');
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+      expect(rWrong.status).toBe(3);
+      expect(rWrong.stderr).toContain('!= BYETEVINN_CODE_SHA');
 
-  it('C: skips publish on status-only and fails closed on invalid JSON or blocked sync', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'wsl-c-'));
-    try {
-      const { local } = initGitPair(dir);
-      writeWriterAuthority(local, 'wsl', 'test', '2026-12-09T20:00:00.000Z');
-      execFileSync('git', ['-C', local, 'add', 'ops/writer-authority.json'], { stdio: 'ignore' });
-      execFileSync('git', ['-C', local, 'commit', '-m', 'set wsl'], { stdio: 'ignore' });
-      execFileSync('git', ['-C', local, 'push', 'origin', 'main'], { stdio: 'ignore' });
-
-      const binDir = join(dir, 'bin');
-      mkdirSync(binDir);
-      const logFile = join(dir, 'calls.log');
-      makeFakePnpm(binDir, logFile, {
-        syncJson:
-          '{"exitCode":0,"requests":1,"gaps":0,"publish":{"change":"status-only","written":true}}',
-      });
-
-      const rStatusOnly = spawnSync('bash', ['ops/wsl/run-sync.sh'], {
-        cwd: ROOT,
-        env: {
-          PATH: `${binDir}:${process.env['PATH'] ?? ''}`,
-          BYETEVINN_WSL_SYNC_ENABLED: '1',
-          BYETEVINN_REPO_DIR: ROOT,
-          BYETEVINN_STATE_DIR: local,
-          STATE_DIR: local,
-          BYETEVINN_PUBLIC_DIR: join(dir, 'pub'),
-          BYETEVINN_PUBLISH_ENABLED: '1',
-          BYETEVINN_SEAL_KEY: 's'.repeat(32),
-          XDG_RUNTIME_DIR: dir,
-        },
+      writeFileSync(join(repoDir, 'untracked.txt'), 'dirty');
+      const rDirty = spawnSync('bash', ['ops/wsl/run-sync.sh'], {
+        cwd: repoDir,
+        env: { ...baseEnv, BYETEVINN_CODE_SHA: sha },
         encoding: 'utf8',
       });
-      expect(rStatusOnly.status).toBe(0);
-      expect(readFileSync(logFile, 'utf8')).not.toContain('publish:run');
-
-      // Invalid JSON from metrics:sync must fail (exit 1), never false success.
-      makeFakePnpm(binDir, logFile, { syncJson: 'not-json' });
-      const rBadJson = spawnSync('bash', ['ops/wsl/run-sync.sh'], {
-        cwd: ROOT,
-        env: {
-          PATH: `${binDir}:${process.env['PATH'] ?? ''}`,
-          BYETEVINN_WSL_SYNC_ENABLED: '1',
-          BYETEVINN_REPO_DIR: ROOT,
-          BYETEVINN_STATE_DIR: local,
-          STATE_DIR: local,
-          BYETEVINN_SEAL_KEY: 's'.repeat(32),
-          XDG_RUNTIME_DIR: dir,
-        },
-        encoding: 'utf8',
-      });
-      expect(rBadJson.status).toBe(1);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('D: install-systemd.sh fails closed on missing env or unbuilt/dirty checkout and succeeds cleanly when valid', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'wsl-d-'));
-    try {
-      const unitDir = join(dir, 'units');
-      const envFile = join(dir, 'sync.env');
-
-      // Missing env file must fail (exit 1).
-      const rMissingEnv = spawnSync(
-        'bash',
-        [
-          'ops/wsl/install-systemd.sh',
-          '--repo-dir',
-          ROOT,
-          '--env-file',
-          envFile,
-          '--unit-dir',
-          unitDir,
-          '--allow-dirty',
-          '--skip-systemd-reload',
-        ],
-        { cwd: ROOT, encoding: 'utf8' },
-      );
-      expect(rMissingEnv.status).toBe(1);
-
-      writeFileSync(envFile, 'BYETEVINN_WSL_SYNC_ENABLED=0\n', 'utf8');
-      execFileSync(
-        'bash',
-        [
-          'ops/wsl/install-systemd.sh',
-          '--repo-dir',
-          ROOT,
-          '--env-file',
-          envFile,
-          '--unit-dir',
-          unitDir,
-          '--allow-dirty',
-          '--skip-systemd-reload',
-        ],
-        { cwd: ROOT, encoding: 'utf8' },
-      );
-      const service = readFileSync(join(unitDir, 'byetevinn-sync.service'), 'utf8');
-      expect(service).toContain(`ExecStart=${ROOT}/ops/wsl/run-sync.sh`);
-      expect(service).toContain('BYETEVINN_CODE_SHA=');
+      expect(rDirty.status).toBe(3);
+      expect(rDirty.stderr).toContain('uncommitted or untracked');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

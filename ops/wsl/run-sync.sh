@@ -23,7 +23,31 @@ fi
 # F2: only declare serialized runner AFTER acquiring local flock.
 export BYETEVINN_STATE_SERIALIZED=1
 
+# F3: enforce pinned 40-hex operational SHA and clean checkout before any collection or state write.
+CODE_SHA="${BYETEVINN_CODE_SHA:-}"
+if ! [[ "$CODE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "BLOCKED: BYETEVINN_CODE_SHA must be a 40-hex immutable SHA" >&2
+  exit 3
+fi
+
 cd "$REPO_DIR"
+if [[ ! -d "$REPO_DIR/.git" ]]; then
+  echo "BLOCKED: operational checkout is not a git repository: $REPO_DIR" >&2
+  exit 3
+fi
+if [[ -n "$(git -C "$REPO_DIR" status --porcelain)" ]]; then
+  echo "BLOCKED: operational checkout has uncommitted or untracked changes" >&2
+  exit 3
+fi
+ACTUAL_HEAD="$(git -C "$REPO_DIR" rev-parse HEAD)"
+if [[ "$ACTUAL_HEAD" != "$CODE_SHA" ]]; then
+  echo "BLOCKED: operational HEAD ($ACTUAL_HEAD) != BYETEVINN_CODE_SHA ($CODE_SHA)" >&2
+  exit 3
+fi
+if [[ ! -f "$REPO_DIR/apps/collector/dist/index.js" ]]; then
+  echo "BLOCKED: operational checkout is not built (missing apps/collector/dist/index.js)" >&2
+  exit 3
+fi
 
 checkpoint_sqlite_wal() {
   if [[ -f "$STATE_DIR/state.sqlite" ]]; then
@@ -151,28 +175,25 @@ fi
 stage_and_commit_state "chore(state): wsl incremental sync"
 
 RELEVANT=$(node -e 'console.log(JSON.parse(process.argv[1]).relevant ? "true" : "false")' "$PARSED_META")
-PENDING_JSON=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir "$STATE_DIR") || {
+STATE_PUB_JSON=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir "$STATE_DIR") || {
   echo "ERROR: pending-publish check failed" >&2
   exit 1
 }
-PENDING=$(node -e '
+read -r PENDING INV_PENDING STATE_NEEDS_PUB < <(node -e '
   try {
     const p = JSON.parse(process.argv[1]);
-    if (typeof p.pending !== "boolean") process.exit(1);
-    console.log(p.pending ? "true" : "false");
+    if (typeof p.pending !== "boolean" || typeof p.invalidationPending !== "boolean" || typeof p.needsPublish !== "boolean") process.exit(1);
+    console.log(p.pending, p.invalidationPending, p.needsPublish);
   } catch { process.exit(1); }
-' "$PENDING_JSON") || { echo "ERROR: pending-publish output invalid" >&2; exit 1; }
+' "$STATE_PUB_JSON") || { echo "ERROR: pending-publish output invalid" >&2; exit 1; }
 
-HAS_INVALIDATION=false
-[[ -f "$STATE_DIR/published/invalidation.json" ]] && HAS_INVALIDATION=true
-
-if [[ "$SYNC_EXIT" -eq 3 && "$HAS_INVALIDATION" != "true" && "$PENDING" != "true" ]]; then
+if [[ "$SYNC_EXIT" -eq 3 && "$INV_PENDING" != "true" && "$PENDING" != "true" ]]; then
   echo "BLOCKED: metrics:sync blocked ($SYNC_EXIT)" >&2
   exit 3
 fi
 
 NEEDS_PUBLISH=false
-if [[ "$RELEVANT" == "true" || "$PENDING" == "true" || "$HAS_INVALIDATION" == "true" ]]; then
+if [[ "$RELEVANT" == "true" || "$STATE_NEEDS_PUB" == "true" ]]; then
   NEEDS_PUBLISH=true
 fi
 
