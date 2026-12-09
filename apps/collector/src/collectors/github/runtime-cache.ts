@@ -105,7 +105,7 @@ export async function resolveInventory(
 
 /**
  * In incremental `sync` mode, skips `github-commits` when `repo.pushedAt` is strictly older than
- * `window.from - 5m` (which already includes the 24h overlap), avoiding redundant REST calls on idle repos.
+ * `window.from - 5m` (which already includes the 48h overlap), avoiding redundant REST calls on idle repos.
  */
 export function skipIdleSyncCommits(
   inner: Collector,

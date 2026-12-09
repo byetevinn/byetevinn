@@ -122,3 +122,93 @@ describe('incremental equals full', () => {
     expect([...days]).toEqual(['2026-01-15']);
   });
 });
+
+describe('RN04 & RN05: active days, excluded merges, and cf2 validation', () => {
+  it('activates days for all eligible actions including by-me merges, closings, and reopenings', () => {
+    const s = fullAggregate([
+      ev('pr.merged.by-me', '2026-03-01T15:00:00Z'),
+      ev('pr.reopened.by-me', '2026-03-02T15:00:00Z'),
+      ev('issue.closed.by-me', '2026-03-03T15:00:00Z'),
+      ev('issue.reopened.by-me', '2026-03-04T15:00:00Z'),
+      ev('contribution.official', '2026-03-05T15:00:00Z', { day: '2026-03-05', count: 0 }),
+    ]);
+    expect(s.get('2026-03-01')?.active).toBe(true);
+    expect(s.get('2026-03-02')?.active).toBe(true);
+    expect(s.get('2026-03-03')?.active).toBe(true);
+    expect(s.get('2026-03-04')?.active).toBe(true);
+    expect(s.get('2026-03-05')?.active).toBe(false);
+  });
+
+  it('ignores legacy/incompatible cf2 stats and merge-excluded code without dropping commits', () => {
+    const mergeSha = 'a'.repeat(40);
+    const validSha = 'b'.repeat(40);
+    const legacySha = 'c'.repeat(40);
+    const opts = {
+      codeFilterVersion: 'cf2',
+      codeFilterRevision: 'rev1',
+      methodologyVersion: 'm1',
+      excludedMergeShas: new Set([mergeSha]),
+    };
+    const events: EventLike[] = [
+      {
+        id: `commit.authored:repo:1:${mergeSha}`,
+        kind: 'commit.authored',
+        occurredAt: '2026-04-01T15:00:00Z',
+        updatedAt: '2026-04-01T15:00:00Z',
+        sourceId: 'repo:1',
+        code: {
+          rawAdded: 500,
+          rawRemoved: 100,
+          adjAdded: 500,
+          adjRemoved: 100,
+          filterVersion: 'cf2',
+          methodologyVersion: 'm1',
+        },
+      },
+      {
+        id: `commit.authored:repo:1:${validSha}`,
+        kind: 'commit.authored',
+        occurredAt: '2026-04-01T16:00:00Z',
+        updatedAt: '2026-04-01T16:00:00Z',
+        sourceId: 'repo:1',
+        code: {
+          rawAdded: 20,
+          rawRemoved: 5,
+          adjAdded: 15,
+          adjRemoved: 5,
+          filterVersion: 'cf2',
+          filterRevision: 'rev1',
+          methodologyVersion: 'm1',
+          languages: { TypeScript: 20 },
+          unclassifiedLines: 0,
+        },
+      },
+      {
+        id: `commit.authored:repo:1:${legacySha}`,
+        kind: 'commit.authored',
+        occurredAt: '2026-04-02T15:00:00Z',
+        updatedAt: '2026-04-02T15:00:00Z',
+        sourceId: 'repo:1',
+        code: {
+          rawAdded: 10,
+          rawRemoved: 2,
+          adjAdded: 10,
+          adjRemoved: 2,
+          filterVersion: 'cf1',
+          methodologyVersion: 'm1',
+        },
+      },
+    ];
+    const s = fullAggregate(events, opts);
+    const d1 = s.get('2026-04-01')!;
+    expect(d1.commits).toBe(2);
+    expect(d1.commitsWithCode).toBe(1);
+    expect(d1.commitsCodeExcluded).toBe(1);
+    expect(d1.code).toEqual({ rawAdded: 20, rawRemoved: 5, adjAdded: 15, adjRemoved: 5 });
+    const d2 = s.get('2026-04-02')!;
+    expect(d2.commits).toBe(1);
+    expect(d2.commitsWithCode).toBe(0);
+    expect(d2.commitsCodeExcluded).toBe(0);
+    expect(d2.code).toEqual({ rawAdded: 0, rawRemoved: 0, adjAdded: 0, adjRemoved: 0 });
+  });
+});

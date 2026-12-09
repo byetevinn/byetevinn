@@ -56,6 +56,7 @@ function holdMetrics(
   pKey: string,
   policy: ResolvedPolicy,
   synthetic: boolean,
+  extra: Marks,
   evidence?: SuppressionEvidence,
 ): Metrics {
   const out: Metrics = { ...now };
@@ -84,8 +85,18 @@ function holdMetrics(
   }
   for (const id of hold) {
     const [cur, prev] = [now[id], before[id]];
-    if (cur !== undefined && prev !== undefined && live(cur) !== null && live(prev) !== null)
-      (out as Record<string, unknown>)[id] = held(cur, prev);
+    const prevVal = live(prev);
+    if (cur !== undefined && prev !== undefined && live(cur) !== null && prevVal !== null) {
+      if (
+        id === 'activeDays' &&
+        prevVal === 0 &&
+        ((live(out.commitsObserved) ?? 0) > 0 || live(out.avgCommitsPerActiveDay) !== null)
+      ) {
+        extra.add(mark(pKey, id));
+      } else {
+        (out as Record<string, unknown>)[id] = held(cur, prev);
+      }
+    }
   }
   return out;
 }
@@ -104,13 +115,22 @@ export function holdSmallChanges(
   evidence?: SuppressionEvidence,
 ): { data: PublicDataset; extra: Marks } {
   const before = new Map(previous.periods.map((r) => [periodKey(r.period), r]));
+  const extra: Marks = new Set<string>();
   const periods = data.periods.map((rec) => {
     const key = periodKey(rec.period);
     const prev = before.get(key);
     return prev
       ? {
           ...rec,
-          metrics: holdMetrics(rec.metrics, prev.metrics, key, policy, data.synthetic, evidence),
+          metrics: holdMetrics(
+            rec.metrics,
+            prev.metrics,
+            key,
+            policy,
+            data.synthetic,
+            extra,
+            evidence,
+          ),
         }
       : rec;
   });
@@ -135,7 +155,7 @@ export function holdSmallChanges(
   });
   return {
     data: { ...data, periods, records, languages: holdLanguages(data, previous) },
-    extra: new Set<string>(),
+    extra,
   };
 }
 

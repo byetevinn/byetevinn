@@ -9,6 +9,7 @@ import {
 import { safePath } from './safe-path.js';
 import { findSensitiveStrings } from './scan.js';
 import { canonicalDigest, deepFreeze, sealDigest, verifySeal } from './integrity.js';
+import type { PreviousStateKind } from '../suppression/parent-safety.js';
 import { applySuppression } from '../suppression/suppress.js';
 
 declare const approved: unique symbol;
@@ -156,10 +157,16 @@ export function publishDataset(
     (!data.localOnly || !policy.localOnly || policy.publicOrigin || ctx.allowLocalOnly !== true)
   )
     throw new PrivacyError('NOT_AUTHORIZED');
+  const previousKind: PreviousStateKind =
+    options?.previous === 'first-publication'
+      ? 'first-publication'
+      : options?.previous === 'invalidated'
+        ? 'invalidated'
+        : 'dataset';
   const previous = resolvePrevious(options?.previous, data);
   let suppressed: PublicDataset;
   try {
-    suppressed = applySuppression(data, policy, previous, options?.evidence);
+    suppressed = applySuppression(data, policy, previous, options?.evidence, previousKind);
   } catch {
     throw new PrivacyError('SUPPRESSION_FAILED');
   }

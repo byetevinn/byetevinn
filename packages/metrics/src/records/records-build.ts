@@ -93,7 +93,11 @@ export function buildRecords(
         CODE_METRICS.has(id) &&
         ctx.keys.some((k) => {
           const d = ctx.days.get(k)!;
-          return k >= start && k <= stop && d.commits !== d.commitsWithCode;
+          return (
+            k >= start &&
+            k <= stop &&
+            d.commits - (d.commitsCodeExcluded ?? 0) !== d.commitsWithCode
+          );
         });
       const complete =
         !codeGap &&

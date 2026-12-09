@@ -12,6 +12,8 @@ export { PrivacyError, type PrivacyErrorCode, type Diagnostic } from './validati
 export {
   DEFAULT_POLICY,
   PolicySchema,
+  type DisclosedHistory,
+  type DisclosedPeriodEntry,
   type SuppressionEvidence,
   type SuppressionPolicy,
 } from './suppression/policy.js';

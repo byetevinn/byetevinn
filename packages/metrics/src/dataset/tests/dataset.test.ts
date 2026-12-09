@@ -80,7 +80,7 @@ describe('dataset builder', () => {
     const empty = buildDataset(input([])).dataset;
     expect(cell(empty, MONTH('2025-08'), 'prsCreated')).toEqual({ status: 'zero', value: 0 });
     const partialCov = buildDataset(
-      input(events, { coverage: ALL.map((c) => ({ ...c, from: '2025-08-15' })) }),
+      input(events, { coverage: ALL.map((c) => ({ ...c, from: '2025-08-15' })), allMonths: false }),
     ).dataset;
     expect(cell(partialCov, MONTH('2025-08'), 'prsCreated').status).toBe('incomplete');
     expect(cell(partialCov, MONTH('2025-06'), 'prsCreated')).toEqual({
@@ -323,7 +323,7 @@ describe('languages of authored changes (observed-changes)', () => {
     ).toBeLessThanOrEqual(100);
   });
 
-  it('F01: retains 25 months by default and emits all covered months when allMonths is true', () => {
+  it('F01 & RN09: emits all covered months by default and supports 25-month cap when allMonths is false', () => {
     const cov: Coverage[] = [
       { source: 'commits', status: 'complete', from: '2021-11-28', to: '2026-12-04' },
     ];
@@ -335,8 +335,15 @@ describe('languages of authored changes (observed-changes)', () => {
     const pubMonths = buildDataset(baseInput).dataset.periods.filter(
       (p) => p.period.granularity === 'month',
     );
-    expect(pubMonths).toHaveLength(25);
-    expect(pubMonths[0]?.period).toEqual({ granularity: 'month', month: '2024-12' });
+    expect(pubMonths).toHaveLength(62);
+    expect(pubMonths[0]?.period).toEqual({ granularity: 'month', month: '2021-11' });
+    expect(pubMonths.at(-1)?.period).toEqual({ granularity: 'month', month: '2026-12' });
+
+    const cappedMonths = buildDataset({ ...baseInput, allMonths: false }).dataset.periods.filter(
+      (p) => p.period.granularity === 'month',
+    );
+    expect(cappedMonths).toHaveLength(25);
+    expect(cappedMonths[0]?.period).toEqual({ granularity: 'month', month: '2024-12' });
 
     const local = buildDataset({
       ...baseInput,
