@@ -43,11 +43,12 @@ const SPLITTABLE_REASONS = new Set(['no-progress', 'search-cap', 'search-limit']
 export const DEFAULT_BASE_BACKOFF_MS = 30_000;
 export const DEFAULT_MAX_BACKOFF_MS = 900_000;
 
+const NON_EMPTY = z.string().min(1);
 const GapSchema = z
   .object({
-    from: z.string().min(1),
-    to: z.string().min(1),
-    reason: z.string().min(1),
+    from: NON_EMPTY,
+    to: NON_EMPTY,
+    reason: NON_EMPTY,
     attempts: z.number().int().nonnegative().optional(),
     exhausted: z.boolean().optional(),
   })
@@ -55,13 +56,13 @@ const GapSchema = z
 
 const PendingWindowSchema = z
   .object({
-    id: z.string().min(1).optional(),
-    from: z.string().min(1),
-    to: z.string().min(1),
+    id: NON_EMPTY.optional(),
+    from: NON_EMPTY,
+    to: NON_EMPTY,
     cursor: z.string().nullable(),
     attempts: z.number().int().nonnegative(),
-    reason: z.string().min(1),
-    nextEligibleAt: z.string().min(1).optional(),
+    reason: NON_EMPTY,
+    nextEligibleAt: NON_EMPTY.optional(),
   })
   .strict();
 
@@ -131,16 +132,17 @@ export const campaignAuxFile = (key: string, camp: RecoveryCampaign) => ({
 
 export function extractRetryHintMs(err: unknown, nowMs: number): number | undefined {
   if (!(err instanceof GithubError)) return undefined;
-  if (err.hints.retryAfterSec !== undefined) return Math.max(0, err.hints.retryAfterSec * 1000);
-  if (err.hints.resetEpochSec !== undefined) {
-    return Math.max(0, err.hints.resetEpochSec * 1000 - nowMs);
-  }
-  return undefined;
+  const { retryAfterSec: ra, resetEpochSec: rs } = err.hints;
+  const hints: number[] = [];
+  if (ra !== undefined && Number.isFinite(ra)) hints.push(Math.max(0, ra * 1000));
+  if (rs !== undefined && Number.isFinite(rs)) hints.push(Math.max(0, rs * 1000 - nowMs));
+  return hints.length > 0 ? Math.max(...hints) : undefined;
 }
 
 export function computeBackoffMs(attempts: number, hintMs?: number): number {
   const exp = Math.min(DEFAULT_MAX_BACKOFF_MS, DEFAULT_BASE_BACKOFF_MS * 2 ** attempts);
-  return Math.min(DEFAULT_MAX_BACKOFF_MS, Math.max(exp, hintMs ?? 0));
+  const validHint = hintMs !== undefined && Number.isFinite(hintMs) && hintMs >= 0 ? hintMs : 0;
+  return Math.max(exp, validHint);
 }
 
 export interface EnqueueGapOpts {
@@ -167,24 +169,15 @@ export function enqueueGapForRetry(
   if (SPLITTABLE_REASONS.has(gap.reason)) {
     const split = splitIsoRange(gap.from, gap.to);
     if (split) {
-      queue.unshift(
-        {
-          id: windowId(gap.from, split[0]),
-          from: gap.from,
-          to: split[0],
-          cursor: null,
-          attempts: 0,
-          reason: gap.reason,
-        },
-        {
-          id: windowId(split[1], gap.to),
-          from: split[1],
-          to: gap.to,
-          cursor: null,
-          attempts: 0,
-          reason: gap.reason,
-        },
-      );
+      const mk = (from: string, to: string): PendingRecoveryWindow => ({
+        id: windowId(from, to),
+        from,
+        to,
+        cursor: null,
+        attempts: 0,
+        reason: gap.reason,
+      });
+      queue.unshift(mk(gap.from, split[0]), mk(split[1], gap.to));
       return true;
     }
     camp.openGaps.push({

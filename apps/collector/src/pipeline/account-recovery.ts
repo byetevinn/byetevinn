@@ -138,7 +138,6 @@ export async function recoverAccountSources(
     const floorIso =
       historyFloorOverride ??
       (minEvt && minEvt < DEFAULT_HISTORY_FLOOR ? minEvt : DEFAULT_HISTORY_FLOOR);
-
     const tasks: Array<{
       c: Collector;
       camp: RecoveryCampaign;
@@ -151,8 +150,7 @@ export async function recoverAccountSources(
       const existing = parseCampaign(await fs.read(`indexes/recovery/${key}.json`));
       const prevCp = await ctx.store.loadCheckpoint(`${c.name}:recover`, s.id);
       if (
-        existing &&
-        existing.policyHash === pHash &&
+        existing?.policyHash === pHash &&
         existing.exhausted &&
         existing.openGaps.length === 0 &&
         (existing.pendingWindows?.length ?? 0) === 0
@@ -160,7 +158,7 @@ export async function recoverAccountSources(
         continue;
       }
       const camp: RecoveryCampaign =
-        existing && existing.policyHash === pHash
+        existing?.policyHash === pHash
           ? existing
           : {
               version: 2,
@@ -194,11 +192,12 @@ export async function recoverAccountSources(
         const win = pendingItem
           ? { from: pendingItem.from, to: pendingItem.to }
           : bandWindowAt(anchorMs, t.camp.bandIndex, floorIso);
+        const commit = (evs: Parameters<typeof carryOver>[1] = []) =>
+          commitCampaignStep(ctx, t.c.name, s.id, t.key, t.camp, stepNowIso, t.prevOk, evs);
+
         if (!win) {
           t.camp.exhausted = true;
-          deltas.push(
-            ...(await commitCampaignStep(ctx, t.c.name, s.id, t.key, t.camp, stepNowIso, t.prevOk)),
-          );
+          deltas.push(...(await commit()));
           continue;
         }
         ran = true;
@@ -215,8 +214,7 @@ export async function recoverAccountSources(
             known: knownOf(ctx.store),
           });
         } catch (e) {
-          const code = errorCode(e);
-          const gap: Gap = { from: win.from, to: win.to, reason: code };
+          const gap: Gap = { from: win.from, to: win.to, reason: errorCode(e) };
           const hintMs = extractRetryHintMs(e, stepNowMs);
           if (pendingItem) pending.splice(pendingIdx, 1);
           else {
@@ -230,9 +228,7 @@ export async function recoverAccountSources(
             ...(hintMs !== undefined && { hintMs }),
           });
           reportedGaps.push(gap);
-          deltas.push(
-            ...(await commitCampaignStep(ctx, t.c.name, s.id, t.key, t.camp, stepNowIso, t.prevOk)),
-          );
+          deltas.push(...(await commit()));
           continue;
         }
         const noProgress =
@@ -269,6 +265,15 @@ export async function recoverAccountSources(
           else t.camp.cursor = res.cursor;
         } else if (pendingItem) {
           pending.splice(pendingIdx, 1);
+          if (
+            pending.length === 0 &&
+            t.camp.openGaps.length === 0 &&
+            t.camp.completedTo !== null &&
+            pendingItem.to > t.camp.completedTo &&
+            pendingItem.from <= t.camp.completedTo
+          ) {
+            t.camp.completedTo = pendingItem.to;
+          }
         } else {
           if (t.camp.completedTo === null) t.camp.completedTo = win.to;
           t.camp.completedFrom = win.from;
@@ -276,18 +281,7 @@ export async function recoverAccountSources(
           t.camp.bandIndex += 1;
           if (!bandWindowAt(anchorMs, t.camp.bandIndex, floorIso)) t.camp.exhausted = true;
         }
-        deltas.push(
-          ...(await commitCampaignStep(
-            ctx,
-            t.c.name,
-            s.id,
-            t.key,
-            t.camp,
-            stepNowIso,
-            t.prevOk,
-            res.events,
-          )),
-        );
+        deltas.push(...(await commit(res.events)));
       }
       if (!progressed) break;
     }
