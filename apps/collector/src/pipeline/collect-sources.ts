@@ -25,6 +25,7 @@ export interface CollectBatchResult {
   deltas: Delta[];
   gaps: Gap[];
   reconcile?: ReconcileTotals;
+  reconcileFull: boolean;
 }
 
 /**
@@ -36,8 +37,13 @@ export async function collectSources(
   opts: CollectBatchOptions,
 ): Promise<CollectBatchResult> {
   const perSource = await mapPool(opts.eligible, opts.concurrency, async (s) => {
-    const entries: Array<{ cIdx: number; collector: string; out: Outcome; rec?: ReconcileTotals }> =
-      [];
+    const entries: Array<{
+      cIdx: number;
+      sourceId: string;
+      collector: string;
+      out: Outcome;
+      rec?: ReconcileTotals;
+    }> = [];
     for (let cIdx = 0; cIdx < opts.collectors.length; cIdx++) {
       const c = opts.collectors[cIdx]!;
       if (!s.kinds.includes(c.kind) || (c.appliesTo && !c.appliesTo(s.id))) continue;
@@ -57,46 +63,67 @@ export async function collectSources(
           ...(isPublicOfficial && { expandWindowFrom: true }),
         });
       }
-      entries.push({ cIdx, collector: c.name, out, ...(rec ? { rec } : {}) });
+      entries.push({ cIdx, sourceId: s.id, collector: c.name, out, ...(rec ? { rec } : {}) });
     }
     return entries;
   });
   const deltas: Delta[] = [];
   const outcomes: Array<{ collector: string; out: Outcome }> = [];
+  const pairOutcomes = new Map<string, Outcome>();
   const gaps: Gap[] = [];
   let reconcile: ReconcileTotals | undefined;
+  let eligiblePairs = 0;
   for (let cIdx = 0; cIdx < opts.collectors.length; cIdx++) {
     for (const sEntries of perSource) {
       const hit = sEntries.find((e) => e.cIdx === cIdx);
       if (!hit) continue;
+      eligiblePairs++;
       if (hit.rec) reconcile = mergeReconcileTotals(reconcile, hit.rec);
+      pairOutcomes.set(`${hit.collector}\0${hit.sourceId}`, hit.out);
       outcomes.push({ collector: hit.collector, out: hit.out });
       deltas.push(...hit.out.delta);
       gaps.push(...hit.out.gaps);
     }
   }
+  let reconcileFull =
+    opts.mode === 'reconcile' &&
+    eligiblePairs > 0 &&
+    outcomes.every((o) => o.out.status === 'complete' && o.out.gaps.length === 0);
   if (opts.mode === 'sync' && opts.dailyReconcile) {
     const intervalMs = opts.dailyReconcile.intervalMs ?? 24 * 3_600_000;
     const days = opts.dailyReconcile.days ?? 7;
+    let attempted = 0;
+    let completed = 0;
+    let incomplete = 0;
     for (const s of opts.eligible) {
       for (const c of opts.collectors) {
         if (!s.kinds.includes(c.kind) || (c.appliesTo && !c.appliesTo(s.id))) continue;
-        if (ctx.budget.remaining() <= 0) break;
-        const syncOut = outcomes.find((o) => o.collector === c.name)?.out;
-        if (syncOut && syncOut.status !== 'complete') continue;
+        const syncOut = pairOutcomes.get(`${c.name}\0${s.id}`);
+        if (!syncOut || syncOut.status !== 'complete') {
+          incomplete++;
+          continue;
+        }
         const recCp = await ctx.store.loadCheckpoint(`${c.name}:reconcile`, s.id);
         const lastMs = recCp?.lastSuccessAt ? Date.parse(recCp.lastSuccessAt) : Number.NaN;
-        if (!Number.isFinite(lastMs) || ctx.now() - lastMs >= intervalMs) {
-          const r = await reconcileSource(ctx, c, s.id, days);
-          reconcile = mergeReconcileTotals(reconcile, r.totals);
-          deltas.push(...r.outcome.delta);
-          gaps.push(...r.outcome.gaps);
-          if (r.outcome.status !== 'complete') {
-            outcomes.push({ collector: `${c.name}:reconcile`, out: r.outcome });
-          }
+        if (Number.isFinite(lastMs) && ctx.now() - lastMs < intervalMs) continue;
+        if (ctx.budget.remaining() <= 0) {
+          incomplete++;
+          continue;
+        }
+        attempted++;
+        const r = await reconcileSource(ctx, c, s.id, days);
+        reconcile = mergeReconcileTotals(reconcile, r.totals);
+        deltas.push(...r.outcome.delta);
+        gaps.push(...r.outcome.gaps);
+        if (r.outcome.status === 'complete' && r.outcome.gaps.length === 0) {
+          completed++;
+        } else {
+          incomplete++;
+          outcomes.push({ collector: `${c.name}:reconcile`, out: r.outcome });
         }
       }
     }
+    reconcileFull = attempted > 0 && completed > 0 && incomplete === 0;
   }
   if (opts.mode !== 'backfill' && opts.fs) {
     const rec = await recoverAccountSources(
@@ -109,7 +136,7 @@ export async function collectSources(
     deltas.push(...rec.deltas);
     gaps.push(...rec.gaps);
   }
-  return { outcomes, deltas, gaps, ...(reconcile && { reconcile }) };
+  return { outcomes, deltas, gaps, ...(reconcile && { reconcile }), reconcileFull };
 }
 
 /** Loads all sync, backfill, and reconcile checkpoints for configured collectors and sources. */

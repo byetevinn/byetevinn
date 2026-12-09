@@ -230,4 +230,47 @@ describe('A20.06 (#248): incremental sync, 48h overlap, daily 7d reconcile & che
     );
     expect(rev.publish?.change).toBe('authorization');
   });
+
+  it('F2: binds dailyReconcile to each (collector, source) pair in both orders and keeps reconcileFull false on partial subset', async () => {
+    for (const failingId of [SRC[0]!.id, SRC[1]!.id]) {
+      const reconciledSources: string[] = [];
+      const seenSync = new Set<string>();
+      const collector: Collector = {
+        name: 'pair-check',
+        kind: 'commits',
+        kinds: ['commit.authored'],
+        async collect(req) {
+          req.budget.charge('rest', 1);
+          const spanMs = Date.parse(req.window.to) - Date.parse(req.window.from);
+          const isReconcile = spanMs === 7 * DAY;
+          if (isReconcile) {
+            reconciledSources.push(req.sourceId);
+            return { events: [], remove: [], cursor: null, gaps: [] };
+          }
+          seenSync.add(req.sourceId);
+          if (req.sourceId === failingId) throw new Error('upstream-down');
+          return { events: [], remove: [], cursor: null, gaps: [] };
+        },
+      };
+      const fs = createMemoryFs();
+      const healthyId = failingId === SRC[0]!.id ? SRC[1]!.id : SRC[0]!.id;
+      const r1 = await runPipeline(
+        cfg(fs, {
+          collectors: [collector],
+          sources: [
+            { id: SRC[0]!.id, kinds: ['commits'] },
+            { id: SRC[1]!.id, kinds: ['commits'] },
+          ],
+          authorization: { collect: ids(SRC), disclose: ids(SRC) },
+          dailyReconcile: { days: 7, intervalMs: DAY },
+          now: () => T0,
+        }),
+      );
+      expect(seenSync.has(SRC[0]!.id) && seenSync.has(SRC[1]!.id)).toBe(true);
+      expect(reconciledSources).toEqual([healthyId]);
+      const approved = JSON.parse(fs.files.get('published/approved.json')!);
+      expect(approved.sync.lastFullReconcileAt).toBeNull();
+      expect(r1.exitCode).toBe(2);
+    }
+  });
 });

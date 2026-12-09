@@ -61,7 +61,7 @@ async function execute(
   const eligible = cfg.sources.filter((s) => cfg.authorization.collect.has(s.id));
   const nowIso = new Date(cfg.now()).toISOString();
   const tCollectors = performance.now();
-  const { outcomes, deltas, gaps, reconcile } = await collectSources(ctx, {
+  const { outcomes, deltas, gaps, reconcile, reconcileFull } = await collectSources(ctx, {
     mode: cfg.mode,
     collectors: cfg.collectors,
     eligible,
@@ -166,11 +166,7 @@ async function execute(
       anchor: cfg.anchor,
       codeEvents: stateRes.codeEvents,
       dryRun: cfg.dryRun,
-      sync: {
-        outcome,
-        mode: cfg.mode,
-        reconcileFull: (cfg.mode === 'reconcile' || Boolean(reconcile)) && allClean,
-      },
+      sync: { outcome, mode: cfg.mode, reconcileFull: reconcileFull && allClean },
     });
     published = { change: r.change, written: r.written };
   } catch (e) {
