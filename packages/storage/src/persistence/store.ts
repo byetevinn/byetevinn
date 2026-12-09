@@ -32,6 +32,8 @@ export interface Changes {
   remove?: Array<{ id: string; occurredAt: string }>;
   checkpoints?: unknown[];
   coverage?: unknown[];
+  /** Auxiliary durable files (e.g. `indexes/consolidation-conflicts.json`) committed in the same txn. */
+  auxFiles?: Array<{ path: string; data: string | null }>;
 }
 
 export interface CommitResult extends ApplyStats {
@@ -219,6 +221,7 @@ function buildStore(
         ];
         files.push([coveragePath(collector), JSON.stringify(history.slice(-200))]);
       }
+      for (const aux of changes.auxFiles ?? []) files.push([aux.path, aux.data]);
       if (files.length === 0)
         return { ...stats, generation: manifest.generation, changedPartitions: [], delta };
       const next: Manifest = {

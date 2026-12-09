@@ -25,14 +25,19 @@ import {
   type SourceClassPolicy,
 } from '../collectors/github/account-classify.js';
 
-/** Fail-closed filter for `account:*` events in `public` aggregated mode. */
+/** Fail-closed filter for `account:*` and `repo:*` events in `public` aggregated mode. */
 export function accountEventFilter(
   policy: SourceClassPolicy | undefined,
 ): ((e: EventLike) => boolean) | undefined {
   if (!policy) return undefined;
-  return (e) =>
-    !e.sourceId.startsWith('account:') ||
-    isAccountSourceClassEligible(e.sourceClass, policy, (e as { sourceRef?: string }).sourceRef);
+  return (e) => {
+    if (e.sourceClass === 'unknown' || e.sourceClass === 'third-party') return false;
+    const ref = (e as { sourceRef?: string }).sourceRef;
+    if (ref && policy.quarantinedRefs?.includes(ref)) return false;
+    return (
+      !e.sourceId.startsWith('account:') || isAccountSourceClassEligible(e.sourceClass, policy, ref)
+    );
+  };
 }
 
 const CACHE = 'indexes/day-state.json';

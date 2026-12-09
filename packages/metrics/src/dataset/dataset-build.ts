@@ -60,6 +60,7 @@ export function selectDisclosable(
   const byIdentity = new Map<string, EventLike>();
   for (const e of events) {
     if (!disclosed.has(e.sourceId)) continue;
+    if (e.sourceClass === 'unknown' || e.sourceClass === 'third-party') continue;
     if (eventFilter && !eventFilter(e)) continue;
     const key = `${e.kind}:${nativeIdOf(e.id)}`;
     const prev = byIdentity.get(key);
