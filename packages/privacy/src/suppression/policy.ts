@@ -43,11 +43,31 @@ export const DEFAULT_POLICY: ResolvedPolicy = {
   accountActivity: false,
 };
 
+export interface DisclosedPeriodEntry {
+  key: string;
+  start: string;
+  end: string;
+  metrics: readonly MetricId[];
+}
+
+export interface DisclosedHistory {
+  /**
+   * True only when the caller guarantees an unbroken, verified record of all prior disclosures
+   * since first publication (including pending/maybe pushes). When false or omitted while
+   * `previous` is not `'first-publication'`, suppressed children cannot be proven never-disclosed.
+   */
+  complete: boolean;
+  periods: readonly DisclosedPeriodEntry[];
+  records?: readonly string[];
+}
+
 export interface SuppressionEvidence {
   /** Distinct contributing events per cell/record (`periodKey|metricId` or `recordKey`). */
   contributors?: ReadonlyMap<string, number>;
   /** Distinct added/changed/removed events vs previous snapshot (`periodKey|metricId` or `recordKey`). */
   deltaEvents?: ReadonlyMap<string, number>;
+  /** Accumulated prior disclosures across all snapshots (for anti-differencing). */
+  disclosedHistory?: DisclosedHistory;
 }
 
 export const CODE_VOLUME_METRICS: ReadonlySet<MetricId> = new Set([

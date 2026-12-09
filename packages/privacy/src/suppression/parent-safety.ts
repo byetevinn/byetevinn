@@ -1,12 +1,21 @@
 import {
   ADDITIVE,
+  RELATIONS,
+  definedMetrics,
   localDate,
   periodInterval,
   periodKey,
   type MetricId,
   type PublicDataset,
 } from '@byetevinn/contracts';
-import { CODE_VOLUME_METRICS, type ResolvedPolicy, type SuppressionEvidence } from './policy.js';
+import {
+  CODE_VOLUME_METRICS,
+  type DisclosedHistory,
+  type ResolvedPolicy,
+  type SuppressionEvidence,
+} from './policy.js';
+
+export type PreviousStateKind = 'first-publication' | 'invalidated' | 'dataset';
 
 export type Marks = Set<string>;
 export const mark = (period: string, id: MetricId): string => `${period}|${id}`;
@@ -76,12 +85,45 @@ function wasDisclosed(v: { status: string; value: number | null } | undefined): 
   );
 }
 
+function relationGroup(id: MetricId): readonly MetricId[] {
+  for (const rel of RELATIONS) {
+    if (rel.includes(id)) return rel;
+  }
+  return [id];
+}
+
+function isHistoryComplete(
+  previousKind: PreviousStateKind,
+  previous: PublicDataset | undefined,
+  history: DisclosedHistory | undefined,
+): boolean {
+  if (previousKind === 'first-publication') {
+    return history ? history.complete : true;
+  }
+  if (!history?.complete) return false;
+  if (previousKind === 'dataset' && previous) {
+    const byKey = new Map(history.periods.map((p) => [p.key, new Set(p.metrics)]));
+    for (const prevRec of previous.periods) {
+      const pKey = periodKey(prevRec.period);
+      const recorded = byKey.get(pKey);
+      for (const [mId, val] of definedMetrics(prevRec.metrics)) {
+        if (wasDisclosed(val) && !recorded?.has(mId)) return false;
+      }
+    }
+  }
+  return true;
+}
+
 /**
  * A parent aggregate (year/history) with suppressed children is safe to publish only when:
  * 1) direct children form a complete disjoint partition of the parent with `metrics[id]` defined,
- * 2) at least 2 direct children are truly hidden (not previously disclosed in `previous`),
- * 3) no non-child period (current or disclosed in `previous`) straddles a suppressed/published boundary, and
- * 4) distinct contributors (or non-null counts over truly hidden children) reach `minCount`.
+ * 2) accumulated disclosure history is complete (or the parent itself was already disclosed at the
+ *    exact same value in `previous`),
+ * 3) at least 2 direct children were truly never disclosed (neither in `previous` nor in
+ *    `disclosedHistory`, including relation partners),
+ * 4) no non-child period (current, in `previous`, or in `disclosedHistory`) straddles a
+ *    suppressed/published boundary, and
+ * 5) distinct contributors (or non-null counts over truly hidden children) reach `minCount`.
  */
 export function isSafeParentAggregate(
   data: PublicDataset,
@@ -92,6 +134,7 @@ export function isSafeParentAggregate(
   policy: ResolvedPolicy,
   evidence?: SuppressionEvidence,
   previous?: PublicDataset,
+  previousKind: PreviousStateKind = previous ? 'dataset' : 'first-publication',
 ): boolean {
   if (!ADDITIVE_SET.has(id)) return false;
   const rec = data.periods[parentIdx]!;
@@ -103,10 +146,32 @@ export function isSafeParentAggregate(
   const childSet = new Set(children);
   const suppressedChildren = children.filter((idx) => marks.has(mark(cells[idx]!.key, id)));
   if (suppressedChildren.length < 2) return false;
+
   const prevByKey = new Map((previous?.periods ?? []).map((p) => [periodKey(p.period), p]));
-  const trulyHidden = suppressedChildren.filter(
-    (idx) => !wasDisclosed(prevByKey.get(cells[idx]!.key)?.metrics[id]),
-  );
+  const history = evidence?.disclosedHistory;
+  const complete = isHistoryComplete(previousKind, previous, history);
+  if (!complete) {
+    const prevParent = prevByKey.get(parentCell.key)?.metrics[id];
+    const curParent = rec.metrics[id];
+    const sameAlreadyDisclosed =
+      previousKind === 'dataset' &&
+      wasDisclosed(prevParent) &&
+      curParent !== undefined &&
+      prevParent?.value === curParent.value;
+    if (!sameAlreadyDisclosed) return false;
+  }
+
+  const group = relationGroup(id);
+  const disclosedKeys = new Set<string>();
+  for (const prevRec of previous?.periods ?? []) {
+    const k = periodKey(prevRec.period);
+    if (group.some((m) => wasDisclosed(prevRec.metrics[m]))) disclosedKeys.add(k);
+  }
+  for (const entry of history?.periods ?? []) {
+    if (group.some((m) => entry.metrics.includes(m))) disclosedKeys.add(entry.key);
+  }
+
+  const trulyHidden = suppressedChildren.filter((idx) => !disclosedKeys.has(cells[idx]!.key));
   if (trulyHidden.length < 2) return false;
   for (let j = 0; j < data.periods.length; j++) {
     if (j === parentIdx || childSet.has(j)) continue;
@@ -122,10 +187,15 @@ export function isSafeParentAggregate(
   const prevToday = previous ? localDate(previous.generatedAt) : null;
   for (const prevRec of previous?.periods ?? []) {
     const pKey = periodKey(prevRec.period);
-    if (pKey === parentCell.key || !wasDisclosed(prevRec.metrics[id])) continue;
+    if (pKey === parentCell.key || !group.some((m) => wasDisclosed(prevRec.metrics[m]))) continue;
     const pCell = cellsOf(prevRec, prevToday!);
     if (strictlyInside(parentCell, pCell)) continue;
     if (trulyHidden.some((cIdx) => overlaps(pCell, cells[cIdx]!))) return false;
+  }
+  for (const entry of history?.periods ?? []) {
+    if (entry.key === parentCell.key || !group.some((m) => entry.metrics.includes(m))) continue;
+    if (strictlyInside(parentCell, entry)) continue;
+    if (trulyHidden.some((cIdx) => overlaps(entry, cells[cIdx]!))) return false;
   }
   if (CODE_VOLUME_METRICS.has(id) && !data.synthetic) {
     if (!evidence?.contributors) return false;

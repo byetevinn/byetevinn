@@ -22,6 +22,7 @@ import {
   strictlyInside,
   type Cell,
   type Marks,
+  type PreviousStateKind,
   type Rec,
 } from './parent-safety.js';
 export { mark, type Marks };
@@ -102,6 +103,7 @@ export function propagate(
   policy: ResolvedPolicy,
   evidence?: SuppressionEvidence,
   previous?: PublicDataset,
+  previousKind: PreviousStateKind = previous ? 'dataset' : 'first-publication',
 ): boolean {
   const before = marks.size;
   const today = localDate(data.generatedAt);
@@ -157,7 +159,7 @@ export function propagate(
       });
       if (
         exposed &&
-        !isSafeParentAggregate(data, i, cells, id, marks, policy, evidence, previous)
+        !isSafeParentAggregate(data, i, cells, id, marks, policy, evidence, previous, previousKind)
       ) {
         marks.add(mark(cells[i]!.key, id));
       }

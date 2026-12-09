@@ -182,7 +182,14 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
         allowSynthetic: i.synthetic,
         allowLocalOnly: i.localOnly === true,
       },
-      { previous: gatePrevious, ...(i.policy && { policy: i.policy }), evidence: ev.suppression },
+      {
+        previous: gatePrevious,
+        ...(i.policy && { policy: i.policy }),
+        evidence: {
+          ...ev.suppression,
+          ...(eff?.disclosedHistory && { disclosedHistory: eff.disclosedHistory }),
+        },
+      },
     );
   };
   const provisional = run(false);
