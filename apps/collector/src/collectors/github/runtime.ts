@@ -49,8 +49,6 @@ import {
   skipIdleSyncCommits,
 } from './runtime-cache.js';
 
-/** Maintainer-owned authorization, kept in PRIVATE state (`authorization.json`). */
-
 export interface LiveOptions {
   fs: StateFs;
   env: NodeJS.ProcessEnv;
@@ -182,11 +180,11 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       .map((k) => byKey.get(k)?.fullName)
       .filter((x): x is string => Boolean(x)),
   );
-  const baseCommits = commitsCollector(client, ctx, { gitFallback, branches: auth.branches });
-  const commits =
+  const commits = commitsCollector(client, ctx, { gitFallback, branches: auth.branches });
+  const syncCommits =
     o.base.mode === 'sync'
-      ? skipIdleSyncCommits(baseCommits, (id) => byKey.get(id)?.pushedAt)
-      : baseCommits;
+      ? skipIdleSyncCommits(commits, (id) => byKey.get(id)?.pushedAt)
+      : commits;
   const accountOpts = {
     login: auth.login,
     who,
@@ -201,7 +199,7 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     useDirectPublicOfficial
       ? publicOfficialCollector(auth.login, o.publicOfficialFetcher)
       : officialCollector(client, auth.login),
-    scope('repo:', commits),
+    scope('repo:', syncCommits),
     scope('repo:', prs),
     scope('repo:', reviews),
     scope('repo:', issuesCollector(client, ctx, batch ? { batch } : {})),
@@ -274,6 +272,10 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
       ownCountsAuthorized: allDisclosedReposOwnedByMe,
       officialPubliclyVerified,
     },
+    ...(o.base.mode === 'sync' && {
+      overlapHours: o.base.overlapHours ?? 48,
+      dailyReconcile: o.base.dailyReconcile ?? { days: 7, intervalMs: 24 * 3_600_000 },
+    }),
     coverageLimits: {
       official: officialPubliclyVerified ? [] : ['official-scope-unverified'],
       commits: auth.branches.length === 0 ? ['default-branch-only'] : [],

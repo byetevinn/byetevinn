@@ -15,6 +15,7 @@ export interface CollectBatchOptions {
   reconcileDays?: number | undefined;
   initialDays?: number | undefined;
   overlapHours?: number | undefined;
+  dailyReconcile?: { days?: number; intervalMs?: number } | undefined;
   fs?: StateFs | undefined;
   sourceClassPolicy?: SourceClassPolicy | undefined;
 }
@@ -44,7 +45,7 @@ export async function collectSources(
       let rec: ReconcileTotals | undefined;
       if (opts.mode === 'backfill') out = await backfillSource(ctx, c, s.id, opts.range!);
       else if (opts.mode === 'reconcile') {
-        const r = await reconcileSource(ctx, c, s.id, opts.reconcileDays ?? 14);
+        const r = await reconcileSource(ctx, c, s.id, opts.reconcileDays ?? 7);
         rec = r.totals;
         out = r.outcome;
       } else {
@@ -52,7 +53,7 @@ export async function collectSources(
           s.id.startsWith('official-public:') && opts.initialDays === undefined;
         out = await syncSource(ctx, c, s.id, {
           initialDays: isPublicOfficial ? 365 : (opts.initialDays ?? 30),
-          overlapMs: (opts.overlapHours ?? 24) * 3_600_000,
+          overlapMs: (opts.overlapHours ?? 48) * 3_600_000,
           ...(isPublicOfficial && { expandWindowFrom: true }),
         });
       }
@@ -72,6 +73,29 @@ export async function collectSources(
       outcomes.push({ collector: hit.collector, out: hit.out });
       deltas.push(...hit.out.delta);
       gaps.push(...hit.out.gaps);
+    }
+  }
+  if (opts.mode === 'sync' && opts.dailyReconcile) {
+    const intervalMs = opts.dailyReconcile.intervalMs ?? 24 * 3_600_000;
+    const days = opts.dailyReconcile.days ?? 7;
+    for (const s of opts.eligible) {
+      for (const c of opts.collectors) {
+        if (!s.kinds.includes(c.kind) || (c.appliesTo && !c.appliesTo(s.id))) continue;
+        if (ctx.budget.remaining() <= 0) break;
+        const syncOut = outcomes.find((o) => o.collector === c.name)?.out;
+        if (syncOut && syncOut.status !== 'complete') continue;
+        const recCp = await ctx.store.loadCheckpoint(`${c.name}:reconcile`, s.id);
+        const lastMs = recCp?.lastSuccessAt ? Date.parse(recCp.lastSuccessAt) : Number.NaN;
+        if (!Number.isFinite(lastMs) || ctx.now() - lastMs >= intervalMs) {
+          const r = await reconcileSource(ctx, c, s.id, days);
+          reconcile = mergeReconcileTotals(reconcile, r.totals);
+          deltas.push(...r.outcome.delta);
+          gaps.push(...r.outcome.gaps);
+          if (r.outcome.status !== 'complete') {
+            outcomes.push({ collector: `${c.name}:reconcile`, out: r.outcome });
+          }
+        }
+      }
     }
   }
   if (opts.mode !== 'backfill' && opts.fs) {
