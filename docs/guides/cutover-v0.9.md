@@ -37,9 +37,9 @@
    - Persistir intenção no remoto privado (`git push` fast-forward CAS) e só então executar `--phase push`, seguido de novo `git push` CAS da confirmação (`published/disclosed.json`).
    - Verificar hash, manifesto, compatibilidade com `v0.8.0` servida e ausência de identificadores privados.
 5. **Transferência de autoridade e ativação da automação leve WSL (5 min best effort)**:
-   - Transferir autoridade global para `wsl` via CAS: `./ops/wsl/transfer-authority.sh wsl <STATE_DIR>` (atualiza `ops/writer-authority.json` para `activeWriter: "wsl"`).
+   - Transferir autoridade global para `wsl` via quiescência em duas fases (`draining` → `active`) e CAS: `./ops/wsl/transfer-authority.sh wsl <STATE_DIR>` (recusa transferência se houver `published/pending.json` em aberto ou lock local ativo).
    - Configurar `~/.config/byetevinn/sync.env` (`chmod 0600`) com `BYETEVINN_WSL_SYNC_ENABLED=1`, `BYETEVINN_STATE_DIR`, `BYETEVINN_PUBLIC_DIR`, `BYETEVINN_PUBLIC_REPO`, `BYETEVINN_PUBLISH_ENABLED=1`, `BYETEVINN_SEAL_KEY`, `BYETEVINN_ANCHOR_FILE` e `GITHUB_TOKEN`/`METRICS_READ_TOKEN`.
-   - Executar `./ops/wsl/install-systemd.sh --repo-dir <CHECKOUT_OPERACIONAL_PINADO> --env-file ~/.config/byetevinn/sync.env` e `systemctl --user enable --now byetevinn-sync.timer`.
+   - Executar `./ops/wsl/install-systemd.sh --repo-dir <CHECKOUT_OPERACIONAL_PINADO_LIMPO> --env-file ~/.config/byetevinn/sync.env` (falha se checkout sujo, sem build `dist/`, sem `sync.env` ou se `systemd-analyze verify` / `daemon-reload` falhar) e `systemctl --user enable --now byetevinn-sync.timer`.
    - Para devolver autoridade ao fallback Actions (`ops/workflows/private-collect-publish.yml`): `./ops/wsl/uninstall-systemd.sh && ./ops/wsl/transfer-authority.sh actions <STATE_DIR>`.
 
 ## 4. Rollback e restauração

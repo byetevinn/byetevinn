@@ -4,11 +4,13 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
 export const WRITER_AUTHORITY_REL = 'ops/writer-authority.json';
+const PENDING_REL = 'published/pending.json';
 
 export const WriterAuthoritySchema = z
   .object({
     version: z.literal(1),
     activeWriter: z.enum(['actions', 'wsl']),
+    state: z.enum(['active', 'draining']).default('active'),
     generation: z.number().int().min(0),
     updatedAt: z.iso.datetime(),
     updatedBy: z.string().min(1).max(64),
@@ -21,35 +23,42 @@ export function readWriterAuthority(stateDir: string): {
   authority: WriterAuthority;
   exists: boolean;
   corrupted: boolean;
+  hasPendingPublication: boolean;
 } {
-  const full = join(resolve(stateDir), WRITER_AUTHORITY_REL);
+  const root = resolve(stateDir);
+  const full = join(root, WRITER_AUTHORITY_REL);
+  const hasPendingPublication = existsSync(join(root, PENDING_REL));
   if (!existsSync(full)) {
     return {
       authority: {
         version: 1,
         activeWriter: 'actions',
+        state: 'active',
         generation: 0,
         updatedAt: '1970-01-01T00:00:00.000Z',
         updatedBy: 'default',
       },
       exists: false,
       corrupted: false,
+      hasPendingPublication,
     };
   }
   try {
     const parsed = WriterAuthoritySchema.parse(JSON.parse(readFileSync(full, 'utf8')));
-    return { authority: parsed, exists: true, corrupted: false };
+    return { authority: parsed, exists: true, corrupted: false, hasPendingPublication };
   } catch {
     return {
       authority: {
         version: 1,
         activeWriter: 'actions',
+        state: 'draining',
         generation: 0,
         updatedAt: '1970-01-01T00:00:00.000Z',
         updatedBy: 'corrupted',
       },
       exists: true,
       corrupted: true,
+      hasPendingPublication,
     };
   }
 }
@@ -59,14 +68,20 @@ export function writeWriterAuthority(
   target: 'actions' | 'wsl',
   updatedBy: string,
   nowIso: string = new Date().toISOString(),
+  opts?: { state?: 'active' | 'draining'; allowPending?: boolean },
 ): WriterAuthority {
   const cur = readWriterAuthority(stateDir);
   if (cur.corrupted) {
     throw new Error('writer-authority-corrupted');
   }
+  if (cur.hasPendingPublication && !opts?.allowPending) {
+    throw new Error('transfer-blocked:pending-publication-in-flight');
+  }
+  const nextState = opts?.state ?? 'active';
   const next: WriterAuthority = {
     version: 1,
-    activeWriter: target,
+    activeWriter: nextState === 'draining' ? cur.authority.activeWriter : target,
+    state: nextState,
     generation: cur.authority.generation + 1,
     updatedAt: nowIso,
     updatedBy,
@@ -85,6 +100,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       'state-dir': { type: 'string' },
       expect: { type: 'string' },
       target: { type: 'string' },
+      state: { type: 'string', default: 'active' },
       by: { type: 'string', default: 'maintainer' },
       'dry-run': { type: 'boolean', default: false },
     },
@@ -105,17 +121,36 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     const expectWriter = values.expect;
     if (expectWriter !== 'actions' && expectWriter !== 'wsl') process.exit(64);
-    if (!values['dry-run'] && res.authority.activeWriter !== expectWriter) {
-      console.error(
-        `BLOCKED: writer-authority=${res.authority.activeWriter} (expected=${expectWriter}, gen=${res.authority.generation})`,
-      );
-      process.exit(3);
+    if (!values['dry-run']) {
+      if (res.authority.state !== 'active') {
+        console.error(
+          `BLOCKED: writer-authority-state=${res.authority.state} (gen=${res.authority.generation})`,
+        );
+        process.exit(3);
+      }
+      if (res.authority.activeWriter !== expectWriter) {
+        console.error(
+          `BLOCKED: writer-authority=${res.authority.activeWriter} (expected=${expectWriter}, gen=${res.authority.generation})`,
+        );
+        process.exit(3);
+      }
     }
     console.log(JSON.stringify(res.authority));
   } else {
     const target = values.target;
-    if (target !== 'actions' && target !== 'wsl') process.exit(64);
-    const next = writeWriterAuthority(stateDir, target, values.by);
-    console.log(JSON.stringify(next));
+    const state = values.state;
+    if (
+      (target !== 'actions' && target !== 'wsl') ||
+      (state !== 'active' && state !== 'draining')
+    ) {
+      process.exit(64);
+    }
+    try {
+      const next = writeWriterAuthority(stateDir, target, values.by, undefined, { state });
+      console.log(JSON.stringify(next));
+    } catch (e: unknown) {
+      console.error(`BLOCKED: ${e instanceof Error ? e.message : 'transfer-failed'}`);
+      process.exit(3);
+    }
   }
 }

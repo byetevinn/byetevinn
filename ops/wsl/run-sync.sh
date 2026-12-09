@@ -30,8 +30,12 @@ checkpoint_sqlite_wal() {
     node --input-type=module -e '
       import { DatabaseSync } from "node:sqlite";
       const db = new DatabaseSync(process.argv[1]);
-      db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+      const row = db.prepare("PRAGMA wal_checkpoint(TRUNCATE);").get();
       db.close();
+      if (!row || row.busy !== 0) {
+        console.error("BLOCKED: sqlite wal_checkpoint incomplete (busy)");
+        process.exit(1);
+      }
     ' "$STATE_DIR/state.sqlite"
   fi
 }
@@ -41,13 +45,21 @@ stage_and_commit_state() {
   [[ -d "$STATE_DIR/.git" ]] || return 0
   checkpoint_sqlite_wal
 
-  # F4: strict allowlist only (never git add -A).
+  # B: fail if unexpected files were pre-staged before our allowlisted staging.
+  if ! git -C "$STATE_DIR" diff --cached --quiet; then
+    echo "BLOCKED: pre-existing staged changes in state repository" >&2
+    git -C "$STATE_DIR" reset -q
+    exit 1
+  fi
+
+  # B: strict durable allowlist (includes published/seal.json & anchor/, excludes secrets/WAL/lock/backups).
   local allowed_paths=(
     "manifest.json"
     "events"
     "checkpoints"
     "coverage"
     "published"
+    "anchor"
     "indexes/consolidation-conflicts.json"
     "indexes/source-quarantine.json"
     "indexes/code-enrichment.json"
@@ -64,16 +76,16 @@ stage_and_commit_state() {
     fi
   done
 
-  # Verify staged paths contain zero forbidden/unexpected files.
+  # Verify staged paths contain zero forbidden/unexpected files (never block published/seal.json).
   local bad=0
   while IFS= read -r f; do
     [[ -z "$f" ]] && continue
     case "$f" in
-      manifest.json|events/*|checkpoints/*|coverage/*|published/*|indexes/consolidation-conflicts.json|indexes/source-quarantine.json|indexes/code-enrichment.json|indexes/recovery/*|ops/writer-authority.json|inventory/latest.json|cache/etags.json|signals/seen.json|state.sqlite) ;;
-      *) echo "BLOCKED: forbidden or unexpected staged path: $f" >&2; bad=1 ;;
+      manifest.json|events/*|checkpoints/*|coverage/*|published/*|anchor/*|indexes/consolidation-conflicts.json|indexes/source-quarantine.json|indexes/code-enrichment.json|indexes/recovery/*|ops/writer-authority.json|inventory/latest.json|cache/etags.json|signals/seen.json|state.sqlite) ;;
+      *) echo "BLOCKED: unexpected staged path: $f" >&2; bad=1 ;;
     esac
     case "$f" in
-      *authorization*|*.key|*seal*|*.sqlite-wal|*.sqlite-shm|lock/*|backups/*|journal/*|staging/*|*.log|.env*|*sync.env)
+      *authorization*|*.key|seal.key|*.pem|*.sqlite-wal|*.sqlite-shm|lock/*|backups/*|journal/*|staging/*|*.log|.env*|*sync.env)
         echo "BLOCKED: forbidden sensitive/transient path staged: $f" >&2; bad=1 ;;
     esac
   done < <(git -C "$STATE_DIR" diff --cached --name-only)
@@ -92,7 +104,7 @@ stage_and_commit_state() {
   fi
 }
 
-# Pull remote private state (source of truth) and verify global WSL writer authority (F1).
+# A: pull remote private state (source of truth) and verify active global WSL writer authority.
 if [[ -d "$STATE_DIR/.git" ]]; then
   git -C "$STATE_DIR" fetch --quiet origin main
   git -C "$STATE_DIR" pull --ff-only --quiet origin main
@@ -114,31 +126,66 @@ SYNC_OUT=$(pnpm --silent metrics:sync "${SYNC_ARGS[@]}")
 SYNC_EXIT=$?
 set -e
 
-node -e "try{const r=JSON.parse(process.argv[1]);console.log(JSON.stringify({exitCode:r.exitCode,blocked:r.blocked,requests:r.requests,gaps:r.gaps,publish:r.publish}))}catch{console.log('collect_output_non_json')}" "$SYNC_OUT"
+# C: strict JSON parse — non-JSON or unknown exit code is a hard failure (never false success).
+PARSED_META=$(node -e '
+  try {
+    const r = JSON.parse(process.argv[1]);
+    if (typeof r.exitCode !== "number") process.exit(1);
+    const change = r.publish?.change ?? "none";
+    const written = Boolean(r.publish?.written);
+    const relevant = written && change !== "status-only" && change !== "none";
+    console.log(JSON.stringify({ exitCode: r.exitCode, blocked: r.blocked ?? null, requests: r.requests ?? 0, gaps: r.gaps ?? 0, change, written, relevant }));
+  } catch {
+    process.exit(1);
+  }
+' "$SYNC_OUT") || { echo "ERROR: metrics:sync produced invalid JSON (exit=$SYNC_EXIT)" >&2; exit 1; }
 
-if [[ "$SYNC_EXIT" -eq 1 || "$SYNC_EXIT" -eq 64 ]]; then
-  echo "ERROR: metrics:sync exited with $SYNC_EXIT" >&2
+echo "$PARSED_META"
+
+if [[ "$SYNC_EXIT" -ne 0 && "$SYNC_EXIT" -ne 2 && "$SYNC_EXIT" -ne 3 ]]; then
+  echo "ERROR: metrics:sync exited with unexpected code $SYNC_EXIT" >&2
   exit "$SYNC_EXIT"
 fi
 
 # Persist collected state/checkpoints/approved/invalidation via CAS before any public action.
 stage_and_commit_state "chore(state): wsl incremental sync"
 
-WRITTEN=$(node -e "try{const r=JSON.parse(process.argv[1]);console.log(r.publish?.written?'true':'false')}catch{console.log('false')}" "$SYNC_OUT" 2>/dev/null || echo "false")
-PENDING_JSON=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir "$STATE_DIR" 2>/dev/null || echo '{"pending":false}')
-PENDING=$(node -e "try{console.log(JSON.parse(process.argv[1]).pending?'true':'false')}catch{console.log('false')}" "$PENDING_JSON" 2>/dev/null || echo "false")
+RELEVANT=$(node -e 'console.log(JSON.parse(process.argv[1]).relevant ? "true" : "false")' "$PARSED_META")
+PENDING_JSON=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir "$STATE_DIR") || {
+  echo "ERROR: pending-publish check failed" >&2
+  exit 1
+}
+PENDING=$(node -e '
+  try {
+    const p = JSON.parse(process.argv[1]);
+    if (typeof p.pending !== "boolean") process.exit(1);
+    console.log(p.pending ? "true" : "false");
+  } catch { process.exit(1); }
+' "$PENDING_JSON") || { echo "ERROR: pending-publish output invalid" >&2; exit 1; }
+
+HAS_INVALIDATION=false
+[[ -f "$STATE_DIR/published/invalidation.json" ]] && HAS_INVALIDATION=true
+
+if [[ "$SYNC_EXIT" -eq 3 && "$HAS_INVALIDATION" != "true" && "$PENDING" != "true" ]]; then
+  echo "BLOCKED: metrics:sync blocked ($SYNC_EXIT)" >&2
+  exit 3
+fi
 
 NEEDS_PUBLISH=false
-if [[ "$WRITTEN" == "true" || "$SYNC_EXIT" -eq 3 || "$PENDING" == "true" ]]; then
+if [[ "$RELEVANT" == "true" || "$PENDING" == "true" || "$HAS_INVALIDATION" == "true" ]]; then
   NEEDS_PUBLISH=true
 fi
 
-# F3: remote-first begin -> CAS push -> push -> CAS push (never --phase all blindly).
+# F3 + A: remote-first begin -> CAS push (locks transfer-authority via published/pending.json) -> push -> CAS push.
 if [[ "$NEEDS_PUBLISH" == "true" && "${BYETEVINN_PUBLISH_ENABLED:-0}" == "1" && -n "$PUBLIC_DIR" ]]; then
   pnpm --silent publish:run --state "$STATE_DIR" --repo "$PUBLIC_DIR" --phase begin
   stage_and_commit_state "chore(state): registrar intenção de publicação (wsl)"
 
-  # Re-verify authority right before public push (F1).
+  # Re-verify remote authority right before public push (pending.json on remote prevents concurrent transfer).
+  if [[ -d "$STATE_DIR/.git" ]]; then
+    git -C "$STATE_DIR" fetch --quiet origin main
+    git -C "$STATE_DIR" pull --ff-only --quiet origin main
+  fi
   pnpm --silent exec tsx scripts/ops/writer-authority.ts check --state-dir "$STATE_DIR" --expect wsl
   pnpm --silent publish:run --state "$STATE_DIR" --repo "$PUBLIC_DIR" --phase push
   stage_and_commit_state "chore(state): registrar divulgação (wsl)"

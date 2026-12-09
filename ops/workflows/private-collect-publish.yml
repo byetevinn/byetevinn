@@ -158,12 +158,14 @@ jobs:
           out=$(pnpm --silent "metrics:$MODE_INPUT" "${args[@]}")
           code=$?
           set -e
-          node -e "try{const r=JSON.parse(process.argv[1]);console.log(JSON.stringify({exitCode:r.exitCode,blocked:r.blocked,requests:r.requests,gaps:r.gaps,publish:r.publish}))}catch{console.log('collect_output_non_json')}" "$out"
-          written=$(node -e "try{const r=JSON.parse(process.argv[1]);console.log(r.publish?.written?'true':'false')}catch{console.log('false')}" "$out" 2>/dev/null || echo "false")
-          pending_json=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir ../.private-state 2>/dev/null || echo '{"pending":false}')
-          pending=$(node -e "try{console.log(JSON.parse(process.argv[1]).pending?'true':'false')}catch{console.log('false')}" "$pending_json" 2>/dev/null || echo "false")
+          node -e "try{const r=JSON.parse(process.argv[1]);if(typeof r.exitCode!=='number')process.exit(1);console.log(JSON.stringify({exitCode:r.exitCode,blocked:r.blocked,requests:r.requests,gaps:r.gaps,publish:r.publish}))}catch{process.exit(1)}" "$out"
+          relevant=$(node -e "try{const r=JSON.parse(process.argv[1]);const c=r.publish?.change??'none';console.log(r.publish?.written&&c!=='status-only'&&c!=='none'?'true':'false')}catch{process.exit(1)}" "$out")
+          pending_json=$(pnpm --silent exec tsx scripts/ops/pending-publish.ts --state-dir ../.private-state)
+          pending=$(node -e "try{const p=JSON.parse(process.argv[1]);if(typeof p.pending!=='boolean')process.exit(1);console.log(p.pending?'true':'false')}catch{process.exit(1)}" "$pending_json")
+          has_inv=false
+          [ -f ../.private-state/published/invalidation.json ] && has_inv=true
           needs_publish=false
-          if [ "$written" = true ] || [ "$code" = 3 ] || [ "$pending" = true ]; then
+          if [ "$relevant" = true ] || [ "$pending" = true ] || [ "$has_inv" = true ]; then
             needs_publish=true
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
