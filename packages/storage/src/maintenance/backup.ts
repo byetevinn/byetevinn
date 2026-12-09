@@ -98,47 +98,77 @@ function publishedSequence(raw: string | null): number | null {
 
 const DISCLOSURE_HISTORY = 'published/disclosure-history.json';
 
-function mergeDisclosureHistoryJson(curRaw: string | null, bakRaw: string | null): string | null {
-  if (curRaw === null) return bakRaw;
-  if (bakRaw === null) return curRaw;
+function parseHistoryEntry(raw: string | null): {
+  valid: boolean;
+  complete: boolean;
+  periods: Array<{ key: string; start: string; end: string; metrics: string[] }>;
+  records: string[];
+} | null {
+  if (raw === null) return null;
   try {
-    const cur = JSON.parse(curRaw) as {
-      version?: number;
-      complete?: boolean;
-      periods?: Array<{ key: string; start: string; end: string; metrics: string[] }>;
-      records?: string[];
+    const p = JSON.parse(raw) as {
+      version?: unknown;
+      complete?: unknown;
+      periods?: unknown;
+      records?: unknown;
     };
-    const bak = JSON.parse(bakRaw) as typeof cur;
-    if (cur.version !== 1 || bak.version !== 1) return curRaw;
-    const map = new Map<string, { start: string; end: string; metrics: Set<string> }>();
-    for (const src of [cur.periods ?? [], bak.periods ?? []]) {
-      for (const p of src) {
-        const ex = map.get(p.key);
-        if (!ex) map.set(p.key, { start: p.start, end: p.end, metrics: new Set(p.metrics) });
-        else {
-          if (p.start < ex.start) ex.start = p.start;
-          if (p.end > ex.end) ex.end = p.end;
-          for (const m of p.metrics) ex.metrics.add(m);
-        }
+    if (
+      p.version !== 1 ||
+      typeof p.complete !== 'boolean' ||
+      !Array.isArray(p.periods) ||
+      !Array.isArray(p.records)
+    ) {
+      return { valid: false, complete: false, periods: [], records: [] };
+    }
+    return {
+      valid: true,
+      complete: p.complete,
+      periods: p.periods as Array<{ key: string; start: string; end: string; metrics: string[] }>,
+      records: p.records as string[],
+    };
+  } catch {
+    return { valid: false, complete: false, periods: [], records: [] };
+  }
+}
+
+function mergeDisclosureHistoryJson(
+  curRaw: string | null,
+  bakRaw: string | null,
+  curHasLegacy: boolean,
+  bakHasLegacy: boolean,
+): string | null {
+  if (curRaw === null && bakRaw === null) return null;
+  const cur = parseHistoryEntry(curRaw);
+  const bak = parseHistoryEntry(bakRaw);
+  const map = new Map<string, { start: string; end: string; metrics: Set<string> }>();
+  for (const src of [cur?.periods ?? [], bak?.periods ?? []]) {
+    for (const p of src) {
+      if (!p || typeof p.key !== 'string' || !Array.isArray(p.metrics)) continue;
+      const ex = map.get(p.key);
+      if (!ex) map.set(p.key, { start: p.start, end: p.end, metrics: new Set(p.metrics) });
+      else {
+        if (p.start < ex.start) ex.start = p.start;
+        if (p.end > ex.end) ex.end = p.end;
+        for (const m of p.metrics) ex.metrics.add(m);
       }
     }
-    const recs = new Set([...(cur.records ?? []), ...(bak.records ?? [])]);
-    return JSON.stringify({
-      version: 1,
-      complete: Boolean(cur.complete) && Boolean(bak.complete),
-      periods: [...map.entries()]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, v]) => ({
-          key,
-          start: v.start,
-          end: v.end,
-          metrics: [...v.metrics].sort(),
-        })),
-      records: [...recs].sort(),
-    });
-  } catch {
-    return curRaw;
   }
+  const recs = new Set([...(cur?.records ?? []), ...(bak?.records ?? [])]);
+  const curOk = cur ? cur.valid && cur.complete : !curHasLegacy;
+  const bakOk = bak ? bak.valid && bak.complete : !bakHasLegacy;
+  return JSON.stringify({
+    version: 1,
+    complete: curOk && bakOk,
+    periods: [...map.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, v]) => ({
+        key,
+        start: v.start,
+        end: v.end,
+        metrics: [...v.metrics].sort(),
+      })),
+    records: [...recs].sort(),
+  });
 }
 
 /**
@@ -197,7 +227,7 @@ export async function restoreBackup(
     if (DERIVED_CACHE_FILES.has(f)) continue;
     if (f === DISCLOSURE_HISTORY) {
       bakHistRaw = await fs.read(`backups/${label}/${f}`);
-      if (!preservePublished) continue;
+      continue;
     }
     if (preservePublished && f.startsWith('published/')) continue;
     const data = await fs.read(`backups/${label}/${f}`);
@@ -206,12 +236,22 @@ export async function restoreBackup(
       txn.push([f, data]);
     }
   }
-  if (!preservePublished) {
-    const mergedHist = mergeDisclosureHistoryJson(curHistRaw, bakHistRaw);
-    if (mergedHist !== null) {
-      keep.add(DISCLOSURE_HISTORY);
-      txn.push([DISCLOSURE_HISTORY, mergedHist]);
-    }
+  const [curLegacy, bakLegacy] = await Promise.all([
+    Promise.all([fs.read('published/disclosed.json'), fs.read('published/pending.json')]).then(
+      (xs) => xs.some((x) => x !== null),
+    ),
+    Promise.all([
+      fs.read(`backups/${label}/published/disclosed.json`),
+      fs.read(`backups/${label}/published/pending.json`),
+    ]).then((xs) => xs.some((x) => x !== null)),
+  ]);
+  const mergedHist = mergeDisclosureHistoryJson(curHistRaw, bakHistRaw, curLegacy, bakLegacy);
+  if (mergedHist !== null) {
+    keep.add(DISCLOSURE_HISTORY);
+    txn.push([DISCLOSURE_HISTORY, mergedHist]);
+  }
+  for (const cacheFile of DERIVED_CACHE_FILES) {
+    if ((await fs.read(cacheFile)) !== null) txn.push([cacheFile, null]);
   }
   for (const f of await stateFiles(fs)) {
     if (f === 'manifest.json' || keep.has(f)) continue;

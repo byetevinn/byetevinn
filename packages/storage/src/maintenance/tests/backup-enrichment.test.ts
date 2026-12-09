@@ -50,6 +50,65 @@ describe('F1 (P0): durable code-enrichment queue, recovery, and disclosure conti
     await restoreBackup(store.fs, 'snap-1');
     expect(await store.fs.read('indexes/code-enrichment.json')).toBe(queue);
     expect(await store.fs.read('indexes/recovery/camp-1.json')).toBe('{"version":1}');
+    // F6: derived caches existing before restore must be invalidated/removed.
+    expect(await store.fs.read('indexes/day-state.json')).toBeNull();
+    expect(await store.fs.read('indexes/languages.json')).toBeNull();
+    await store.close();
+  });
+
+  it('F6: merges disclosure-history monotonically even when preservePublished is true and marks complete=false on corruption/legacy', async () => {
+    const fs = createMemoryFs();
+    const store = await openStore(fs, { owner: 'test', methodologyVersion: '1.0.0', now: NOW });
+    await store.commit({ checkpoints: [CP] });
+    await store.fs.writeAtomic(
+      'published/init.json',
+      JSON.stringify({ version: 1, sequence: 2, lastPublishedAt: '2026-12-08T10:00:00Z' }),
+    );
+    await store.fs.writeAtomic(
+      'published/disclosure-history.json',
+      JSON.stringify({
+        version: 1,
+        complete: true,
+        periods: [
+          { key: 'month:2026-01', start: '2026-01-01', end: '2026-01-31', metrics: ['activeDays'] },
+        ],
+        records: [],
+      }),
+    );
+    await createBackup(store.fs, 'seq-2');
+
+    // Current state has HIGHER sequence (5) -> preservePublished is TRUE, but lacks month:2026-01
+    // and has corrupted/legacy state.
+    await store.fs.writeAtomic(
+      'published/init.json',
+      JSON.stringify({ version: 1, sequence: 5, lastPublishedAt: '2026-12-09T10:00:00Z' }),
+    );
+    await store.fs.writeAtomic(
+      'published/disclosure-history.json',
+      JSON.stringify({
+        version: 1,
+        complete: true,
+        periods: [
+          { key: 'month:2026-03', start: '2026-03-01', end: '2026-03-31', metrics: ['activeDays'] },
+        ],
+        records: [],
+      }),
+    );
+
+    await restoreBackup(store.fs, 'seq-2');
+    const merged = JSON.parse((await store.fs.read('published/disclosure-history.json'))!);
+    expect(merged.periods.map((p: { key: string }) => p.key)).toEqual([
+      'month:2026-01',
+      'month:2026-03',
+    ]);
+    expect(merged.complete).toBe(true);
+
+    // If current disclosure-history.json is corrupted, merge forces complete=false while preserving backup periods.
+    await store.fs.writeAtomic('published/disclosure-history.json', '{corrupt');
+    await restoreBackup(store.fs, 'seq-2');
+    const mergedCorrupt = JSON.parse((await store.fs.read('published/disclosure-history.json'))!);
+    expect(mergedCorrupt.complete).toBe(false);
+    expect(mergedCorrupt.periods.map((p: { key: string }) => p.key)).toEqual(['month:2026-01']);
     await store.close();
   });
 
