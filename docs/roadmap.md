@@ -7,7 +7,7 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 - **Progresso ponderado atual**: **95,02%** (**210 / 221 SP** Fibonacci; **35/37** entregas formalmente aceitas; **11 SP** restantes).
 - **Baseline histórica v1 (preservada para referência)**: **48,00%** (14/32). Metodologia v1 por frentes preservada apenas como referência histórica.
 - **Estrutura verificada**: **67** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **39** sub-issues diretas de #1 e **135** relações `blocked_by` acíclicas.
-- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **1** · Done: **55** · Todo: **9** · Backlog: **2**.
+- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **1** · Done: **57** · Todo: **7** · Backlog: **2**.
 
 ## Progresso por versão
 
@@ -18,7 +18,7 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 | [v0.7.0](https://github.com/byetevinn/byetevinn/milestone/2)      | Engenharia eficiente           |            8/8 |             29 |
 | [v0.7.1](https://github.com/byetevinn/byetevinn/milestone/7)      | Hardening DEVOPS               |            5/5 |             14 |
 | [v0.7.2](https://github.com/byetevinn/byetevinn/milestone/8)      | Garantias finais de integração |            4/4 |             11 |
-| [v0.8.0](https://github.com/byetevinn/byetevinn/milestone/3)      | Consolidação histórica         |            1/3 |              — |
+| [v0.8.0](https://github.com/byetevinn/byetevinn/milestone/3)      | Consolidação histórica         |            3/3 |              — |
 | [v0.9.0](https://github.com/byetevinn/byetevinn/milestone/4)      | Indicadores e operação         |            0/4 |              — |
 | [v1.0.0-rc.1](https://github.com/byetevinn/byetevinn/milestone/5) | Homologação                    |            0/2 |              — |
 | [v1.0.0](https://github.com/byetevinn/byetevinn/milestone/1)      | MVP estável                    |            0/3 |              — |
@@ -82,8 +82,8 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 - **#64** — Refactor — Organizar monorepo por domínios, testes e documentação (`Done`; deps: #5).
 - **#167** — Task — Otimizar CI, caches e sincronização automática do roadmap (`Done`; deps: #2, #6).
 - **#243** — A20.01 — Inventariar e reconciliar as fontes históricas (`Done`; deps: #260, #274).
-- **#244** — A20.02 — Consolidar eventos por identidade canônica e idempotência (`Todo`; deps: #243).
-- **#245** — A20.03 — Completar histórico recuperável e validar proveniência (`Todo`; deps: #244).
+- **#244** — A20.02 — Consolidar eventos por identidade canônica e idempotência (`Done`; deps: #243).
+- **#245** — A20.03 — Completar histórico recuperável e validar proveniência (`Done`; deps: #244).
 - **#246** — A20.04 — Recuperar estatísticas de código na metodologia vigente (`Todo`; deps: #245).
 - **#247** — A20.05 — Recalcular indicadores e projeção pública integral (`Todo`; deps: #245, #246).
 - **#248** — A20.06 — Estabelecer sincronização incremental e checkpoints definitivos (`Todo`; deps: #244, #245).
