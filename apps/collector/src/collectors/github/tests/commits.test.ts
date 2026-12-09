@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { budgetedTransport, createBudget, createGithubClient } from '@byetevinn/github-client';
 import type { NormalizedEvent } from '@byetevinn/collection';
 import { commitsCollector } from '../commits.js';
-import { CODE_FILTER_VERSION } from '../filters.js';
+import { CODE_FILTER_REVISION, CODE_FILTER_VERSION } from '../filters.js';
 import { createGitFallback, parseNumstatZ } from '../git-fallback.js';
 import {
   commit,
@@ -104,7 +104,10 @@ describe('F20: cache of analysed commits', () => {
       adjAdded: 9,
       adjRemoved: 1,
       filterVersion: CODE_FILTER_VERSION,
+      filterRevision: CODE_FILTER_REVISION,
       methodologyVersion: 'm1',
+      languages: { TypeScript: 10 },
+      unclassifiedLines: 0,
       ...over,
     },
   });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { languageOf } from './languages-map.js';
 
 /**
@@ -49,6 +50,15 @@ export const CODE_FILTER_RULES: readonly Rule[] = [
   },
 ];
 
+export const CODE_FILTER_REVISION = createHash('sha256')
+  .update(
+    JSON.stringify(
+      CODE_FILTER_RULES.map((r) => [r.id, r.action, r.pattern.source, r.pattern.flags]),
+    ),
+  )
+  .digest('hex')
+  .slice(0, 8);
+
 export function isExcluded(path: string): { excluded: boolean; rule: string | null } {
   for (const r of CODE_FILTER_RULES)
     if (r.action === 'include' && r.pattern.test(path)) return { excluded: false, rule: r.id };
@@ -69,7 +79,8 @@ export interface CodeStats {
   adjAdded: number;
   adjRemoved: number;
   filterVersion: string;
-  methodologyVersion?: string;
+  filterRevision?: string | undefined;
+  methodologyVersion?: string | undefined;
   languages: Record<string, number>;
   unclassifiedLines: number;
 }
@@ -82,6 +93,7 @@ export function codeStats(files: readonly FileStat[]): CodeStats {
     adjAdded: 0,
     adjRemoved: 0,
     filterVersion: CODE_FILTER_VERSION,
+    filterRevision: CODE_FILTER_REVISION,
     languages: {},
     unclassifiedLines: 0,
   };
@@ -106,4 +118,34 @@ export function verifyCodeStatsInvariants(c: CodeStats): boolean {
   if (c.adjAdded > c.rawAdded || c.adjRemoved > c.rawRemoved) return false;
   const langSum = Object.values(c.languages).reduce((sum, n) => sum + n, 0);
   return c.adjAdded + c.adjRemoved === langSum + c.unclassifiedLines;
+}
+
+/** True only when `code` matches current `cf2` version, technical rule revision, methodology, and invariants. */
+export function isCurrentCf2Code(
+  c:
+    | {
+        rawAdded: number;
+        rawRemoved: number;
+        adjAdded: number;
+        adjRemoved: number;
+        filterVersion?: string | undefined;
+        filterRevision?: string | undefined;
+        methodologyVersion?: string | undefined;
+        languages?: Record<string, number> | undefined;
+        unclassifiedLines?: number | undefined;
+      }
+    | undefined,
+  methodologyVersion?: string,
+): boolean {
+  if (!c) return false;
+  if (c.filterVersion !== CODE_FILTER_VERSION || c.filterRevision !== CODE_FILTER_REVISION) {
+    return false;
+  }
+  if (methodologyVersion !== undefined && c.methodologyVersion !== methodologyVersion) return false;
+  return verifyCodeStatsInvariants({
+    ...c,
+    filterVersion: c.filterVersion,
+    languages: c.languages ?? {},
+    unclassifiedLines: c.unclassifiedLines ?? 0,
+  });
 }

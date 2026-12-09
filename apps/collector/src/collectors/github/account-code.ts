@@ -3,7 +3,7 @@ import { GithubError, type GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest } from '../types.js';
 import { splitName } from './common.js';
 import { fetchCommitFiles } from './commits.js';
-import { CODE_FILTER_VERSION, codeStats } from './filters.js';
+import { codeStats, isCurrentCf2Code } from './filters.js';
 import type { GitFallback } from './git-fallback.js';
 
 export interface CommitCodeEnrichOptions {
@@ -28,12 +28,8 @@ export async function enrichCode(
   counter: { count: number },
 ): Promise<NormalizedEvent['code'] | undefined> {
   const enrich = opts.enrichCodeStats;
-  if (
-    prev?.code !== undefined &&
-    prev.code.filterVersion === CODE_FILTER_VERSION &&
-    (!enrich || prev.code.methodologyVersion === enrich.methodologyVersion)
-  ) {
-    return prev.code;
+  if (isCurrentCf2Code(prev?.code, enrich?.methodologyVersion)) {
+    return prev?.code;
   }
   const max = enrich?.maxPerRun ?? 15;
   const repoFullName = item.repository?.full_name;

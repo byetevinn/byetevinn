@@ -67,6 +67,8 @@ export const EventSchema = z
         adjRemoved: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
         /** Version of the generated-file exclusion rules used for `adj*`. */
         filterVersion: z.string().max(16).optional(),
+        /** Technical revision hash of the exclusion rules within `filterVersion`. */
+        filterRevision: z.string().max(16).optional(),
         /** Methodology the statistics were computed under (cache validity). */
         methodologyVersion: z.string().max(32).optional(),
         /** Adjusted changed lines (added + removed) per detected language; keys are catalog names. */

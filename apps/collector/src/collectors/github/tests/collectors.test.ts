@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGithubClient } from '@byetevinn/github-client';
-import { codeStats, CODE_FILTER_VERSION, isExcluded } from '../filters.js';
+import { codeStats, CODE_FILTER_REVISION, CODE_FILTER_VERSION, isExcluded } from '../filters.js';
 import { commitsCollector } from '../commits.js';
 import { issuesCollector } from '../issues.js';
 import { officialCollector } from '../official.js';
@@ -86,6 +86,7 @@ describe('code filters', () => {
       adjAdded: 10,
       adjRemoved: 2,
       filterVersion: CODE_FILTER_VERSION,
+      filterRevision: CODE_FILTER_REVISION,
       languages: { TypeScript: 12 },
       unclassifiedLines: 0,
     });

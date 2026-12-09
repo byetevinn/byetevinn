@@ -1,49 +1,31 @@
 import type { NormalizedEvent } from '@byetevinn/collection';
 import { GithubError, type GithubClient } from '@byetevinn/github-client';
 import type { StateFs, Store } from '@byetevinn/storage';
-import { z } from 'zod';
 import { fetchCommitFiles } from '../collectors/github/commits.js';
 import { splitName } from '../collectors/github/common.js';
 import {
-  CODE_FILTER_VERSION,
   codeStats,
+  isCurrentCf2Code,
   verifyCodeStatsInvariants,
 } from '../collectors/github/filters.js';
 import type { GitFallback } from '../collectors/github/git-fallback.js';
 import type { Budget } from '../collectors/types.js';
+import { loadEnrichmentQueue, QUEUE_PATH, recordEnrichmentGap } from './code-enrichment-queue.js';
 
-const QUEUE_PATH = 'indexes/code-enrichment.json';
-const BACKOFF_BASE_MS = 60_000;
-const MAX_ATTEMPTS = 4;
-
-const GapEntrySchema = z.object({
-  reason: z.string().min(1),
-  attempts: z.number().int().min(1),
-  nextRetryAt: z.string(),
-  updatedAt: z.string(),
-});
-
-const QueueSchema = z.object({
-  version: z.literal(1),
-  filterVersion: z.string(),
-  methodologyVersion: z.string(),
-  gaps: z.record(z.string(), GapEntrySchema),
-});
-
-export type CodeEnrichmentQueue = z.infer<typeof QueueSchema>;
+export type { CodeEnrichmentQueue } from './code-enrichment-queue.js';
 
 export interface CodeEnrichmentOptions {
   store: Store;
   fs: StateFs;
   methodologyVersion: string;
   nowIso: string;
+  evidenceRevision?: string;
+  reopenExhausted?: boolean;
   gitFallback?: GitFallback;
   client?: GithubClient;
   budget?: Budget;
   signal?: AbortSignal;
-  /** Maps `sourceId` (e.g. `repo:123`) or `sha` to `owner/repo` when known privately. */
   resolveRepoFullName?: (ev: NormalizedEvent) => Promise<string | undefined>;
-  /** Optional local repo key for `gitFallback.stats(localKey, sha)`. */
   resolveLocalKey?: (ev: NormalizedEvent) => string | undefined;
   maxPerRun?: number;
   reserveBudget?: number;
@@ -57,6 +39,7 @@ export interface CodeEnrichmentSummary {
   enrichedLocal: number;
   enrichedApi: number;
   skippedMerge: number;
+  reopenedGaps: number;
   gapsRecorded: number;
   remainingPending: number;
   apiCalls: number;
@@ -74,64 +57,16 @@ export function isEligibleForCodeEnrichment(ev: NormalizedEvent): boolean {
 }
 
 export function needsCf2Enrichment(ev: NormalizedEvent, methodologyVersion: string): boolean {
-  if (!ev.code) return true;
-  return (
-    ev.code.filterVersion !== CODE_FILTER_VERSION ||
-    ev.code.methodologyVersion !== methodologyVersion
-  );
+  return !isCurrentCf2Code(ev.code, methodologyVersion);
 }
 
 function shaFromEvent(ev: NormalizedEvent): string | null {
-  const parts = ev.id.split(':');
-  const sha = parts[parts.length - 1] ?? '';
+  const sha = ev.id.split(':').pop() ?? '';
   return /^[0-9a-f]{40}$/i.test(sha) ? sha.toLowerCase() : null;
 }
 
-async function loadQueue(fs: StateFs, methodologyVersion: string): Promise<CodeEnrichmentQueue> {
-  const raw = await fs.read(QUEUE_PATH);
-  if (!raw) {
-    return {
-      version: 1,
-      filterVersion: CODE_FILTER_VERSION,
-      methodologyVersion,
-      gaps: {},
-    };
-  }
-  const parsed = QueueSchema.safeParse(JSON.parse(raw));
-  if (!parsed.success) {
-    return {
-      version: 1,
-      filterVersion: CODE_FILTER_VERSION,
-      methodologyVersion,
-      gaps: {},
-    };
-  }
-  return parsed.data;
-}
-
-function recordGap(
-  queue: CodeEnrichmentQueue,
-  sha: string,
-  reason: string,
-  nowMs: number,
-  nowIso: string,
-  permanent = false,
-): void {
-  const prev = queue.gaps[sha];
-  const attempts = permanent ? MAX_ATTEMPTS : (prev?.attempts ?? 0) + 1;
-  const delay = BACKOFF_BASE_MS * Math.pow(2, Math.min(attempts - 1, 5));
-  queue.gaps[sha] = {
-    reason,
-    attempts,
-    nextRetryAt: new Date(nowMs + delay).toISOString(),
-    updatedAt: nowIso,
-  };
-}
-
 /**
- * Incrementally enriches stored eligible `commit.authored` events to `cf2` via `Store`/`StateFs`:
- * reuses verified local Git diffs first, completes selectively via GitHub API within budget,
- * never mixes `cf1` as `cf2`, and persists durable retry/backoff state.
+ * Incrementally enriches stored eligible `commit.authored` events to `cf2` via `Store`/`StateFs`.
  */
 export async function enrichStoredCommitCodeStats(
   opts: CodeEnrichmentOptions,
@@ -140,7 +75,14 @@ export async function enrichStoredCommitCodeStats(
   const maxPerRun = opts.maxPerRun ?? Number.MAX_SAFE_INTEGER;
   const reserve = opts.reserveBudget ?? 10;
   const batchSize = opts.batchSize ?? 100;
-  const queue = await loadQueue(opts.fs, opts.methodologyVersion);
+  const loaded = await loadEnrichmentQueue(
+    opts.fs,
+    opts.methodologyVersion,
+    opts.evidenceRevision,
+    opts.reopenExhausted,
+  );
+  const queue = loaded.queue;
+  let queueDirty = loaded.dirty;
 
   const allEvents = await opts.store.loadEvents();
   const allCommits = allEvents.filter((ev): ev is NormalizedEvent => ev.kind === 'commit.authored');
@@ -166,12 +108,13 @@ export async function enrichStoredCommitCodeStats(
   let batch: NormalizedEvent[] = [];
 
   const flush = async () => {
-    if (batch.length === 0 && !stoppedByBudget && gapsRecorded === 0) return;
+    if (batch.length === 0 && !queueDirty) return;
     await opts.store.commit({
       events: batch,
       auxFiles: [{ path: QUEUE_PATH, data: JSON.stringify(queue, null, 2) }],
     });
     batch = [];
+    queueDirty = false;
   };
 
   for (const ev of pending) {
@@ -181,7 +124,7 @@ export async function enrichStoredCommitCodeStats(
 
     const existingGap = queue.gaps[sha];
     if (existingGap) {
-      if (existingGap.attempts >= MAX_ATTEMPTS) continue;
+      if (existingGap.status !== 'recoverable') continue;
       if (Date.parse(existingGap.nextRetryAt) > nowMs) continue;
     }
 
@@ -218,19 +161,21 @@ export async function enrichStoredCommitCodeStats(
               enrichedApi++;
             }
           } else if (api.kind === 'merge') {
-            recordGap(queue, sha, 'merge-commit-excluded', nowMs, opts.nowIso, true);
+            recordEnrichmentGap(queue, sha, 'merge-commit-excluded', nowMs, opts.nowIso, true);
+            queueDirty = true;
             skippedMerge++;
             gapsRecorded++;
             processed++;
             continue;
           } else {
-            recordGap(
+            recordEnrichmentGap(
               queue,
               sha,
               api.kind === 'truncated' ? 'diff-truncated' : 'diff-unavailable',
               nowMs,
               opts.nowIso,
             );
+            queueDirty = true;
             gapsRecorded++;
             processed++;
             continue;
@@ -243,13 +188,15 @@ export async function enrichStoredCommitCodeStats(
             stoppedByBudget = true;
             break;
           }
-          recordGap(queue, sha, 'api-error', nowMs, opts.nowIso);
+          recordEnrichmentGap(queue, sha, 'api-error', nowMs, opts.nowIso);
+          queueDirty = true;
           gapsRecorded++;
           processed++;
           continue;
         }
       } else {
-        recordGap(queue, sha, 'repo-unresolved', nowMs, opts.nowIso);
+        recordEnrichmentGap(queue, sha, 'repo-unresolved', nowMs, opts.nowIso);
+        queueDirty = true;
         gapsRecorded++;
         processed++;
         continue;
@@ -257,7 +204,10 @@ export async function enrichStoredCommitCodeStats(
     }
 
     if (resolvedCode) {
-      delete queue.gaps[sha];
+      if (queue.gaps[sha]) {
+        delete queue.gaps[sha];
+        queueDirty = true;
+      }
       batch.push({ ...ev, code: resolvedCode });
       processed++;
       if (batch.length >= batchSize) await flush();
@@ -274,6 +224,7 @@ export async function enrichStoredCommitCodeStats(
     enrichedLocal,
     enrichedApi,
     skippedMerge,
+    reopenedGaps: loaded.reopenedGaps,
     gapsRecorded,
     remainingPending: Math.max(0, remainingPending),
     apiCalls,

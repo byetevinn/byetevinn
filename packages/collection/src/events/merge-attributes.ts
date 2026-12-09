@@ -68,7 +68,7 @@ export interface MergeContext {
 
 function codeRank(c: NormalizedEvent['code'] | undefined): number {
   if (!c) return 0;
-  if (c.filterVersion === 'cf2') return 3;
+  if (c.filterVersion === 'cf2') return c.filterRevision ? 4 : 3;
   if (c.filterVersion === 'cf1') return 2;
   return 1;
 }

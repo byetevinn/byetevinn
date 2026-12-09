@@ -3,7 +3,7 @@ import { normalizeCommit, type NormalizedEvent } from '@byetevinn/collection';
 import { GithubError, type GithubClient } from '@byetevinn/github-client';
 import type { CollectRequest, CollectResult, Collector, Gap } from '../types.js';
 import { splitName, type GithubRuntimeContext } from './common.js';
-import { CODE_FILTER_VERSION, codeStats, type FileStat } from './filters.js';
+import { CODE_FILTER_VERSION, codeStats, isCurrentCf2Code, type FileStat } from './filters.js';
 import type { GitFallback } from './git-fallback.js';
 
 const PER_PAGE = 100;
@@ -182,10 +182,9 @@ export function commitsCollector(
         const { e, sha } = mine[idx]!;
         const hit = stored.get(e.id);
         const reusable =
-          hit?.code !== undefined &&
+          hit !== undefined &&
           hit.sourceId === e.sourceId &&
-          hit.code.filterVersion === CODE_FILTER_VERSION &&
-          hit.code.methodologyVersion === ctx.methodologyVersion;
+          isCurrentCf2Code(hit.code, ctx.methodologyVersion);
         if (reusable && hit) {
           events.push({ ...e, code: hit.code });
           continue;
