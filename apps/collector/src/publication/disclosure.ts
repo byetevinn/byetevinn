@@ -4,8 +4,10 @@ import {
   recordKey,
   type PublicDataset,
 } from '@byetevinn/contracts';
+import { type DisclosedHistory } from '@byetevinn/privacy';
 import { canonical, commitFiles, type StateFs } from '@byetevinn/storage';
 import { z } from 'zod';
+import { buildNextDisclosureHistoryFile, loadDisclosedHistory } from './disclosure-history.js';
 
 /**
  * Lifecycle of a snapshot, kept in PRIVATE state (the public repository and the private state are
@@ -145,9 +147,11 @@ function mergeInferenceHistory(
  * (pending intent, or an intent replaced before confirmation), enriched with any periods/records
  * (especially suppressed ones) from other possibly-disclosed entries of the same auth & methodology.
  */
-export async function effectivePrevious(
-  fs: StateFs,
-): Promise<{ dataset: PublicDataset; record: DisclosureRecord } | null> {
+export async function effectivePrevious(fs: StateFs): Promise<{
+  dataset: PublicDataset;
+  record: DisclosureRecord;
+  disclosedHistory: DisclosedHistory;
+} | null> {
   const [d, p, maybe] = await Promise.all([readDisclosure(fs), readPending(fs), readMaybe(fs)]);
   const ranked = [
     ...(p ? [{ e: p, rank: 3 }] : []),
@@ -161,12 +165,15 @@ export async function effectivePrevious(
   );
   const best = ranked[0]?.e;
   if (!best) return null;
+  const entries = ranked.map((r) => r.e);
+  const disclosedHistory = await loadDisclosedHistory(
+    fs,
+    entries.map((e) => e.dataset),
+  );
   return {
-    dataset: mergeInferenceHistory(
-      best,
-      ranked.map((r) => r.e),
-    ),
+    dataset: mergeInferenceHistory(best, entries),
     record: best.record,
+    disclosedHistory,
   };
 }
 
@@ -180,12 +187,26 @@ export async function beginPublication(
     dataset: entry.dataset,
   };
   const parsed = EntrySchema.parse(full);
-  const old = await readPending(fs);
+  const [old, curDisclosed, maybe] = await Promise.all([
+    readPending(fs),
+    readDisclosure(fs),
+    readMaybe(fs),
+  ]);
+  const priorDatasets = [
+    ...(curDisclosed ? [curDisclosed.dataset] : []),
+    ...(old ? [old.dataset] : []),
+    ...maybe.map((m) => m.dataset),
+  ];
+  const historyFile = await buildNextDisclosureHistoryFile(
+    fs,
+    [...priorDatasets, parsed.dataset],
+    priorDatasets.length > 0,
+  );
   const archive: Array<[string, string]> =
     old && old.record.manifestSha256 !== parsed.record.manifestSha256
       ? [[`${MAYBE_DIR}/${old.record.manifestSha256}.json`, canonical(old)]]
       : [];
-  await commitFiles(fs, [...archive, [PENDING, canonical(parsed)]]);
+  await commitFiles(fs, [...archive, [PENDING, canonical(parsed)], historyFile]);
 }
 
 /** Pending -> disclosed, in one private commit, only after the remote content was verified. */
@@ -206,13 +227,20 @@ export async function confirmDisclosure(
   });
   // A normal publication also ends any invalidation: it is the new, freshly gated truth.
   // Archived intents not newer than what is now verified public no longer matter for the gate.
-  const stale = (await readMaybe(fs))
+  const maybe = await readMaybe(fs);
+  const stale = maybe
     .filter((m) => Date.parse(m.dataset.generatedAt) <= Date.parse(entry.dataset.generatedAt))
     .map((m): [string, null] => [`${MAYBE_DIR}/${m.record.manifestSha256}.json`, null]);
+  const historyFile = await buildNextDisclosureHistoryFile(
+    fs,
+    [...maybe.map((m) => m.dataset), entry.dataset],
+    true,
+  );
   await commitFiles(fs, [
     [DISCLOSED, canonical(entry)],
     [PENDING, null],
     [INVALIDATION, null],
+    historyFile,
     ...stale,
   ]);
   return entry;

@@ -10,7 +10,9 @@ const ROOTS = ['events', 'checkpoints', 'coverage', 'published'] as const;
 const DURABLE_INDEX_FILES = [
   'indexes/consolidation-conflicts.json',
   'indexes/source-quarantine.json',
+  'indexes/code-enrichment.json',
 ] as const;
+const DERIVED_CACHE_FILES = new Set(['indexes/day-state.json', 'indexes/languages.json']);
 
 async function walk(fs: StateFs, dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -22,10 +24,11 @@ async function walk(fs: StateFs, dir: string): Promise<string[]> {
   return out;
 }
 
-/** Every durable state file (not locks, journals, staging or backups). */
+/** Every durable state file (not locks, journals, staging, derived caches, or backups). */
 export async function stateFiles(fs: StateFs): Promise<string[]> {
   const files = ['manifest.json'];
   for (const root of ROOTS) files.push(...(await walk(fs, root)));
+  files.push(...(await walk(fs, 'indexes/recovery')));
   for (const idx of DURABLE_INDEX_FILES) {
     if ((await fs.read(idx)) !== null) files.push(idx);
   }
@@ -93,12 +96,91 @@ function publishedSequence(raw: string | null): number | null {
   return null;
 }
 
+const DISCLOSURE_HISTORY = 'published/disclosure-history.json';
+
+function parseHistoryEntry(raw: string | null): {
+  valid: boolean;
+  complete: boolean;
+  periods: Array<{ key: string; start: string; end: string; metrics: string[] }>;
+  records: string[];
+} | null {
+  if (raw === null) return null;
+  try {
+    const p = JSON.parse(raw) as {
+      version?: unknown;
+      complete?: unknown;
+      periods?: unknown;
+      records?: unknown;
+    };
+    if (
+      p.version !== 1 ||
+      typeof p.complete !== 'boolean' ||
+      !Array.isArray(p.periods) ||
+      !Array.isArray(p.records)
+    ) {
+      return { valid: false, complete: false, periods: [], records: [] };
+    }
+    return {
+      valid: true,
+      complete: p.complete,
+      periods: p.periods as Array<{ key: string; start: string; end: string; metrics: string[] }>,
+      records: p.records as string[],
+    };
+  } catch {
+    return { valid: false, complete: false, periods: [], records: [] };
+  }
+}
+
+function mergeDisclosureHistoryJson(
+  curRaw: string | null,
+  bakRaw: string | null,
+  curHasLegacy: boolean,
+  bakHasLegacy: boolean,
+): string | null {
+  if (curRaw === null && bakRaw === null) return null;
+  const cur = parseHistoryEntry(curRaw);
+  const bak = parseHistoryEntry(bakRaw);
+  const map = new Map<string, { start: string; end: string; metrics: Set<string> }>();
+  for (const src of [cur?.periods ?? [], bak?.periods ?? []]) {
+    for (const p of src) {
+      if (!p || typeof p.key !== 'string' || !Array.isArray(p.metrics)) continue;
+      const ex = map.get(p.key);
+      if (!ex) map.set(p.key, { start: p.start, end: p.end, metrics: new Set(p.metrics) });
+      else {
+        if (p.start < ex.start) ex.start = p.start;
+        if (p.end > ex.end) ex.end = p.end;
+        for (const m of p.metrics) ex.metrics.add(m);
+      }
+    }
+  }
+  const recs = new Set([...(cur?.records ?? []), ...(bak?.records ?? [])]);
+  const curOk = cur ? cur.valid && cur.complete : !curHasLegacy;
+  const bakOk = bak ? bak.valid && bak.complete : !bakHasLegacy;
+  return JSON.stringify({
+    version: 1,
+    complete: curOk && bakOk,
+    periods: [...map.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, v]) => ({
+        key,
+        start: v.start,
+        end: v.end,
+        metrics: [...v.metrics].sort(),
+      })),
+    records: [...recs].sort(),
+  });
+}
+
 /**
  * Restores a verified backup in one commit; files absent from the backup are removed,
  * except existing `published/*` state when the backup lacks it or is older than what was
- * already publicly disclosed.
+ * already publicly disclosed, and `published/disclosure-history.json` which is merged monotonically.
  */
-export async function restoreBackup(fs: StateFs, label: string): Promise<void> {
+export async function restoreBackup(
+  fs: StateFs,
+  label: string,
+  opts?: { allowLegacyWithoutCodeEnrichment?: boolean },
+): Promise<void> {
   assertFenced(fs);
   const raw = await fs.read(`backups/${label}/manifest.json`);
   if (raw === null) throw new StateError('INVALID_INPUT', 'backup not found');
@@ -112,21 +194,64 @@ export async function restoreBackup(fs: StateFs, label: string): Promise<void> {
     if (data === null || sha256(data) !== meta.sha256)
       throw new StateError('INTEGRITY', 'backup partition mismatch');
   }
+  const curHasCodeQueue = (await fs.read('indexes/code-enrichment.json')) !== null;
+  const bakFiles = await walkBackup(fs, label);
+  if (
+    curHasCodeQueue &&
+    !bakFiles.includes('indexes/code-enrichment.json') &&
+    !opts?.allowLegacyWithoutCodeEnrichment
+  ) {
+    throw new StateError('INTEGRITY', 'backup missing durable code-enrichment queue');
+  }
   // Current published state is kept unless the backup is provably at least as new (by sequence);
   // an old restore never erases knowledge of a more recent disclosure.
   const curSeq = publishedSequence(await fs.read('published/init.json'));
   const bakSeq = publishedSequence(await fs.read(`backups/${label}/published/init.json`));
-  const curHasPublished = (await fs.read('published/approved.json')) !== null || curSeq !== null;
+  const curHasPublished =
+    curSeq !== null ||
+    (
+      await Promise.all([
+        fs.read('published/approved.json'),
+        fs.read('published/disclosed.json'),
+        fs.read('published/pending.json'),
+        fs.read(DISCLOSURE_HISTORY),
+        fs.read('published/invalidation.json'),
+      ])
+    ).some((x) => x !== null);
   const preservePublished =
     curHasPublished && (bakSeq === null || curSeq === null || curSeq >= bakSeq);
   const keep = new Set<string>();
-  for (const f of await walkBackup(fs, label)) {
+  const curHistRaw = await fs.read(DISCLOSURE_HISTORY);
+  let bakHistRaw: string | null = null;
+  for (const f of bakFiles) {
+    if (DERIVED_CACHE_FILES.has(f)) continue;
+    if (f === DISCLOSURE_HISTORY) {
+      bakHistRaw = await fs.read(`backups/${label}/${f}`);
+      continue;
+    }
     if (preservePublished && f.startsWith('published/')) continue;
     const data = await fs.read(`backups/${label}/${f}`);
     if (data !== null && f !== 'manifest.json' && f !== META) {
       keep.add(f);
       txn.push([f, data]);
     }
+  }
+  const [curLegacy, bakLegacy] = await Promise.all([
+    Promise.all([fs.read('published/disclosed.json'), fs.read('published/pending.json')]).then(
+      (xs) => xs.some((x) => x !== null),
+    ),
+    Promise.all([
+      fs.read(`backups/${label}/published/disclosed.json`),
+      fs.read(`backups/${label}/published/pending.json`),
+    ]).then((xs) => xs.some((x) => x !== null)),
+  ]);
+  const mergedHist = mergeDisclosureHistoryJson(curHistRaw, bakHistRaw, curLegacy, bakLegacy);
+  if (mergedHist !== null) {
+    keep.add(DISCLOSURE_HISTORY);
+    txn.push([DISCLOSURE_HISTORY, mergedHist]);
+  }
+  for (const cacheFile of DERIVED_CACHE_FILES) {
+    if ((await fs.read(cacheFile)) !== null) txn.push([cacheFile, null]);
   }
   for (const f of await stateFiles(fs)) {
     if (f === 'manifest.json' || keep.has(f)) continue;

@@ -16,7 +16,7 @@ const GapEntrySchema = z
   })
   .strict();
 
-const QueueSchema = z
+export const QueueSchema = z
   .object({
     version: z.literal(2),
     filterVersion: z.literal(CODE_FILTER_VERSION),

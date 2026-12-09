@@ -12,7 +12,7 @@ const sync = (ts: string) => ({
 });
 
 describe('F01 & A8: local-only months and daily periods', () => {
-  it('retains 25 months by default and emits all covered months when allMonths is true', () => {
+  it('emits all covered months by default (RN09) and supports 25-month cap when allMonths is false', () => {
     const cov: Coverage[] = [
       { source: 'commits', status: 'complete', from: '2021-11-28', to: '2026-12-04' },
     ];
@@ -25,11 +25,20 @@ describe('F01 & A8: local-only months and daily periods', () => {
       sync: sync('2026-12-04T15:00:00Z'),
       languages: [],
     };
-    const pubMonths = buildDataset({ ...baseInput, synthetic: true }).dataset.periods.filter(
+    const allDefaultMonths = buildDataset({ ...baseInput, synthetic: true }).dataset.periods.filter(
       (p) => p.period.granularity === 'month',
     );
-    expect(pubMonths).toHaveLength(25);
-    expect(pubMonths[0]?.period).toEqual({ granularity: 'month', month: '2024-12' });
+    expect(allDefaultMonths).toHaveLength(62);
+    expect(allDefaultMonths[0]?.period).toEqual({ granularity: 'month', month: '2021-11' });
+    expect(allDefaultMonths.at(-1)?.period).toEqual({ granularity: 'month', month: '2026-12' });
+
+    const cappedMonths = buildDataset({
+      ...baseInput,
+      synthetic: true,
+      allMonths: false,
+    }).dataset.periods.filter((p) => p.period.granularity === 'month');
+    expect(cappedMonths).toHaveLength(25);
+    expect(cappedMonths[0]?.period).toEqual({ granularity: 'month', month: '2024-12' });
 
     const local = buildDataset({
       ...baseInput,

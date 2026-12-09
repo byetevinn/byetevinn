@@ -12,7 +12,7 @@ export function changeLanguages(days: ReadonlyMap<string, DayBucket>): PublicDat
   const totals = new Map<string, number>();
   let unclassified = 0;
   for (const d of days.values()) {
-    if (d.commits !== d.commitsWithCode) return [];
+    if (d.commits - (d.commitsCodeExcluded ?? 0) !== d.commitsWithCode) return [];
     unclassified += d.unclassifiedLines;
     for (const [lang, n] of Object.entries(d.langLines))
       totals.set(lang, (totals.get(lang) ?? 0) + n);

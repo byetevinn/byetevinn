@@ -1,6 +1,7 @@
 import { definedMetrics, periodKey, type MetricId, type PublicDataset } from '@byetevinn/contracts';
 import { holdSmallChanges } from './hold.js';
 import { initialMarks, mark, propagate } from './marks.js';
+import type { PreviousStateKind } from './parent-safety.js';
 import type { ResolvedPolicy, SuppressionEvidence } from './policy.js';
 import { suppressRecords } from './suppress-records.js';
 
@@ -23,6 +24,7 @@ export function applySuppression(
   policy: ResolvedPolicy,
   previous?: PublicDataset,
   evidence?: SuppressionEvidence,
+  previousKind: PreviousStateKind = previous ? 'dataset' : 'first-publication',
 ): PublicDataset {
   const held =
     previous && !(policy.publicOrigin || policy.localOnly)
@@ -31,7 +33,7 @@ export function applySuppression(
   const data = held.data;
   const marks = initialMarks(data, policy, previous, evidence);
   held.extra.forEach((m) => marks.add(m));
-  while (propagate(data, marks, policy)) {
+  while (propagate(data, marks, policy, evidence, previous, previousKind)) {
     /* converges: marks only grow and are bounded by the cell count */
   }
   const periods = data.periods.map((rec) => {
