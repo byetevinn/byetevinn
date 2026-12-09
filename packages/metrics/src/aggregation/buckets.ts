@@ -10,11 +10,20 @@ export interface Code {
   adjRemoved: number;
 }
 
+export interface AggregateOptions {
+  codeFilterVersion?: string;
+  codeFilterRevision?: string;
+  methodologyVersion?: string;
+  excludedMergeShas?: ReadonlySet<string>;
+}
+
 /** Everything the engine needs to know about one day; sums of buckets are the higher periods. */
 export interface DayBucket {
   official: number;
   commits: number;
   commitsWithCode: number;
+  /** Commits whose code volume is intentionally excluded (e.g. multi-parent merges) per RN05. */
+  commitsCodeExcluded?: number;
   code: Code;
   prsCreated: number;
   prsMergedAuthored: number;
@@ -41,6 +50,7 @@ export const emptyBucket = (): DayBucket => ({
   official: 0,
   commits: 0,
   commitsWithCode: 0,
+  commitsCodeExcluded: 0,
   code: { rawAdded: 0, rawRemoved: 0, adjAdded: 0, adjRemoved: 0 },
   prsCreated: 0,
   prsMergedAuthored: 0,
@@ -65,8 +75,36 @@ export function daysOf(e: EventLike): string[] {
   ];
 }
 
+function commitShaOf(id: string): string | null {
+  const sha = id.split(':').pop() ?? '';
+  return /^[0-9a-f]{40}$/i.test(sha) ? sha.toLowerCase() : null;
+}
+
+function isAcceptableCode(c: NonNullable<EventLike['code']>, opts?: AggregateOptions): boolean {
+  if (c.adjAdded > c.rawAdded || c.adjRemoved > c.rawRemoved) return false;
+  if (c.filterVersion !== undefined && c.filterVersion !== 'cf2') return false;
+  if (opts?.codeFilterVersion !== undefined && c.filterVersion !== opts.codeFilterVersion)
+    return false;
+  if (opts?.codeFilterRevision !== undefined && c.filterRevision !== opts.codeFilterRevision)
+    return false;
+  if (opts?.methodologyVersion !== undefined && c.methodologyVersion !== opts.methodologyVersion)
+    return false;
+  if (
+    (opts?.codeFilterVersion !== undefined || opts?.codeFilterRevision !== undefined) &&
+    (c.languages !== undefined || c.unclassifiedLines !== undefined)
+  ) {
+    const langSum = Object.values(c.languages ?? {}).reduce((sum, n) => sum + n, 0);
+    if (c.adjAdded + c.adjRemoved !== langSum + (c.unclassifiedLines ?? 0)) return false;
+  }
+  return true;
+}
+
 /** Adds one event to the buckets it belongs to (creating them). Pure aside from `into`. */
-export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
+export function addEvent(
+  into: Map<string, DayBucket>,
+  e: EventLike,
+  opts?: AggregateOptions,
+): void {
   const [own] = daysOf(e);
   let b = into.get(own!);
   if (!b) into.set(own!, (b = emptyBucket()));
@@ -75,9 +113,12 @@ export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
       b.official += e.count ?? 0;
       if ((e.count ?? 0) > 0) b.active = true;
       return;
-    case 'commit.authored':
+    case 'commit.authored': {
       b.commits++;
-      if (e.code) {
+      const sha = commitShaOf(e.id);
+      if (sha && opts?.excludedMergeShas?.has(sha)) {
+        b.commitsCodeExcluded = (b.commitsCodeExcluded ?? 0) + 1;
+      } else if (e.code && isAcceptableCode(e.code, opts)) {
         b.commitsWithCode++;
         for (const [lang, n] of Object.entries(e.code.languages ?? {}))
           b.langLines[lang] = (b.langLines[lang] ?? 0) + n;
@@ -85,6 +126,7 @@ export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
         for (const k of Object.keys(b.code) as Array<keyof Code>) b.code[k] += e.code[k];
       }
       break;
+    }
     case 'pr.created':
       b.prsCreated++;
       if (e.mergedAt) b.cohortMerged++;
@@ -98,6 +140,8 @@ export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
       break;
     case 'pr.closed-unmerged.authored':
       b.prsClosedUnmerged++;
+      break;
+    case 'pr.reopened.by-me':
       break;
     case 'issue.created':
       b.issuesCreated++;
@@ -114,13 +158,7 @@ export function addEvent(into: Map<string, DayBucket>, e: EventLike): void {
       b.reviews++;
       break;
   }
-  // Closings by me alone and reopenings are not "activity days" by the methodology's activity set.
-  if (
-    e.kind !== 'issue.closed.by-me' &&
-    e.kind !== 'issue.reopened.by-me' &&
-    e.kind !== 'pr.merged.by-me'
-  )
-    b.active = true;
+  b.active = true;
 }
 
 /** Canonical form: arrival order must not leak into a bucket. */

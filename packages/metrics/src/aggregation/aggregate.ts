@@ -3,6 +3,7 @@ import {
   daysOf,
   emptyBucket,
   finalizeBuckets,
+  type AggregateOptions,
   type DayBucket,
   type EventLike,
 } from './buckets.js';
@@ -10,9 +11,9 @@ import {
 export type DayState = Map<string, DayBucket>;
 
 /** Full recomputation from the complete event set (the reference semantics). */
-export function fullAggregate(events: readonly EventLike[]): DayState {
+export function fullAggregate(events: readonly EventLike[], opts?: AggregateOptions): DayState {
   const state: DayState = new Map();
-  for (const e of events) addEvent(state, e);
+  for (const e of events) addEvent(state, e, opts);
   finalizeBuckets(state);
   return state;
 }
@@ -46,11 +47,12 @@ export function incrementalAggregate(
   state: DayState,
   days: ReadonlySet<string>,
   eventsTouching: (days: ReadonlySet<string>) => Iterable<EventLike>,
+  opts?: AggregateOptions,
 ): DayState {
   const next: DayState = new Map(state);
   for (const d of days) next.delete(d);
   const rebuilt: DayState = new Map();
-  for (const e of eventsTouching(days)) addEvent(rebuilt, e);
+  for (const e of eventsTouching(days)) addEvent(rebuilt, e, opts);
   finalizeBuckets(rebuilt);
   for (const d of days) {
     const b = rebuilt.get(d);

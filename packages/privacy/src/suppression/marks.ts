@@ -1,7 +1,9 @@
 import {
+  ADDITIVE,
   DERIVATIONS,
   METRICS,
   RELATIONS,
+  localDate,
   periodInterval,
   periodKey,
   definedMetrics,
@@ -94,16 +96,91 @@ export function initialMarks(
   return marks;
 }
 
-const cellsOf = (rec: Rec): Cell => ({ key: periodKey(rec.period), ...periodInterval(rec.period) });
+const ADDITIVE_SET: ReadonlySet<MetricId> = new Set(ADDITIVE);
+
+const cellsOf = (rec: Rec, today: string): Cell => {
+  const iv = periodInterval(rec.period);
+  const end =
+    rec.period.granularity === 'history'
+      ? today
+      : iv.start <= today && iv.end > today
+        ? today
+        : iv.end;
+  return { key: periodKey(rec.period), start: iv.start, end };
+};
 
 const overlaps = (a: Cell, b: Cell): boolean => a.start <= b.end && b.start <= a.end;
 const strictlyInside = (b: Cell, a: Cell): boolean =>
   a.start <= b.start && b.end <= a.end && (a.start !== b.start || a.end !== b.end);
 
+function directChildren(data: PublicDataset, parent: Rec, cells: readonly Cell[]): number[] {
+  const p = parent.period;
+  if (p.granularity === 'year') {
+    const prefix = `${p.year}-`;
+    return data.periods
+      .map((r, idx) =>
+        r.period.granularity === 'month' && r.period.month.startsWith(prefix) ? idx : -1,
+      )
+      .filter((idx) => idx >= 0);
+  }
+  if (p.granularity === 'history') {
+    const parentCell = cells[data.periods.indexOf(parent)]!;
+    return data.periods
+      .map((r, idx) =>
+        r.period.granularity === 'year' && overlaps(cells[idx]!, parentCell) ? idx : -1,
+      )
+      .filter((idx) => idx >= 0);
+  }
+  return [];
+}
+
+/**
+ * A parent aggregate (year/history) with suppressed children is safe to publish only when:
+ * 1) every overlapping suppressed period is accounted for by at least 2 suppressed direct children,
+ * 2) no non-child suppressed period straddles a published child, and
+ * 3) the combined suppressed remainder has at least `minCount` contributors (or count sum).
+ */
+function isSafeParentAggregate(
+  data: PublicDataset,
+  parentIdx: number,
+  cells: readonly Cell[],
+  id: MetricId,
+  marks: Marks,
+  policy: ResolvedPolicy,
+  evidence?: SuppressionEvidence,
+): boolean {
+  const rec = data.periods[parentIdx]!;
+  const children = directChildren(data, rec, cells);
+  if (children.length === 0) return false;
+  const suppressedChildren = children.filter(
+    (idx) => data.periods[idx]!.metrics[id] !== undefined && marks.has(mark(cells[idx]!.key, id)),
+  );
+  if (suppressedChildren.length < 2) return false;
+  if (CODE_VOLUME_METRICS.has(id) && !data.synthetic) {
+    if (!evidence?.contributors) return false;
+    const contribSum = suppressedChildren.reduce(
+      (sum, idx) => sum + (evidence.contributors!.get(mark(cells[idx]!.key, id)) ?? 0),
+      0,
+    );
+    return contribSum >= policy.minCount;
+  }
+  const valSum = suppressedChildren.reduce(
+    (sum, idx) => sum + Math.abs(data.periods[idx]!.metrics[id]?.value ?? 0),
+    0,
+  );
+  return valSum >= policy.minCount;
+}
+
 /** One propagation pass; returns true when something was added. */
-export function propagate(data: PublicDataset, marks: Marks, policy: ResolvedPolicy): boolean {
+export function propagate(
+  data: PublicDataset,
+  marks: Marks,
+  policy: ResolvedPolicy,
+  evidence?: SuppressionEvidence,
+): boolean {
   const before = marks.size;
-  const cells = data.periods.map(cellsOf);
+  const today = localDate(data.generatedAt);
+  const cells = data.periods.map((rec) => cellsOf(rec, today));
   data.periods.forEach((rec, i) => {
     const key = cells[i]!.key;
     for (const rel of RELATIONS) {
@@ -118,14 +195,31 @@ export function propagate(data: PublicDataset, marks: Marks, policy: ResolvedPol
     }
   });
   if (policy.publicOrigin || policy.localOnly) return marks.size !== before;
-  // Totals and overlapping windows: any published cell that overlaps a hidden one (and is not
-  // strictly inside it) could be differenced against its neighbours, so it is hidden too.
-  data.periods.forEach((rec, i) => {
+  // Totals and overlapping windows: evaluate bottom-up (day -> month -> year -> history) so
+  // parent safety checks see all suppressed children before deciding on the parent.
+  const granOrder: Record<Rec['period']['granularity'], number> = {
+    day: 0,
+    custom: 1,
+    rolling: 1,
+    month: 2,
+    year: 3,
+    history: 4,
+  };
+  const order = data.periods
+    .map((_, i) => i)
+    .sort(
+      (a, b) =>
+        granOrder[data.periods[a]!.period.granularity] -
+        granOrder[data.periods[b]!.period.granularity],
+    );
+  for (const i of order) {
+    const rec = data.periods[i]!;
     for (const id of Object.keys(rec.metrics) as MetricId[]) {
       if (
         rec.metrics[id] === undefined ||
         marks.has(mark(cells[i]!.key, id)) ||
-        isExemptFromSmallCountSuppression(id, policy)
+        isExemptFromSmallCountSuppression(id, policy) ||
+        !ADDITIVE_SET.has(id)
       )
         continue;
       const exposed = data.periods.some((other, j) => {
@@ -137,16 +231,19 @@ export function propagate(data: PublicDataset, marks: Marks, policy: ResolvedPol
           !strictlyInside(cells[i]!, cells[j]!)
         );
       });
-      if (exposed) marks.add(mark(cells[i]!.key, id));
+      if (exposed && !isSafeParentAggregate(data, i, cells, id, marks, policy, evidence)) {
+        marks.add(mark(cells[i]!.key, id));
+      }
     }
-  });
+  }
   return marks.size !== before;
 }
 
 export function hiddenCells(data: PublicDataset, marks: Marks): Map<string, Cell[]> {
   const byMetric = new Map<string, Cell[]>();
+  const today = localDate(data.generatedAt);
   for (const rec of data.periods) {
-    const cell = cellsOf(rec);
+    const cell = cellsOf(rec, today);
     for (const id of Object.keys(rec.metrics)) {
       if (!marks.has(mark(cell.key, id as MetricId))) continue;
       byMetric.set(id, [...(byMetric.get(id) ?? []), cell]);

@@ -26,7 +26,7 @@ export function standardPeriods(
   today: string,
   firstDay: string | null,
   withDays = false,
-  allMonths = false,
+  allMonths = true,
   allDays = false,
 ): Period[] {
   const periods: Period[] = [{ granularity: 'history', from: firstDay }];

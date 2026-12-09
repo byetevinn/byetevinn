@@ -103,7 +103,7 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
       today,
       from,
       granularity.day === 'available',
-      input.allMonths === true,
+      input.allMonths !== false,
       input.allDays === true,
     );
   const years = [

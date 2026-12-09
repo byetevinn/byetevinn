@@ -157,6 +157,14 @@ export function publishDataset(
   )
     throw new PrivacyError('NOT_AUTHORIZED');
   const previous = resolvePrevious(options?.previous, data);
+  if (
+    isApprovedDataset(input) &&
+    isApprovedDataset(options?.previous) &&
+    input === options.previous &&
+    options?.policy === undefined
+  ) {
+    return input;
+  }
   let suppressed: PublicDataset;
   try {
     suppressed = applySuppression(data, policy, previous, options?.evidence);

@@ -6,6 +6,7 @@ import {
   selectDisclosable,
   spDay,
   parseEvents,
+  type AggregateOptions,
   type DayState,
   type EventLike,
 } from '@byetevinn/metrics';
@@ -20,56 +21,32 @@ import {
   type StoredEvent,
 } from '@byetevinn/storage';
 import type { Authorization } from '../collectors/types.js';
+import type { SourceClassPolicy } from '../collectors/github/account-classify.js';
+import { accountEventFilter, syncSourceQuarantine } from './source-policy.js';
+export { accountEventFilter };
 import {
-  isAccountSourceClassEligible,
-  type SourceClassPolicy,
-} from '../collectors/github/account-classify.js';
-
-/** Fail-closed filter for `account:*` and `repo:*` events in `public` aggregated mode. */
-export function accountEventFilter(
-  policy: SourceClassPolicy | undefined,
-): ((e: EventLike) => boolean) | undefined {
-  if (!policy) return undefined;
-  return (e) => {
-    if (e.sourceClass === 'unknown' || e.sourceClass === 'third-party') return false;
-    const ref = (e as { sourceRef?: string }).sourceRef;
-    if (ref && policy.quarantinedRefs?.includes(ref)) return false;
-    return (
-      !e.sourceId.startsWith('account:') || isAccountSourceClassEligible(e.sourceClass, policy, ref)
-    );
-  };
-}
+  CODE_FILTER_REVISION,
+  CODE_FILTER_VERSION,
+  isCurrentCf2Code,
+} from '../collectors/github/filters.js';
+import { QUEUE_PATH } from '../pipeline/code-enrichment-queue.js';
 
 const CACHE = 'indexes/day-state.json';
-const QUARANTINE = 'indexes/source-quarantine.json';
-const LAYOUT = 2;
+const LAYOUT = 3;
 
-async function syncSourceQuarantine(fs: StateFs, deltas: readonly Delta[]): Promise<string[]> {
-  const raw = await fs.read(QUARANTINE);
-  let refs = new Set<string>();
+async function loadExcludedMergeShas(fs: StateFs): Promise<Set<string>> {
+  const raw = await fs.read(QUEUE_PATH);
+  if (!raw) return new Set();
   try {
-    const parsed = raw ? (JSON.parse(raw) as { refs?: unknown }) : null;
-    if (Array.isArray(parsed?.refs)) {
-      refs = new Set(parsed.refs.filter((x): x is string => typeof x === 'string'));
-    }
+    const gaps = (JSON.parse(raw) as { gaps?: Record<string, { status?: string }> }).gaps ?? {};
+    return new Set(
+      Object.entries(gaps)
+        .filter(([, e]) => e?.status === 'merge-excluded')
+        .map(([sha]) => sha.toLowerCase()),
+    );
   } catch {
-    refs = new Set();
+    return new Set();
   }
-  let changed = false;
-  for (const d of deltas) {
-    const prevRef = typeof d.before?.['sourceRef'] === 'string' ? d.before['sourceRef'] : undefined;
-    const prevClass = d.before?.['sourceClass'];
-    const nextClass = d.after?.['sourceClass'];
-    if (prevClass === 'third-party-public' && nextClass === 'third-party' && prevRef) {
-      if (!refs.has(prevRef)) {
-        refs.add(prevRef);
-        changed = true;
-      }
-    }
-  }
-  const sorted = [...refs].sort();
-  if (changed) await fs.writeAtomic(QUARANTINE, canonical({ refs: sorted }));
-  return sorted;
 }
 
 /** Private digest of the disclosure allowlist: the list itself never reaches the public dataset. */
@@ -94,6 +71,7 @@ interface Cache {
   layout: number;
   generation: number;
   methodologyVersion: string;
+  codeFilterRevision?: string;
   fingerprint: string;
   days: Array<[string, unknown]>;
 }
@@ -126,6 +104,7 @@ export async function loadDayState(
   baseGeneration: number,
   delta: readonly Delta[],
   eventFilter?: (e: EventLike) => boolean,
+  aggregateOpts?: AggregateOptions,
 ): Promise<{ state: DayState; rebuilt: boolean }> {
   const raw = await fs.read(CACHE);
   let cache: Cache | null = null;
@@ -139,6 +118,7 @@ export async function loadDayState(
     cache.layout === LAYOUT &&
     cache.generation === baseGeneration &&
     cache.methodologyVersion === methodologyVersion &&
+    cache.codeFilterRevision === CODE_FILTER_REVISION &&
     cache.fingerprint === fingerprint;
   let state: DayState;
   let rebuilt = false;
@@ -159,18 +139,25 @@ export async function loadDayState(
     const range = monthsFor(days);
     if (range) {
       const all = toEvents(await store.loadEvents(range), disclosed, eventFilter);
-      state = incrementalAggregate(state, days, (ds) =>
-        all.filter((e) => daysOf(e).some((d) => ds.has(d))),
+      state = incrementalAggregate(
+        state,
+        days,
+        (ds) => all.filter((e) => daysOf(e).some((d) => ds.has(d))),
+        aggregateOpts,
       );
     }
   } else {
-    state = fullAggregate(toEvents(await store.loadEvents(), disclosed, eventFilter));
+    state = fullAggregate(
+      toEvents(await store.loadEvents(), disclosed, eventFilter),
+      aggregateOpts,
+    );
     rebuilt = true;
   }
   const next: Cache = {
     layout: LAYOUT,
     generation: store.manifest().generation,
     methodologyVersion,
+    codeFilterRevision: CODE_FILTER_REVISION,
     fingerprint,
     days: [...state.entries()],
   };
@@ -186,6 +173,7 @@ export async function loadPipelineDayState(
     authorization: Authorization;
     authorized: boolean;
     methodologyVersion: string;
+    synthetic?: boolean;
     sourceClassPolicy?: SourceClassPolicy;
   },
   baseGeneration: number,
@@ -203,6 +191,17 @@ export async function loadPipelineDayState(
     : undefined;
   const fingerprint = authFingerprint(cfg.authorization, cfg.authorized, effectivePolicy);
   const filter = accountEventFilter(effectivePolicy);
+  const excludedMergeShas = await loadExcludedMergeShas(fs);
+  const aggregateOpts: AggregateOptions = {
+    excludedMergeShas,
+    ...(cfg.synthetic
+      ? {}
+      : {
+          codeFilterVersion: CODE_FILTER_VERSION,
+          codeFilterRevision: CODE_FILTER_REVISION,
+          methodologyVersion: cfg.methodologyVersion,
+        }),
+  };
   const { state, rebuilt } = await loadDayState(
     fs,
     store,
@@ -212,6 +211,7 @@ export async function loadPipelineDayState(
     baseGeneration,
     deltas,
     filter,
+    aggregateOpts,
   );
   const all = await store.loadEvents();
   const hasAccountDisclosed = [...cfg.authorization.disclose].some((k) => k.startsWith('account:'));
@@ -226,8 +226,14 @@ export async function loadPipelineDayState(
           (e['sourceClass'] === 'org-authorized' && !e['sourceRef'])),
     );
   const disclosable = selectDisclosable(parseEvents([...all]), cfg.authorization.disclose, filter);
+  const shaOf = (id: string): string => (id.split(':').pop() ?? '').toLowerCase();
   const codeEvents = disclosable
-    .filter((e) => e.code !== undefined)
+    .filter(
+      (e) =>
+        e.kind === 'commit.authored' &&
+        !excludedMergeShas.has(shaOf(e.id)) &&
+        (cfg.synthetic ? e.code !== undefined : isCurrentCf2Code(e.code, cfg.methodologyVersion)),
+    )
     .map((e) => ({
       id: e.id,
       day: spDay(e.occurredAt),
