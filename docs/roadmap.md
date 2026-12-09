@@ -7,7 +7,7 @@ Fonte de verdade de execução: epic [#1](https://github.com/byetevinn/byetevinn
 - **Progresso ponderado atual**: **95,02%** (**210 / 221 SP** Fibonacci; **35/37** entregas formalmente aceitas; **11 SP** restantes).
 - **Baseline histórica v1 (preservada para referência)**: **48,00%** (14/32). Metodologia v1 por frentes preservada apenas como referência histórica.
 - **Estrutura verificada**: **67** issues totais (incluindo epic #1 e histórico transversal fora do denominador), **39** sub-issues diretas de #1 e **135** relações `blocked_by` acíclicas.
-- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **5** · Done: **50** · Todo: **10** · Backlog: **2**.
+- **Status reconciliados (estado GitHub e fallback versionado para campos nativos indisponíveis)**: In progress: **1** · Done: **54** · Todo: **10** · Backlog: **2**.
 
 ## Progresso por versão
 
@@ -17,7 +17,7 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 | ----------------------------------------------------------------- | ------------------------------ | -------------: | -------------: |
 | [v0.7.0](https://github.com/byetevinn/byetevinn/milestone/2)      | Engenharia eficiente           |            8/8 |             29 |
 | [v0.7.1](https://github.com/byetevinn/byetevinn/milestone/7)      | Hardening DEVOPS               |            5/5 |             14 |
-| [v0.7.2](https://github.com/byetevinn/byetevinn/milestone/8)      | Garantias finais de integração |            0/4 |             11 |
+| [v0.7.2](https://github.com/byetevinn/byetevinn/milestone/8)      | Garantias finais de integração |            4/4 |             11 |
 | [v0.8.0](https://github.com/byetevinn/byetevinn/milestone/3)      | Consolidação histórica         |            0/3 |              — |
 | [v0.9.0](https://github.com/byetevinn/byetevinn/milestone/4)      | Indicadores e operação         |            0/4 |              — |
 | [v1.0.0-rc.1](https://github.com/byetevinn/byetevinn/milestone/5) | Homologação                    |            0/2 |              — |
@@ -103,10 +103,10 @@ Escopo de cada versão, não comprovação de release. DEVOPS tem esforço separ
 - **#272** — COR-03 — F04+F06: CD protegido e eliminação da CI pós-merge redundante (`Done`; deps: #270, #271).
 - **#273** — COR-04 — F07: Paralelismo real, cobertura afetada e benchmarks (`Done`; deps: #270, #271).
 - **#274** — COR-05 — F08+F09: Reconciliação, deploy real, homologação e v0.7.1 (`Done`; deps: #270, #271, #272, #273).
-- **#287** — R01 — Controle de confiança real e guard determinístico de merge (`In progress`).
-- **#288** — R02 — Contrato v2 e evidência por árvore em todos os jobs (`In progress`; deps: #287).
-- **#289** — R03 — CD cumulativo baseado no último deployment success no github-pages (`In progress`; deps: #287, #288).
-- **#290** — R04 — Reuso comprovado PR -> main e checkpoints reais (`In progress`; deps: #287, #288).
+- **#287** — R01 — Controle de confiança real e guard determinístico de merge (`Done`).
+- **#288** — R02 — Contrato v2 e evidência por árvore em todos os jobs (`Done`; deps: #287).
+- **#289** — R03 — CD cumulativo baseado no último deployment success no github-pages (`Done`; deps: #287, #288).
+- **#290** — R04 — Reuso comprovado PR -> main e checkpoints reais (`Done`; deps: #287, #288).
 - **#175** — Feature — Internacionalização completa em espanhol (ES): dashboard, READMEs e assets (`Backlog`).
 
 ## Caminho crítico e dependências principais
