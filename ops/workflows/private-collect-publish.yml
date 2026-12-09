@@ -119,6 +119,12 @@ jobs:
       - working-directory: .code
         run: pnpm install --frozen-lockfile --ignore-scripts && pnpm build
 
+      # Fail-closed: Actions só escreve/publica quando detém a autoridade global (F1).
+      - name: Verificar autoridade global de escrita (Actions)
+        if: env.DRY_RUN_INPUT == 'false'
+        working-directory: .code
+        run: pnpm --silent exec tsx scripts/ops/writer-authority.ts check --state-dir ../.private-state --expect actions
+
       # Fail-closed em repository_dispatch: HMAC obrigatório + anti-replay durável em state.sqlite.
       - name: Verificar sinal opaco e anti-replay (HMAC obrigatório)
         if: env.EVENT_NAME == 'repository_dispatch' && env.AUTOMATION_ENABLED == 'true'
@@ -212,6 +218,7 @@ jobs:
           BYETEVINN_PUBLIC_REPO: byetevinn/byetevinn
           BYETEVINN_STATE_SERIALIZED: '1'
         run: |
+          pnpm --silent exec tsx scripts/ops/writer-authority.ts check --state-dir ../.private-state --expect actions
           set +e
           pnpm publish:run --state ../.private-state --repo ../.generated --phase push
           code=$?

@@ -5,8 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-EnvironmentFile=%h/.config/byetevinn/sync.env
-ExecStart=%h/.local/share/byetevinn-ops/repo/ops/wsl/run-sync.sh
+WorkingDirectory=__REPO_DIR__
+Environment=PATH=__EXEC_PATH__
+Environment=BYETEVINN_REPO_DIR=__REPO_DIR__
+EnvironmentFile=__ENV_FILE__
+ExecStart=__REPO_DIR__/ops/wsl/run-sync.sh
 TimeoutStartSec=240
 StandardOutput=journal
 StandardError=journal

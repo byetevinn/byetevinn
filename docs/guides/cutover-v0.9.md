@@ -27,23 +27,25 @@
    - Clonar o estado privado remoto atual e gerar backup verificado por hash (`createBackup`) antes de qualquer escrita.
    - Registrar SHA inicial da `main` privada, `generated` pública e versão servida (`v0.8.0`).
 2. **Dry-run sem escrita**:
-   - `BYETEVINN_SERIALIZED_RUNNER=1 pnpm metrics:sync --state-dir <STATE_DIR> --dry-run --json`
+   - `BYETEVINN_STATE_SERIALIZED=1 pnpm metrics:sync --state-dir <STATE_DIR> --dry-run --json`
    - `pnpm publish:dry-run --state <STATE_DIR> --repo <GENERATED_DIR>`
    - Critério de parada: qualquer erro de contrato, privacidade (`exit 3`), perda de baseline ou divergência inesperada aborta imediatamente sem escrita.
 3. **Reconciliação pós-corte (08/12/2026 00:00 BRT / 03:00 UTC)**:
-   - Executar `pnpm metrics:sync --state-dir <STATE_DIR> --budget 500 --json` + `pnpm metrics:reconcile --state-dir <STATE_DIR> --days 7` na base consolidada isolada e validar paridade e manifesto.
+   - Executar `BYETEVINN_STATE_SERIALIZED=1 pnpm metrics:sync --state-dir <STATE_DIR> --budget 500 --json` + `BYETEVINN_STATE_SERIALIZED=1 pnpm metrics:reconcile --state-dir <STATE_DIR> --days 7` na base consolidada isolada e validar paridade e manifesto.
 4. **Publicação controlada e confirmação**:
-   - `BYETEVINN_PUBLISH_ENABLED=1 BYETEVINN_PUBLIC_REPO=<owner/repo> pnpm publish:run --state <STATE_DIR> --repo <GENERATED_DIR> --phase all`
+   - `BYETEVINN_STATE_SERIALIZED=1 BYETEVINN_PUBLISH_ENABLED=1 BYETEVINN_PUBLIC_REPO=<owner/repo> pnpm publish:run --state <STATE_DIR> --repo <GENERATED_DIR> --phase begin`
+   - Persistir intenção no remoto privado (`git push` fast-forward CAS) e só então executar `--phase push`, seguido de novo `git push` CAS da confirmação (`published/disclosed.json`).
    - Verificar hash, manifesto, compatibilidade com `v0.8.0` servida e ausência de identificadores privados.
-5. **Ativação da automação leve WSL (5 min best effort)**:
-   - Configurar `~/.config/byetevinn/sync.env` com `BYETEVINN_WSL_SYNC_ENABLED=1`, `BYETEVINN_REPO_DIR`, `BYETEVINN_STATE_DIR`, `BYETEVINN_PUBLIC_DIR` e `BYETEVINN_PUBLISH_ENABLED=1`.
-   - Executar `./ops/wsl/install-systemd.sh` e `systemctl --user enable --now byetevinn-sync.timer`.
-   - Manter `ops/workflows/private-collect-publish.yml` como contingência (ambos operam com fast-forward CAS em `origin/main` do estado privado, sem `--force`).
+5. **Transferência de autoridade e ativação da automação leve WSL (5 min best effort)**:
+   - Transferir autoridade global para `wsl` via CAS: `./ops/wsl/transfer-authority.sh wsl <STATE_DIR>` (atualiza `ops/writer-authority.json` para `activeWriter: "wsl"`).
+   - Configurar `~/.config/byetevinn/sync.env` (`chmod 0600`) com `BYETEVINN_WSL_SYNC_ENABLED=1`, `BYETEVINN_STATE_DIR`, `BYETEVINN_PUBLIC_DIR`, `BYETEVINN_PUBLIC_REPO`, `BYETEVINN_PUBLISH_ENABLED=1`, `BYETEVINN_SEAL_KEY`, `BYETEVINN_ANCHOR_FILE` e `GITHUB_TOKEN`/`METRICS_READ_TOKEN`.
+   - Executar `./ops/wsl/install-systemd.sh --repo-dir <CHECKOUT_OPERACIONAL_PINADO> --env-file ~/.config/byetevinn/sync.env` e `systemctl --user enable --now byetevinn-sync.timer`.
+   - Para devolver autoridade ao fallback Actions (`ops/workflows/private-collect-publish.yml`): `./ops/wsl/uninstall-systemd.sh && ./ops/wsl/transfer-authority.sh actions <STATE_DIR>`.
 
 ## 4. Rollback e restauração
 
-- **Desativar automação WSL imediatamente**: `./ops/wsl/uninstall-systemd.sh` (ou `BYETEVINN_WSL_SYNC_ENABLED=0` em `sync.env`).
-- **Restaurar estado privado**: `restoreBackup` a partir do backup pré-cutover (preservando monotonicidade de `published/disclosure-history.json`).
+- **Desativar automação WSL e devolver autoridade**: `./ops/wsl/uninstall-systemd.sh` e `./ops/wsl/transfer-authority.sh actions <STATE_DIR>` (ou `BYETEVINN_WSL_SYNC_ENABLED=0` em `sync.env`).
+- **Restaurar estado privado**: `restoreBackup` a partir do backup pré-cutover (preservando monotonicidade de `published/disclosure-history.json` e invalidando caches derivados).
 - **Retirada pública (se necessário)**: `BYETEVINN_PUBLISH_ENABLED=1 BYETEVINN_PUBLIC_REPO=<owner/repo> pnpm publish:invalidate --state <STATE_DIR> --repo <GENERATED_DIR>`.
 
 ## 5. Preparação da pré-release `v0.9.0` (após integração `#247`, `#248`, `#249`)

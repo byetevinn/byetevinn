@@ -1,0 +1,121 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { z } from 'zod';
+
+export const WRITER_AUTHORITY_REL = 'ops/writer-authority.json';
+
+export const WriterAuthoritySchema = z
+  .object({
+    version: z.literal(1),
+    activeWriter: z.enum(['actions', 'wsl']),
+    generation: z.number().int().min(0),
+    updatedAt: z.iso.datetime(),
+    updatedBy: z.string().min(1).max(64),
+  })
+  .strict();
+
+export type WriterAuthority = z.infer<typeof WriterAuthoritySchema>;
+
+export function readWriterAuthority(stateDir: string): {
+  authority: WriterAuthority;
+  exists: boolean;
+  corrupted: boolean;
+} {
+  const full = join(resolve(stateDir), WRITER_AUTHORITY_REL);
+  if (!existsSync(full)) {
+    return {
+      authority: {
+        version: 1,
+        activeWriter: 'actions',
+        generation: 0,
+        updatedAt: '1970-01-01T00:00:00.000Z',
+        updatedBy: 'default',
+      },
+      exists: false,
+      corrupted: false,
+    };
+  }
+  try {
+    const parsed = WriterAuthoritySchema.parse(JSON.parse(readFileSync(full, 'utf8')));
+    return { authority: parsed, exists: true, corrupted: false };
+  } catch {
+    return {
+      authority: {
+        version: 1,
+        activeWriter: 'actions',
+        generation: 0,
+        updatedAt: '1970-01-01T00:00:00.000Z',
+        updatedBy: 'corrupted',
+      },
+      exists: true,
+      corrupted: true,
+    };
+  }
+}
+
+export function writeWriterAuthority(
+  stateDir: string,
+  target: 'actions' | 'wsl',
+  updatedBy: string,
+  nowIso: string = new Date().toISOString(),
+): WriterAuthority {
+  const cur = readWriterAuthority(stateDir);
+  if (cur.corrupted) {
+    throw new Error('writer-authority-corrupted');
+  }
+  const next: WriterAuthority = {
+    version: 1,
+    activeWriter: target,
+    generation: cur.authority.generation + 1,
+    updatedAt: nowIso,
+    updatedBy,
+  };
+  const full = join(resolve(stateDir), WRITER_AUTHORITY_REL);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+  return next;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { values, positionals } = parseArgs({
+    args: process.argv.slice(2),
+    allowPositionals: true,
+    options: {
+      'state-dir': { type: 'string' },
+      expect: { type: 'string' },
+      target: { type: 'string' },
+      by: { type: 'string', default: 'maintainer' },
+      'dry-run': { type: 'boolean', default: false },
+    },
+  });
+  const cmd = positionals[0];
+  const stateDir = values['state-dir'];
+  if (!stateDir || (cmd !== 'check' && cmd !== 'set')) {
+    console.error(
+      'Usage: writer-authority.ts <check|set> --state-dir DIR [--expect actions|wsl] [--target actions|wsl]',
+    );
+    process.exit(64);
+  }
+  if (cmd === 'check') {
+    const res = readWriterAuthority(stateDir);
+    if (res.corrupted) {
+      console.error('BLOCKED: writer-authority-invalid');
+      process.exit(3);
+    }
+    const expectWriter = values.expect;
+    if (expectWriter !== 'actions' && expectWriter !== 'wsl') process.exit(64);
+    if (!values['dry-run'] && res.authority.activeWriter !== expectWriter) {
+      console.error(
+        `BLOCKED: writer-authority=${res.authority.activeWriter} (expected=${expectWriter}, gen=${res.authority.generation})`,
+      );
+      process.exit(3);
+    }
+    console.log(JSON.stringify(res.authority));
+  } else {
+    const target = values.target;
+    if (target !== 'actions' && target !== 'wsl') process.exit(64);
+    const next = writeWriterAuthority(stateDir, target, values.by);
+    console.log(JSON.stringify(next));
+  }
+}
