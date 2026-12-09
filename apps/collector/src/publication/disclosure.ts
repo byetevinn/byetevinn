@@ -8,6 +8,7 @@ import { type DisclosedHistory } from '@byetevinn/privacy';
 import { canonical, commitFiles, type StateFs } from '@byetevinn/storage';
 import { z } from 'zod';
 import { buildNextDisclosureHistoryFile, loadDisclosedHistory } from './disclosure-history.js';
+import { WITHDRAWAL_CONFIRMED, withdrawalConfirmationFile } from './withdrawal-confirmation.js';
 
 /**
  * Lifecycle of a snapshot, kept in PRIVATE state (the public repository and the private state are
@@ -187,20 +188,18 @@ export async function beginPublication(
     dataset: entry.dataset,
   };
   const parsed = EntrySchema.parse(full);
-  const [old, curDisclosed, maybe] = await Promise.all([
+  const [old, curDisclosed, maybe, invalidation, withdrawal] = await Promise.all([
     readPending(fs),
     readDisclosure(fs),
     readMaybe(fs),
+    fs.read(INVALIDATION),
+    fs.read(WITHDRAWAL_CONFIRMED),
   ]);
-  const priorDatasets = [
-    ...(curDisclosed ? [curDisclosed.dataset] : []),
-    ...(old ? [old.dataset] : []),
-    ...maybe.map((m) => m.dataset),
-  ];
+  const priorDatasets = [curDisclosed, old, ...maybe].flatMap((e) => (e ? [e.dataset] : []));
   const historyFile = await buildNextDisclosureHistoryFile(
     fs,
     [...priorDatasets, parsed.dataset],
-    priorDatasets.length > 0,
+    priorDatasets.length > 0 || invalidation !== null || withdrawal !== null,
   );
   const archive: Array<[string, string]> =
     old && old.record.manifestSha256 !== parsed.record.manifestSha256
@@ -240,6 +239,7 @@ export async function confirmDisclosure(
     [DISCLOSED, canonical(entry)],
     [PENDING, null],
     [INVALIDATION, null],
+    [WITHDRAWAL_CONFIRMED, null],
     historyFile,
     ...stale,
   ]);
@@ -253,16 +253,35 @@ export async function abandonPending(fs: StateFs): Promise<void> {
 /** The withdrawal was published and verified: the disclosure is kept as history but marked invalidated. */
 export async function confirmInvalidated(fs: StateFs, commit: string, at: string): Promise<void> {
   // An unreadable disclosure record is left as is (never rewritten from nothing).
-  const cur = await readDisclosure(fs).catch(() => null);
+  let incomplete = false;
+  const onInvalid = () => {
+    incomplete = true;
+    return null;
+  };
+  const [cur, pending, maybe] = await Promise.all([
+    readDisclosure(fs).catch(onInvalid),
+    readPending(fs).catch(onInvalid),
+    readMaybe(fs).catch(onInvalid),
+  ]);
+  const priorDatasets = [cur, pending, ...(maybe ?? [])].flatMap((e) => (e ? [e.dataset] : []));
+  const historyFile = await buildNextDisclosureHistoryFile(
+    fs,
+    priorDatasets,
+    true,
+    incomplete || priorDatasets.length === 0,
+  );
   const next = cur
     ? EntrySchema.parse({
         record: { ...cur.record, commit, at, state: 'invalidated' },
         dataset: cur.dataset,
       })
     : null;
+  const receipt = await withdrawalConfirmationFile(fs, commit, at);
   await commitFiles(fs, [
     ...(next ? ([[DISCLOSED, canonical(next)]] as Array<[string, string]>) : []),
     [PENDING, null],
+    historyFile,
+    ...(receipt ? [receipt] : []),
   ]);
 }
 
@@ -272,5 +291,8 @@ export async function requestInvalidation(
   at: string,
 ): Promise<void> {
   if ((await fs.read(INVALIDATION)) !== null) return;
-  await commitFiles(fs, [[INVALIDATION, canonical({ version: 1, at, reason })]]);
+  await commitFiles(fs, [
+    [INVALIDATION, canonical({ version: 1, at, reason })],
+    [WITHDRAWAL_CONFIRMED, null],
+  ]);
 }

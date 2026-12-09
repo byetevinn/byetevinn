@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Byetevinn incremental metrics sync every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=15s
+Persistent=true
+Unit=byetevinn-sync.service
+
+[Install]
+WantedBy=timers.target

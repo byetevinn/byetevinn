@@ -18,6 +18,7 @@ import {
 import { canonical, commitFiles, sha256, type StateFs, type TxnFiles } from '@byetevinn/storage';
 import { effectivePrevious, readInvalidation } from './disclosure.js';
 import { loadDisclosedHistory, readPersistedDisclosureHistory } from './disclosure-history.js';
+import { WITHDRAWAL_CONFIRMED } from './withdrawal-confirmation.js';
 import { ensureSeal } from './seal.js';
 import {
   alignEvidenceToApproved,
@@ -105,11 +106,12 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
   const prevHashes = prior?.hashes ?? null;
   // The gate's history is what was EFFECTIVELY disclosed (or may have been: pending push), never a
   // merely approved candidate. A different authorization/methodology, or an invalidation, invalidates it.
-  const [eff, invalidation, prevEvidence, persistedHist] = await Promise.all([
+  const [eff, invalidation, prevEvidence, persistedHist, withdrawalReceipt] = await Promise.all([
     effectivePrevious(i.fs),
     readInvalidation(i.fs),
     readEvidence(i.fs),
     readPersistedDisclosureHistory(i.fs),
+    i.fs.read(WITHDRAWAL_CONFIRMED),
   ]);
   const hasOrphanHistory =
     eff === null && (persistedHist.history !== null || persistedHist.corrupted);
@@ -118,7 +120,7 @@ export async function approveAndStore(i: PublishInput): Promise<PublishResult> {
     : undefined;
   const gatePrevious =
     eff === null
-      ? hasOrphanHistory
+      ? hasOrphanHistory || invalidation !== null || withdrawalReceipt !== null
         ? ('invalidated' as const)
         : ('first-publication' as const)
       : invalidation !== null ||
