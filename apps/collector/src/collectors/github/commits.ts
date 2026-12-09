@@ -22,6 +22,7 @@ const Item = z.object({
   committer: z.object({ login: z.string() }).nullable(),
 });
 const Detail = z.object({
+  parents: z.array(z.object({ sha: z.string() })).optional(),
   stats: z.object({ additions: Count, deletions: Count }),
   // No default: a missing list is "unavailable", never "no files".
   files: z.array(z.object({ filename: z.string(), additions: Count, deletions: Count })),
@@ -34,8 +35,9 @@ export interface CommitOptions {
   branches?: readonly string[];
 }
 
-type DetailResult =
+export type DetailResult =
   | { kind: 'ok'; files: FileStat[] }
+  | { kind: 'merge' }
   | { kind: 'truncated'; totals: { additions: number; deletions: number } | null }
   | { kind: 'unavailable' };
 
@@ -70,6 +72,7 @@ export async function fetchCommitFiles(
       throw e;
     }
     totals = data.stats;
+    if (data.parents && data.parents.length > 1) return { kind: 'merge' };
     files.push(...data.files);
     if (data.files.length < PER_PAGE) break;
   }
@@ -247,6 +250,7 @@ async function statsFor(
     throw e;
   }
   const withMeta = (files: FileStat[]) => ({ ...codeStats(files), methodologyVersion });
+  if (api.kind === 'merge') return {};
   if (api.kind === 'ok') return { code: withMeta(api.files) };
   const git = await fallback?.stats(req.sourceId, sha);
   if (!git) return { gap: api.kind === 'truncated' ? 'diff-truncated' : 'diff-unavailable' };
