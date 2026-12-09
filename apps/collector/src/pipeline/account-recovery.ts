@@ -6,6 +6,8 @@ import {
   buildRecoveryCheckpoint,
   campaignAuxFile,
   enqueueGapForRetry,
+  extractRetryHintMs,
+  nextEligiblePendingIndex,
   parseCampaign,
   promoteRetryableGaps,
   type PendingRecoveryWindow,
@@ -100,7 +102,7 @@ async function commitCampaignStep(
 /**
  * Resumable, budget-balanced recovery for `account:*` sources using immutable UTC campaign
  * anchors, atomic `(events, checkpoint, recovery-queue)` commits, adaptive gap bisection, and
- * bounded retry without Search tombstones.
+ * non-blocking bounded backoff without Search tombstones.
  */
 export async function recoverAccountSources(
   fs: StateFs,
@@ -172,26 +174,30 @@ export async function recoverAccountSources(
               pendingWindows: [],
               exhausted: false,
             };
-      promoteRetryableGaps(camp);
+      promoteRetryableGaps(camp, nowMs);
       tasks.push({ c, camp, key, prevOk: prevCp?.lastSuccessAt ?? null });
     }
 
     for (let round = 0; round < maxStepsPerCollector; round++) {
       let progressed = false;
       for (const t of tasks) {
-        const pending = t.camp.pendingWindows ?? [];
-        if ((t.camp.exhausted && pending.length === 0) || ctx.budget.remaining() <= reserveBudget) {
-          continue;
-        }
+        if (ctx.budget.remaining() <= reserveBudget) continue;
+        const stepNowMs = ctx.now();
+        const stepNowIso = iso(stepNowMs);
+        const pending = (t.camp.pendingWindows ??= []);
+        const pendingIdx = nextEligiblePendingIndex(pending, stepNowMs);
+        const pendingItem: PendingRecoveryWindow | undefined =
+          pendingIdx !== -1 ? pending[pendingIdx] : undefined;
+        if (!pendingItem && t.camp.exhausted) continue;
+
         const anchorMs = Date.parse(t.camp.anchorIso);
-        const pendingItem: PendingRecoveryWindow | undefined = pending[0];
         const win = pendingItem
           ? { from: pendingItem.from, to: pendingItem.to }
           : bandWindowAt(anchorMs, t.camp.bandIndex, floorIso);
         if (!win) {
           t.camp.exhausted = true;
           deltas.push(
-            ...(await commitCampaignStep(ctx, t.c.name, s.id, t.key, t.camp, nowIso, t.prevOk)),
+            ...(await commitCampaignStep(ctx, t.c.name, s.id, t.key, t.camp, stepNowIso, t.prevOk)),
           );
           continue;
         }
@@ -211,12 +217,21 @@ export async function recoverAccountSources(
         } catch (e) {
           const code = errorCode(e);
           const gap: Gap = { from: win.from, to: win.to, reason: code };
-          if (pendingItem) pending.shift();
-          else t.camp.bandIndex += 1;
-          enqueueGapForRetry(t.camp, gap, pendingItem?.attempts ?? 0);
+          const hintMs = extractRetryHintMs(e, stepNowMs);
+          if (pendingItem) pending.splice(pendingIdx, 1);
+          else {
+            t.camp.cursor = null;
+            t.camp.bandIndex += 1;
+          }
+          enqueueGapForRetry(t.camp, gap, {
+            attempts: pendingItem?.attempts ?? 0,
+            cursor: activeCursor,
+            nowMs: stepNowMs,
+            ...(hintMs !== undefined && { hintMs }),
+          });
           reportedGaps.push(gap);
           deltas.push(
-            ...(await commitCampaignStep(ctx, t.c.name, s.id, t.key, t.camp, nowIso, t.prevOk)),
+            ...(await commitCampaignStep(ctx, t.c.name, s.id, t.key, t.camp, stepNowIso, t.prevOk)),
           );
           continue;
         }
@@ -224,30 +239,36 @@ export async function recoverAccountSources(
           !res.pausedByBudget && res.cursor !== null && res.cursor === activeCursor;
         if (noProgress) {
           const gap: Gap = { from: win.from, to: win.to, reason: 'no-progress' };
-          if (pendingItem) pending.shift();
+          if (pendingItem) pending.splice(pendingIdx, 1);
           else {
             t.camp.cursor = null;
             t.camp.bandIndex += 1;
           }
-          enqueueGapForRetry(t.camp, gap, pendingItem?.attempts ?? 0);
+          enqueueGapForRetry(t.camp, gap, {
+            attempts: pendingItem?.attempts ?? 0,
+            nowMs: stepNowMs,
+          });
           reportedGaps.push(gap);
         } else if (res.gaps.length > 0) {
-          for (const g of res.gaps) {
-            enqueueGapForRetry(t.camp, g, pendingItem?.attempts ?? 0);
-            reportedGaps.push(g);
-          }
           if (pendingItem) {
-            if (res.cursor === null && !res.pausedByBudget) pending.shift();
+            if (res.cursor === null && !res.pausedByBudget) pending.splice(pendingIdx, 1);
             else pendingItem.cursor = res.cursor;
           } else {
             if (res.cursor === null && !res.pausedByBudget) t.camp.bandIndex += 1;
             t.camp.cursor = res.cursor;
           }
+          for (const g of res.gaps) {
+            enqueueGapForRetry(t.camp, g, {
+              attempts: pendingItem?.attempts ?? 0,
+              nowMs: stepNowMs,
+            });
+            reportedGaps.push(g);
+          }
         } else if (res.pausedByBudget || res.cursor !== null) {
           if (pendingItem) pendingItem.cursor = res.cursor;
           else t.camp.cursor = res.cursor;
         } else if (pendingItem) {
-          pending.shift();
+          pending.splice(pendingIdx, 1);
         } else {
           if (t.camp.completedTo === null) t.camp.completedTo = win.to;
           t.camp.completedFrom = win.from;
@@ -262,7 +283,7 @@ export async function recoverAccountSources(
             s.id,
             t.key,
             t.camp,
-            nowIso,
+            stepNowIso,
             t.prevOk,
             res.events,
           )),

@@ -1,13 +1,22 @@
-import type { Checkpoint } from '@byetevinn/storage';
+import { GithubError } from '@byetevinn/github-client';
+import { StateError, type Checkpoint } from '@byetevinn/storage';
+import { z } from 'zod';
 import { splitIsoRange } from '../collectors/github/account-search.js';
 import type { Gap } from '../collectors/types.js';
 
+export interface RecoveryGap extends Gap {
+  attempts?: number;
+  exhausted?: boolean;
+}
+
 export interface PendingRecoveryWindow {
+  id: string;
   from: string;
   to: string;
   cursor: string | null;
   attempts: number;
   reason: string;
+  nextEligibleAt?: string;
 }
 
 export interface RecoveryCampaign {
@@ -18,22 +27,101 @@ export interface RecoveryCampaign {
   policyHash: string;
   completedFrom: string | null;
   completedTo: string | null;
-  openGaps: Gap[];
+  openGaps: RecoveryGap[];
   pendingWindows?: PendingRecoveryWindow[];
   exhausted: boolean;
 }
 
-const TRANSIENT_REASONS = new Set(['rate-limited', 'secondary-rate-limit', 'network', 'timeout']);
+const TRANSIENT_REASONS = new Set([
+  'rate-limited',
+  'secondary-rate-limit',
+  'network',
+  'timeout',
+  'server',
+]);
 const SPLITTABLE_REASONS = new Set(['no-progress', 'search-cap', 'search-limit']);
+export const DEFAULT_BASE_BACKOFF_MS = 30_000;
+export const DEFAULT_MAX_BACKOFF_MS = 900_000;
 
+const GapSchema = z
+  .object({
+    from: z.string().min(1),
+    to: z.string().min(1),
+    reason: z.string().min(1),
+    attempts: z.number().int().nonnegative().optional(),
+    exhausted: z.boolean().optional(),
+  })
+  .strict();
+
+const PendingWindowSchema = z
+  .object({
+    id: z.string().min(1).optional(),
+    from: z.string().min(1),
+    to: z.string().min(1),
+    cursor: z.string().nullable(),
+    attempts: z.number().int().nonnegative(),
+    reason: z.string().min(1),
+    nextEligibleAt: z.string().min(1).optional(),
+  })
+  .strict();
+
+const CampaignSchema = z
+  .object({
+    version: z.literal(2),
+    anchorIso: z.string().min(1),
+    bandIndex: z.number().int().nonnegative(),
+    cursor: z.string().nullable(),
+    policyHash: z.string().min(1),
+    completedFrom: z.string().nullable(),
+    completedTo: z.string().nullable(),
+    openGaps: z.array(GapSchema),
+    pendingWindows: z.array(PendingWindowSchema).optional(),
+    exhausted: z.boolean(),
+  })
+  .strict();
+
+const windowId = (from: string, to: string): string => `${from}..${to}`;
+
+/** Parses and validates persisted recovery queue; throws `STATE_CORRUPT` on invalid JSON or schema. */
 export function parseCampaign(raw: string | null): RecoveryCampaign | null {
-  if (!raw) return null;
+  if (raw === null) return null;
+  let json: unknown;
   try {
-    const p = JSON.parse(raw) as Partial<RecoveryCampaign>;
-    return p.version === 2 && typeof p.anchorIso === 'string' ? (p as RecoveryCampaign) : null;
+    json = JSON.parse(raw);
   } catch {
-    return null;
+    throw new StateError('STATE_CORRUPT', 'recovery campaign unreadable');
   }
+  const parsed = CampaignSchema.safeParse(json);
+  if (!parsed.success) throw new StateError('STATE_CORRUPT', 'recovery campaign invalid');
+  const data = parsed.data;
+  return {
+    version: data.version,
+    anchorIso: data.anchorIso,
+    bandIndex: data.bandIndex,
+    cursor: data.cursor,
+    policyHash: data.policyHash,
+    completedFrom: data.completedFrom,
+    completedTo: data.completedTo,
+    exhausted: data.exhausted,
+    openGaps: data.openGaps.map((g) => ({
+      from: g.from,
+      to: g.to,
+      reason: g.reason,
+      ...(g.attempts !== undefined && { attempts: g.attempts }),
+      ...(g.exhausted !== undefined && { exhausted: g.exhausted }),
+    })),
+    ...(data.pendingWindows && {
+      pendingWindows: data.pendingWindows.map((w) => ({
+        id: w.id ?? windowId(w.from, w.to),
+        from: w.from,
+        to: w.to,
+        cursor: w.cursor,
+        attempts: w.attempts,
+        reason: w.reason,
+        ...(w.nextEligibleAt !== undefined && { nextEligibleAt: w.nextEligibleAt }),
+      })),
+    }),
+  };
 }
 
 export const campaignAuxFile = (key: string, camp: RecoveryCampaign) => ({
@@ -41,48 +129,143 @@ export const campaignAuxFile = (key: string, camp: RecoveryCampaign) => ({
   data: JSON.stringify(camp),
 });
 
+export function extractRetryHintMs(err: unknown, nowMs: number): number | undefined {
+  if (!(err instanceof GithubError)) return undefined;
+  if (err.hints.retryAfterSec !== undefined) return Math.max(0, err.hints.retryAfterSec * 1000);
+  if (err.hints.resetEpochSec !== undefined) {
+    return Math.max(0, err.hints.resetEpochSec * 1000 - nowMs);
+  }
+  return undefined;
+}
+
+export function computeBackoffMs(attempts: number, hintMs?: number): number {
+  const exp = Math.min(DEFAULT_MAX_BACKOFF_MS, DEFAULT_BASE_BACKOFF_MS * 2 ** attempts);
+  return Math.min(DEFAULT_MAX_BACKOFF_MS, Math.max(exp, hintMs ?? 0));
+}
+
+export interface EnqueueGapOpts {
+  attempts?: number;
+  maxAttempts?: number;
+  cursor?: string | null;
+  nowMs?: number;
+  hintMs?: number;
+}
+
 /**
  * Enqueues a gap into `camp.pendingWindows` using adaptive bisection for Search/no-progress caps
- * or bounded retry for transient errors. Returns `true` if queued for retry, `false` if permanent.
+ * or deterministic bounded backoff for transient errors. Exhausted gaps are marked `exhausted: true`
+ * in `openGaps` and never reset on restart.
  */
 export function enqueueGapForRetry(
   camp: RecoveryCampaign,
   gap: Gap,
-  attempts = 0,
-  maxAttempts = 3,
+  opts: EnqueueGapOpts = {},
 ): boolean {
+  const attempts = opts.attempts ?? 0;
+  const maxAttempts = opts.maxAttempts ?? 3;
   const queue = (camp.pendingWindows ??= []);
   if (SPLITTABLE_REASONS.has(gap.reason)) {
     const split = splitIsoRange(gap.from, gap.to);
     if (split) {
       queue.unshift(
-        { from: gap.from, to: split[0], cursor: null, attempts: 0, reason: gap.reason },
-        { from: split[1], to: gap.to, cursor: null, attempts: 0, reason: gap.reason },
+        {
+          id: windowId(gap.from, split[0]),
+          from: gap.from,
+          to: split[0],
+          cursor: null,
+          attempts: 0,
+          reason: gap.reason,
+        },
+        {
+          id: windowId(split[1], gap.to),
+          from: split[1],
+          to: gap.to,
+          cursor: null,
+          attempts: 0,
+          reason: gap.reason,
+        },
       );
       return true;
     }
-    camp.openGaps.push({ from: gap.from, to: gap.to, reason: `${gap.reason}-unsplittable` });
+    camp.openGaps.push({
+      from: gap.from,
+      to: gap.to,
+      reason: `${gap.reason}-unsplittable`,
+      attempts: attempts + 1,
+      exhausted: true,
+    });
     return false;
   }
   if (TRANSIENT_REASONS.has(gap.reason) && attempts + 1 < maxAttempts) {
+    const nextMs = (opts.nowMs ?? Date.now()) + computeBackoffMs(attempts, opts.hintMs);
+    const nextEligibleAt = new Date(nextMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
     queue.push({
+      id: windowId(gap.from, gap.to),
       from: gap.from,
       to: gap.to,
-      cursor: null,
+      cursor: opts.cursor ?? null,
       attempts: attempts + 1,
       reason: gap.reason,
+      nextEligibleAt,
     });
     return true;
   }
-  camp.openGaps.push(gap);
+  camp.openGaps.push({
+    from: gap.from,
+    to: gap.to,
+    reason: gap.reason,
+    attempts: attempts + 1,
+    ...(TRANSIENT_REASONS.has(gap.reason) && { exhausted: true }),
+  });
   return false;
 }
 
-/** Moves any pre-existing `openGaps` that are splittable or transient into `pendingWindows` once. */
-export function promoteRetryableGaps(camp: RecoveryCampaign): void {
+/** Promotes legacy unexhausted retryable `openGaps` into `pendingWindows`, preserving exhausted state. */
+export function promoteRetryableGaps(camp: RecoveryCampaign, nowMs = Date.now()): void {
   if (camp.openGaps.length === 0) return;
-  const current = camp.openGaps.splice(0, camp.openGaps.length);
-  for (const g of current) enqueueGapForRetry(camp, g, 0);
+  const kept: RecoveryGap[] = [];
+  for (const g of camp.openGaps) {
+    if (g.exhausted || (!SPLITTABLE_REASONS.has(g.reason) && !TRANSIENT_REASONS.has(g.reason))) {
+      kept.push(g);
+      continue;
+    }
+    const attempts = g.attempts ?? 0;
+    if (!enqueueGapForRetry(camp, g, { attempts, nowMs })) {
+      // enqueueGapForRetry already pushed permanent/exhausted gap into camp.openGaps
+      kept.push(camp.openGaps.pop()!);
+    }
+  }
+  camp.openGaps = kept;
+}
+
+/** Deliberate reopening of exhausted gaps (never automatic on restart). */
+export function reopenExhaustedGaps(camp: RecoveryCampaign): number {
+  let reopened = 0;
+  const kept: RecoveryGap[] = [];
+  for (const g of camp.openGaps) {
+    if (g.exhausted && TRANSIENT_REASONS.has(g.reason)) {
+      reopened++;
+      (camp.pendingWindows ??= []).push({
+        id: windowId(g.from, g.to),
+        from: g.from,
+        to: g.to,
+        cursor: null,
+        attempts: 0,
+        reason: g.reason,
+      });
+    } else {
+      kept.push(g);
+    }
+  }
+  camp.openGaps = kept;
+  return reopened;
+}
+
+export function nextEligiblePendingIndex(
+  pending: readonly PendingRecoveryWindow[],
+  nowMs: number,
+): number {
+  return pending.findIndex((w) => !w.nextEligibleAt || Date.parse(w.nextEligibleAt) <= nowMs);
 }
 
 export function buildRecoveryCheckpoint(
@@ -95,7 +278,7 @@ export function buildRecoveryCheckpoint(
 ): Checkpoint {
   const pending = camp.pendingWindows ?? [];
   const allGaps: Gap[] = [
-    ...camp.openGaps,
+    ...camp.openGaps.map((g) => ({ from: g.from, to: g.to, reason: g.reason })),
     ...pending.map((w) => ({ from: w.from, to: w.to, reason: w.reason })),
   ];
   const cleanComplete = camp.exhausted && allGaps.length === 0;

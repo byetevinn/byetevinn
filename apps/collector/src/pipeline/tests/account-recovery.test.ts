@@ -183,7 +183,9 @@ describe('account-recovery (Marco 1)', () => {
   it('bisects no-progress windows adaptively and retries transient errors atomically until complete', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bv-recover-bisect-'));
     try {
-      const now = () => Date.parse('2026-12-08T03:00:00Z');
+      const nowMs = Date.parse('2026-12-08T03:00:00Z');
+      let curMs = nowMs;
+      const now = () => curMs;
       const fs = openStateFs(dir, { BYETEVINN_STATE_BACKEND: 'sqlite' });
       const store = await openStore(fs, { owner: 'byetevinn', methodologyVersion: '1', now });
 
@@ -247,6 +249,17 @@ describe('account-recovery (Marco 1)', () => {
         5,
         '2026-12-01T03:00:00Z',
       );
+      curMs += 60_000;
+      await recoverAccountSources(
+        fs,
+        ctx,
+        [collector],
+        sources,
+        policy,
+        5,
+        5,
+        '2026-12-01T03:00:00Z',
+      );
       const cps = await loadCheckpoints(store, [collector], sources);
       const cp = cps.find((c) => c.collector === 'account-commits:recover');
       expect(cp?.state).toBe('complete');
@@ -262,7 +275,8 @@ describe('account-recovery (Marco 1)', () => {
   it('does not misclassify pausedByBudget with unchanged cursor as no-progress', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bv-recover-pause-'));
     try {
-      const now = () => Date.parse('2026-12-08T03:00:00Z');
+      const nowMs = Date.parse('2026-12-08T03:00:00Z');
+      const now = () => nowMs;
       const fs = openStateFs(dir, { BYETEVINN_STATE_BACKEND: 'sqlite' });
       const store = await openStore(fs, { owner: 'byetevinn', methodologyVersion: '1', now });
       let pausedOnce = true;
