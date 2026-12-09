@@ -4,6 +4,7 @@ export * from './events/normalize-pr.js';
 export * from './events/normalize-issue.js';
 export * from './events/normalize-review-commit.js';
 export * from './events/dedupe.js';
+export * from './events/consolidate.js';
 export * from './sources/sources.js';
 export * from './contributions/contributions.js';
 export * from './sources/inventory.js';
