@@ -17,22 +17,7 @@ export interface DeploymentRecord {
 }
 
 const ALLOWED_DEPLOY_CREATORS = new Set(['github-actions[bot]', 'byetevinn']);
-
-/** Selects the newest verified `github-pages` deployment whose SHA is an ancestor of `main`. */
-export function selectLastSuccessfulDeployment(
-  deployments: readonly DeploymentRecord[],
-  isOnMain: (sha: string) => boolean,
-): DeploymentRecord | null {
-  for (const d of deployments) {
-    if (d.environment !== 'github-pages') continue;
-    if (!SHA_RE.test(d.sha) || ZERO_SHA.test(d.sha)) continue;
-    if (d.latestStatus !== 'success') continue;
-    if (!d.creatorLogin || !ALLOWED_DEPLOY_CREATORS.has(d.creatorLogin)) continue;
-    if (d.verifiedDeployRun !== true || !isOnMain(d.sha)) continue;
-    return d;
-  }
-  return null;
-}
+export { ALLOWED_DEPLOY_CREATORS };
 
 export interface PublishedReleaseRecord {
   tagName: string;
@@ -41,6 +26,12 @@ export interface PublishedReleaseRecord {
   publishedAt: string | null;
   targetCommitish?: string | null | undefined;
 }
+
+export type PublishedReleasesResult =
+  { ok: true; releases: readonly PublishedReleaseRecord[] } | { ok: false; error: string };
+
+export type DeploymentBaselineResult =
+  { ok: true; deployment: DeploymentRecord | null } | { ok: false; error: string };
 
 export function findHighestPublishedRelease(
   releases: readonly PublishedReleaseRecord[],
@@ -62,6 +53,8 @@ export interface ReleaseCdInput {
   repository: string;
   eventName: string;
   releaseAction?: string | undefined;
+  githubRef?: string | undefined;
+  githubSha?: string | undefined;
   tagName: string;
   tagObjectType: string;
   targetSha: string;
@@ -76,8 +69,8 @@ export interface ReleaseCdInput {
     headSha: string;
     treeMatchesTarget: boolean;
   } | null;
-  publishedReleases: readonly PublishedReleaseRecord[];
-  lastSuccessfulDeployment: DeploymentRecord | null;
+  publishedReleasesResult: PublishedReleasesResult;
+  deploymentBaselineResult: DeploymentBaselineResult;
 }
 
 export interface ReleaseCdDecision {
@@ -94,16 +87,29 @@ export interface ReleaseCdDecision {
 function checkVersionOrdering(
   targetVersion: string,
   targetSha: string,
-  publishedReleases: readonly PublishedReleaseRecord[],
-  lastSuccessfulDeployment: DeploymentRecord | null,
+  publishedReleasesResult: PublishedReleasesResult,
+  deploymentBaselineResult: DeploymentBaselineResult,
 ): { ok: true; idempotent: boolean } | { ok: false; reason: string } {
-  const highest = findHighestPublishedRelease(publishedReleases);
+  if (!publishedReleasesResult.ok) {
+    return {
+      ok: false,
+      reason: `failed to verify published releases: ${publishedReleasesResult.error}`,
+    };
+  }
+  if (!deploymentBaselineResult.ok) {
+    return {
+      ok: false,
+      reason: `failed to verify deployment baseline: ${deploymentBaselineResult.error}`,
+    };
+  }
+  const highest = findHighestPublishedRelease(publishedReleasesResult.releases);
   if (highest && compareSemver(targetVersion, highest.version) < 0) {
     return {
       ok: false,
       reason: `stale-release-behind-newer-published-release (${targetVersion} < ${highest.version})`,
     };
   }
+  const lastSuccessfulDeployment = deploymentBaselineResult.deployment;
   if (lastSuccessfulDeployment?.version && parseSemver(lastSuccessfulDeployment.version)) {
     const cmp = compareSemver(targetVersion, lastSuccessfulDeployment.version);
     if (cmp < 0) {
@@ -127,7 +133,9 @@ function checkVersionOrdering(
 
 /** Fail-closed gate for release-driven GitHub Pages CD (#249). */
 export function evaluateReleaseCd(input: ReleaseCdInput): ReleaseCdDecision {
-  const baselineSha = input.lastSuccessfulDeployment?.sha ?? null;
+  const baselineSha = input.deploymentBaselineResult.ok
+    ? (input.deploymentBaselineResult.deployment?.sha ?? null)
+    : null;
   const parsedTag = parseReleaseTag(input.tagName);
   const tag = parsedTag?.tagName ?? input.tagName;
   const targetVersion = parsedTag?.version ?? '';
@@ -143,20 +151,32 @@ export function evaluateReleaseCd(input: ReleaseCdInput): ReleaseCdDecision {
   });
 
   if (!input.pagesEnabled) return fail('BYETEVINN_PAGES_ENABLED is not true');
-  if (input.repository !== 'byetevinn/byetevinn')
+  if (input.repository !== 'byetevinn/byetevinn') {
     return fail(`unexpected repository: ${input.repository}`);
+  }
   if (input.eventName === 'release') {
-    if (input.releaseAction !== 'published')
+    if (input.releaseAction !== 'published') {
       return fail(`release action not allowed: ${input.releaseAction ?? 'missing'}`);
+    }
   } else if (input.eventName !== 'workflow_dispatch') {
     return fail(`unsupported CD trigger event: ${input.eventName}`);
   }
   if (!parsedTag) return fail(`invalid SemVer release tag: "${input.tagName}"`);
+  if (input.githubRef !== `refs/tags/${tag}`) {
+    return fail(
+      `event ref mismatch: expected refs/tags/${tag}, got ${input.githubRef ?? 'missing'}`,
+    );
+  }
   if (input.tagObjectType !== 'tag') {
     return fail(`tag ${tag} must be an annotated tag (got ${input.tagObjectType || 'missing'})`);
   }
   if (!SHA_RE.test(input.targetSha) || ZERO_SHA.test(input.targetSha)) {
     return fail('resolved target SHA is empty or invalid');
+  }
+  if (!input.githubSha || input.githubSha.toLowerCase() !== input.targetSha.toLowerCase()) {
+    return fail(
+      `event SHA mismatch: GITHUB_SHA (${input.githubSha ?? 'missing'}) != ${input.targetSha}`,
+    );
   }
   if (!input.releaseRecord || input.releaseRecord.draft || !input.releaseRecord.publishedAt) {
     return fail(`published non-draft GitHub Release not found for ${tag}`);
@@ -194,12 +214,11 @@ export function evaluateReleaseCd(input: ReleaseCdInput): ReleaseCdDecision {
   ) {
     return fail('missing genuine FULL CI run on main for release SHA/tree');
   }
-
   const ordering = checkVersionOrdering(
     targetVersion,
     input.targetSha,
-    input.publishedReleases,
-    input.lastSuccessfulDeployment,
+    input.publishedReleasesResult,
+    input.deploymentBaselineResult,
   );
   if (!ordering.ok) return fail(ordering.reason);
 
@@ -217,15 +236,17 @@ export function evaluateReleaseCd(input: ReleaseCdInput): ReleaseCdDecision {
 
 export interface RevalidationInput {
   repository: string;
+  githubRef?: string | undefined;
+  githubSha?: string | undefined;
   tagName: string;
   expectedTargetSha: string;
   remotePeeledSha: string;
   releaseRecord: PublishedReleaseRecord | null;
-  publishedReleases: readonly PublishedReleaseRecord[];
-  lastSuccessfulDeployment: DeploymentRecord | null;
+  publishedReleasesResult: PublishedReleasesResult;
+  deploymentBaselineResult: DeploymentBaselineResult;
 }
 
-/** Revalidates tag immutability and SemVer ordering immediately before artifact upload or Pages deploy. */
+/** Revalidates tag immutability, event ref/SHA, and SemVer ordering before upload or deploy. */
 export function evaluateReleaseRevalidation(input: RevalidationInput): {
   ok: boolean;
   reason: string;
@@ -235,10 +256,25 @@ export function evaluateReleaseRevalidation(input: RevalidationInput): {
   }
   const parsedTag = parseReleaseTag(input.tagName);
   if (!parsedTag) return { ok: false, reason: `invalid SemVer release tag: "${input.tagName}"` };
+  if (input.githubRef !== undefined && input.githubRef !== `refs/tags/${parsedTag.tagName}`) {
+    return {
+      ok: false,
+      reason: `event ref mismatch: expected refs/tags/${parsedTag.tagName}, got ${input.githubRef}`,
+    };
+  }
   if (!SHA_RE.test(input.expectedTargetSha) || input.remotePeeledSha !== input.expectedTargetSha) {
     return {
       ok: false,
       reason: `tag ${parsedTag.tagName} moved or disappeared (${input.remotePeeledSha} != ${input.expectedTargetSha})`,
+    };
+  }
+  if (
+    input.githubSha !== undefined &&
+    input.githubSha.toLowerCase() !== input.expectedTargetSha.toLowerCase()
+  ) {
+    return {
+      ok: false,
+      reason: `event SHA mismatch: GITHUB_SHA (${input.githubSha}) != ${input.expectedTargetSha}`,
     };
   }
   if (!input.releaseRecord || input.releaseRecord.draft || !input.releaseRecord.publishedAt) {
@@ -247,8 +283,8 @@ export function evaluateReleaseRevalidation(input: RevalidationInput): {
   const ordering = checkVersionOrdering(
     parsedTag.version,
     input.expectedTargetSha,
-    input.publishedReleases,
-    input.lastSuccessfulDeployment,
+    input.publishedReleasesResult,
+    input.deploymentBaselineResult,
   );
   return ordering.ok ? { ok: true, reason: 'release-revalidation-ok' } : ordering;
 }

@@ -172,6 +172,8 @@ describe('ClassificationPlan v2 strict contract & gate evidence (R02 / A02)', ()
     const cdYml = readFileSync(resolve(root, '.github/workflows/deploy-pages.yml'), 'utf8');
     expect(cdYml).toContain('release:');
     expect(cdYml).toContain('types: [published]');
+    expect(cdYml).toContain('GITHUB_REF: ${{ github.ref }}');
+    expect(cdYml).toContain('GITHUB_SHA: ${{ github.sha }}');
     expect(cdYml).toContain('scripts/checks/check-cd.ts');
     expect(cdYml).toContain('cancel-in-progress: false');
     expect(cdYml).toContain('Revalidar release e anti-regressão antes do upload');

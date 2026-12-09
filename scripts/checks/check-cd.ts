@@ -10,7 +10,7 @@ import {
   fetchPublishedReleases,
   findGenuineFullCiForTarget,
   getPackageVersionAtSha,
-  ghJson,
+  ghJsonResult,
   gitOut,
   toReleaseRecord,
   type GhReleaseApi,
@@ -19,26 +19,31 @@ import {
 function runRevalidate(repo: string): void {
   const tagName = (process.env['TAG_NAME'] ?? '').trim();
   const expectedTargetSha = (process.env['TARGET_SHA'] ?? '').trim();
+  const githubRef = process.env['GITHUB_REF'] || undefined;
+  const githubSha = process.env['GITHUB_SHA'] || undefined;
   const remoteUrl = `https://github.com/${repo}.git`;
   const parsedTag = parseReleaseTag(tagName);
   const peeledLine = parsedTag
     ? (gitOut(['ls-remote', remoteUrl, `refs/tags/${parsedTag.tagName}^{}`]) ?? '')
     : '';
   const remotePeeledSha = peeledLine.split(/\s+/)[0] ?? '';
-  const releaseRecord = parsedTag
-    ? toReleaseRecord(ghJson<GhReleaseApi>(`repos/${repo}/releases/tags/${parsedTag.tagName}`))
+  const relRes = parsedTag
+    ? ghJsonResult<GhReleaseApi>(`repos/${repo}/releases/tags/${parsedTag.tagName}`)
     : null;
+  const releaseRecord = relRes?.ok ? toReleaseRecord(relRes.data) : null;
   const mainTipSha =
     (gitOut(['ls-remote', remoteUrl, 'refs/heads/main']) ?? '').split(/\s+/)[0] ?? '';
 
   const res = evaluateReleaseRevalidation({
     repository: repo,
+    githubRef,
+    githubSha,
     tagName,
     expectedTargetSha,
     remotePeeledSha,
     releaseRecord,
-    publishedReleases: fetchPublishedReleases(repo),
-    lastSuccessfulDeployment: fetchLastSuccessfulDeployment(repo, mainTipSha),
+    publishedReleasesResult: fetchPublishedReleases(repo),
+    deploymentBaselineResult: fetchLastSuccessfulDeployment(repo, mainTipSha),
   });
   console.log(JSON.stringify(res));
   if (!res.ok) {
@@ -81,9 +86,10 @@ const isAncestorOfMain =
   Boolean(targetSha && mainTipSha) &&
   gitOut(['merge-base', '--is-ancestor', targetSha, mainTipSha]) !== null;
 
-const releaseRecord = parsedTag
-  ? toReleaseRecord(ghJson<GhReleaseApi>(`repos/${repo}/releases/tags/${parsedTag.tagName}`))
+const relRes = parsedTag
+  ? ghJsonResult<GhReleaseApi>(`repos/${repo}/releases/tags/${parsedTag.tagName}`)
   : null;
+const releaseRecord = relRes?.ok ? toReleaseRecord(relRes.data) : null;
 const changelogAtSha = targetSha ? (gitOut(['show', `${targetSha}:CHANGELOG.md`]) ?? '') : '';
 
 const decision = evaluateReleaseCd({
@@ -91,19 +97,21 @@ const decision = evaluateReleaseCd({
   repository: repo,
   eventName,
   releaseAction: process.env['RELEASE_ACTION'] || undefined,
+  githubRef: process.env['GITHUB_REF'] || undefined,
+  githubSha: process.env['GITHUB_SHA'] || undefined,
   tagName,
   tagObjectType,
   targetSha,
   releaseRecord,
-  packageVersionAtSha: targetSha ? getPackageVersionAtSha(targetSha) : null,
+  packageVersionAtSha: targetSha ? getPackageVersionAtSha(repo, targetSha) : null,
   hasChangelogEntryAtSha:
     Boolean(parsedTag && changelogAtSha) &&
     hasChangelogReleaseEntry(changelogAtSha, parsedTag!.version),
   mainTipSha,
   isAncestorOfMain,
   fullCiRun: targetSha ? findGenuineFullCiForTarget(repo, targetSha, targetTreeSha) : null,
-  publishedReleases: fetchPublishedReleases(repo),
-  lastSuccessfulDeployment: fetchLastSuccessfulDeployment(repo, mainTipSha),
+  publishedReleasesResult: fetchPublishedReleases(repo),
+  deploymentBaselineResult: fetchLastSuccessfulDeployment(repo, mainTipSha),
 });
 
 const ghOut = process.env['GITHUB_OUTPUT'];

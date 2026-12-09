@@ -56,6 +56,8 @@ jobs:
           RELEASE_ACTION: ${{ github.event.action || '' }}
           RELEASE_TAG: ${{ github.event.release.tag_name || '' }}
           INPUT_TAG: ${{ inputs.tag || '' }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: node --experimental-strip-types scripts/checks/check-cd.ts
@@ -113,6 +115,8 @@ jobs:
           REPO: ${{ github.repository }}
           TAG_NAME: ${{ needs.resolve.outputs.tag_name }}
           TARGET_SHA: ${{ needs.resolve.outputs.target_sha }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: node --experimental-strip-types scripts/checks/check-cd.ts --revalidate
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
@@ -149,6 +153,8 @@ jobs:
           REPO: ${{ github.repository }}
           TAG_NAME: ${{ needs.resolve.outputs.tag_name }}
           TARGET_SHA: ${{ needs.resolve.outputs.target_sha }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: node --experimental-strip-types scripts/checks/check-cd.ts --revalidate
       - id: deployment

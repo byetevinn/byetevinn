@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import {
-  selectLastSuccessfulDeployment,
+  type DeploymentBaselineResult,
   type DeploymentRecord,
   type PublishedReleaseRecord,
+  type PublishedReleasesResult,
 } from './cd-eligibility.ts';
 import { isGenuineFullRun, type MainWorkflowRunSnapshot } from './ci-checkpoint.ts';
 
@@ -32,6 +33,13 @@ interface GhJobApi {
   steps?: Array<{ name: string; conclusion: string | null }>;
 }
 
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
+export type ApiGetFn = <T>(endpoint: string) => ApiResult<T>;
+
+const ALLOWED_DEPLOY_CREATORS = new Set(['github-actions[bot]', 'byetevinn']);
+const SHA_RE = /^[0-9a-f]{40}$/i;
+const ZERO_SHA = /^0{40}$/;
+
 export function gitOut(args: string[]): string | null {
   try {
     return execFileSync('git', args, {
@@ -43,17 +51,18 @@ export function gitOut(args: string[]): string | null {
   }
 }
 
-export function ghJson<T>(endpoint: string): T | null {
-  if (!process.env['GH_TOKEN']) return null;
+export function ghJsonResult<T>(endpoint: string): ApiResult<T> {
+  if (!process.env['GH_TOKEN']) return { ok: false, error: 'GH_TOKEN missing' };
   try {
     const out = execFileSync('gh', ['api', endpoint], {
       encoding: 'utf8',
-      maxBuffer: 4 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 8 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
-    return JSON.parse(out) as T;
-  } catch {
-    return null;
+    return { ok: true, data: JSON.parse(out) as T };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `gh api ${endpoint} failed: ${msg.slice(0, 160)}` };
   }
 }
 
@@ -68,17 +77,54 @@ export function toReleaseRecord(r: GhReleaseApi | null): PublishedReleaseRecord 
   };
 }
 
-export function fetchPublishedReleases(repo: string): PublishedReleaseRecord[] {
-  const list = ghJson<GhReleaseApi[]>(`repos/${repo}/releases?per_page=30`) ?? [];
-  return list.map(toReleaseRecord).filter((r): r is PublishedReleaseRecord => r !== null);
+export function fetchPaginated<T>(
+  endpointBase: string,
+  apiGet: ApiGetFn = ghJsonResult,
+  maxPages = 10,
+): ApiResult<T[]> {
+  const all: T[] = [];
+  const sep = endpointBase.includes('?') ? '&' : '?';
+  for (let page = 1; page <= maxPages; page++) {
+    const res = apiGet<T[]>(`${endpointBase}${sep}per_page=100&page=${page}`);
+    if (!res.ok) return res;
+    all.push(...res.data);
+    if (res.data.length < 100) return { ok: true, data: all };
+  }
+  return { ok: false, error: `pagination limit exceeded (${maxPages} pages) for ${endpointBase}` };
 }
 
-export function getPackageVersionAtSha(sha: string): string | null {
+export function fetchPublishedReleases(
+  repo: string,
+  apiGet: ApiGetFn = ghJsonResult,
+): PublishedReleasesResult {
+  const paged = fetchPaginated<GhReleaseApi>(`repos/${repo}/releases`, apiGet);
+  if (!paged.ok) return paged;
+  const releases = paged.data
+    .map(toReleaseRecord)
+    .filter((r): r is PublishedReleaseRecord => r !== null);
+  return { ok: true, releases };
+}
+
+export function getPackageVersionAtSha(
+  repo: string,
+  sha: string,
+  apiGet: ApiGetFn = ghJsonResult,
+): string | null {
   const raw = gitOut(['show', `${sha}:package.json`]);
-  if (!raw) return null;
+  if (raw) {
+    try {
+      const v = (JSON.parse(raw) as { version?: unknown }).version;
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    } catch {
+      return null;
+    }
+  }
+  const contentRes = apiGet<{ content?: string }>(`repos/${repo}/contents/package.json?ref=${sha}`);
+  if (!contentRes.ok || !contentRes.data.content) return null;
   try {
-    const v = (JSON.parse(raw) as { version?: unknown }).version;
-    return typeof v === 'string' ? v.trim() : null;
+    const decoded = Buffer.from(contentRes.data.content, 'base64').toString('utf8');
+    const v = (JSON.parse(decoded) as { version?: unknown }).version;
+    return typeof v === 'string' && v.trim() ? v.trim() : null;
   } catch {
     return null;
   }
@@ -87,7 +133,20 @@ export function getPackageVersionAtSha(sha: string): string | null {
 export function fetchLastSuccessfulDeployment(
   repo: string,
   mainTipSha: string,
-): DeploymentRecord | null {
+  deps: {
+    apiGet?: ApiGetFn;
+    isOnMain?: (sha: string) => boolean;
+    getVersion?: (sha: string) => string | null;
+  } = {},
+): DeploymentBaselineResult {
+  const apiGet = deps.apiGet ?? ghJsonResult;
+  const isOnMain =
+    deps.isOnMain ??
+    ((sha: string) =>
+      mainTipSha ? gitOut(['merge-base', '--is-ancestor', sha, mainTipSha]) !== null : true);
+  const getVersion =
+    deps.getVersion ?? ((sha: string) => getPackageVersionAtSha(repo, sha, apiGet));
+
   type RawDeploy = {
     id: number;
     sha: string;
@@ -95,64 +154,97 @@ export function fetchLastSuccessfulDeployment(
     created_at: string;
     creator?: { login?: string } | null;
   };
-  const rawDeployments =
-    ghJson<RawDeploy[]>(`repos/${repo}/deployments?environment=github-pages&per_page=15`) ?? [];
+  const paged = fetchPaginated<RawDeploy>(
+    `repos/${repo}/deployments?environment=github-pages`,
+    apiGet,
+  );
+  if (!paged.ok) return paged;
 
-  const records: DeploymentRecord[] = rawDeployments.map((d) => {
-    const statuses =
-      ghJson<Array<{ state: string }>>(`repos/${repo}/deployments/${d.id}/statuses?per_page=5`) ??
-      [];
-    const deployRuns = ghJson<{ workflow_runs: GhWorkflowRunApi[] }>(
-      `repos/${repo}/actions/runs?head_sha=${d.sha}&per_page=10`,
+  for (const d of paged.data) {
+    if (d.environment !== 'github-pages') continue;
+    if (!SHA_RE.test(d.sha) || ZERO_SHA.test(d.sha)) continue;
+
+    const statusesRes = apiGet<Array<{ state: string }>>(
+      `repos/${repo}/deployments/${d.id}/statuses?per_page=5`,
     );
+    if (!statusesRes.ok)
+      return { ok: false, error: `deployment ${d.id} status error: ${statusesRes.error}` };
+    const latestStatus = statusesRes.data[0]?.state ?? null;
+    if (latestStatus !== 'success') continue;
 
-    const verifiedDeployRun = (deployRuns?.workflow_runs ?? []).some((r) => {
+    const creatorLogin = d.creator?.login ?? null;
+    if (!creatorLogin || !ALLOWED_DEPLOY_CREATORS.has(creatorLogin)) continue;
+
+    const runsRes = apiGet<{ workflow_runs: GhWorkflowRunApi[] }>(
+      `repos/${repo}/actions/runs?head_sha=${d.sha}&per_page=30`,
+    );
+    if (!runsRes.ok) return { ok: false, error: `deployment ${d.id} runs error: ${runsRes.error}` };
+
+    let verifiedDeployRun = false;
+    for (const r of runsRes.data.workflow_runs) {
       if (
         r.path !== '.github/workflows/deploy-pages.yml' ||
         r.head_sha !== d.sha ||
         r.status !== 'completed' ||
         r.conclusion !== 'success'
       ) {
-        return false;
+        continue;
       }
-      const jobs = ghJson<{ jobs: GhJobApi[] }>(
+      const jobsRes = apiGet<{ jobs: GhJobApi[] }>(
         `repos/${repo}/actions/runs/${r.id}/attempts/${r.run_attempt || 1}/jobs?per_page=10`,
       );
-      const deployJob = jobs?.jobs.find((j) => j.name === 'deploy');
-      return deployJob?.status === 'completed' && deployJob.conclusion === 'success';
-    });
+      if (!jobsRes.ok)
+        return { ok: false, error: `deployment ${d.id} jobs error: ${jobsRes.error}` };
+      const deployJob = jobsRes.data.jobs.find((j) => j.name === 'deploy');
+      if (deployJob?.status === 'completed' && deployJob.conclusion === 'success') {
+        verifiedDeployRun = true;
+        break;
+      }
+    }
+    if (!verifiedDeployRun || !isOnMain(d.sha)) continue;
 
-    return {
+    const version = getVersion(d.sha);
+    if (!version) {
+      return {
+        ok: false,
+        error: `cannot resolve package.json version for verified deployment ${d.id} (${d.sha})`,
+      };
+    }
+    const deployment: DeploymentRecord = {
       id: d.id,
       sha: d.sha,
-      version: getPackageVersionAtSha(d.sha),
+      version,
       environment: d.environment,
-      latestStatus: statuses[0]?.state ?? null,
-      creatorLogin: d.creator?.login ?? null,
-      verifiedDeployRun,
+      latestStatus,
+      creatorLogin,
+      verifiedDeployRun: true,
       createdAt: d.created_at,
     };
-  });
+    return { ok: true, deployment };
+  }
 
-  return selectLastSuccessfulDeployment(records, (sha) =>
-    mainTipSha ? gitOut(['merge-base', '--is-ancestor', sha, mainTipSha]) !== null : true,
-  );
+  return { ok: true, deployment: null };
 }
 
 export function findGenuineFullCiForTarget(
   repo: string,
   targetSha: string,
   targetTreeSha: string,
+  apiGet: ApiGetFn = ghJsonResult,
 ): { id: number; attempt: number; headSha: string; treeMatchesTarget: boolean } | null {
-  const direct = ghJson<{ workflow_runs: GhWorkflowRunApi[] }>(
+  const direct = apiGet<{ workflow_runs: GhWorkflowRunApi[] }>(
     `repos/${repo}/actions/runs?head_sha=${targetSha}&branch=main&per_page=15`,
   );
-  const fallback = ghJson<{ workflow_runs: GhWorkflowRunApi[] }>(
+  const fallback = apiGet<{ workflow_runs: GhWorkflowRunApi[] }>(
     `repos/${repo}/actions/runs?branch=main&per_page=25`,
   );
   const seen = new Set<number>();
+  const list = [
+    ...(direct.ok ? direct.data.workflow_runs : []),
+    ...(fallback.ok ? fallback.data.workflow_runs : []),
+  ];
 
-  for (const r of [...(direct?.workflow_runs ?? []), ...(fallback?.workflow_runs ?? [])]) {
+  for (const r of list) {
     if (seen.has(r.id)) continue;
     seen.add(r.id);
     if (
@@ -168,9 +260,10 @@ export function findGenuineFullCiForTarget(
     const treeMatches = Boolean(targetTreeSha && treeSha === targetTreeSha);
     if (!shaMatches && !treeMatches) continue;
 
-    const jobsResp = ghJson<{ jobs: GhJobApi[] }>(
+    const jobsResp = apiGet<{ jobs: GhJobApi[] }>(
       `repos/${repo}/actions/runs/${r.id}/attempts/${r.run_attempt || 1}/jobs?per_page=20`,
     );
+    if (!jobsResp.ok) continue;
     const snapshot: MainWorkflowRunSnapshot = {
       id: r.id,
       attempt: r.run_attempt || 1,
@@ -180,7 +273,7 @@ export function findGenuineFullCiForTarget(
       event: r.event,
       status: r.status,
       conclusion: r.conclusion,
-      jobs: (jobsResp?.jobs ?? []).map((j) => ({
+      jobs: jobsResp.data.jobs.map((j) => ({
         name: j.name,
         status: j.status,
         conclusion: j.conclusion,
