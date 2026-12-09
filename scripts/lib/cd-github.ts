@@ -1,10 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import {
-  type DeploymentBaselineResult,
-  type DeploymentRecord,
-  type PublishedReleaseRecord,
-  type PublishedReleasesResult,
-} from './cd-eligibility.ts';
+import { type PublishedReleaseRecord, type PublishedReleasesResult } from './cd-eligibility.ts';
 import { isGenuineFullRun, type MainWorkflowRunSnapshot } from './ci-checkpoint.ts';
 
 export interface GhReleaseApi {
@@ -15,7 +10,7 @@ export interface GhReleaseApi {
   target_commitish?: string | null;
 }
 
-interface GhWorkflowRunApi {
+export interface GhWorkflowRunApi {
   id: number;
   run_attempt: number;
   path: string;
@@ -26,7 +21,7 @@ interface GhWorkflowRunApi {
   conclusion: string | null;
 }
 
-interface GhJobApi {
+export interface GhJobApi {
   name: string;
   status: string;
   conclusion: string | null;
@@ -35,10 +30,6 @@ interface GhJobApi {
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 export type ApiGetFn = <T>(endpoint: string) => ApiResult<T>;
-
-const ALLOWED_DEPLOY_CREATORS = new Set(['github-actions[bot]', 'byetevinn']);
-const SHA_RE = /^[0-9a-f]{40}$/i;
-const ZERO_SHA = /^0{40}$/;
 
 export function gitOut(args: string[]): string | null {
   try {
@@ -128,102 +119,6 @@ export function getPackageVersionAtSha(
   } catch {
     return null;
   }
-}
-
-export function fetchLastSuccessfulDeployment(
-  repo: string,
-  mainTipSha: string,
-  deps: {
-    apiGet?: ApiGetFn;
-    isOnMain?: (sha: string) => boolean;
-    getVersion?: (sha: string) => string | null;
-  } = {},
-): DeploymentBaselineResult {
-  const apiGet = deps.apiGet ?? ghJsonResult;
-  const isOnMain =
-    deps.isOnMain ??
-    ((sha: string) =>
-      mainTipSha ? gitOut(['merge-base', '--is-ancestor', sha, mainTipSha]) !== null : true);
-  const getVersion =
-    deps.getVersion ?? ((sha: string) => getPackageVersionAtSha(repo, sha, apiGet));
-
-  type RawDeploy = {
-    id: number;
-    sha: string;
-    environment: string;
-    created_at: string;
-    creator?: { login?: string } | null;
-  };
-  const paged = fetchPaginated<RawDeploy>(
-    `repos/${repo}/deployments?environment=github-pages`,
-    apiGet,
-  );
-  if (!paged.ok) return paged;
-
-  for (const d of paged.data) {
-    if (d.environment !== 'github-pages') continue;
-    if (!SHA_RE.test(d.sha) || ZERO_SHA.test(d.sha)) continue;
-
-    const statusesRes = apiGet<Array<{ state: string }>>(
-      `repos/${repo}/deployments/${d.id}/statuses?per_page=5`,
-    );
-    if (!statusesRes.ok)
-      return { ok: false, error: `deployment ${d.id} status error: ${statusesRes.error}` };
-    const latestStatus = statusesRes.data[0]?.state ?? null;
-    if (latestStatus !== 'success') continue;
-
-    const creatorLogin = d.creator?.login ?? null;
-    if (!creatorLogin || !ALLOWED_DEPLOY_CREATORS.has(creatorLogin)) continue;
-
-    const runsRes = apiGet<{ workflow_runs: GhWorkflowRunApi[] }>(
-      `repos/${repo}/actions/runs?head_sha=${d.sha}&per_page=30`,
-    );
-    if (!runsRes.ok) return { ok: false, error: `deployment ${d.id} runs error: ${runsRes.error}` };
-
-    let verifiedDeployRun = false;
-    for (const r of runsRes.data.workflow_runs) {
-      if (
-        r.path !== '.github/workflows/deploy-pages.yml' ||
-        r.head_sha !== d.sha ||
-        r.status !== 'completed' ||
-        r.conclusion !== 'success'
-      ) {
-        continue;
-      }
-      const jobsRes = apiGet<{ jobs: GhJobApi[] }>(
-        `repos/${repo}/actions/runs/${r.id}/attempts/${r.run_attempt || 1}/jobs?per_page=10`,
-      );
-      if (!jobsRes.ok)
-        return { ok: false, error: `deployment ${d.id} jobs error: ${jobsRes.error}` };
-      const deployJob = jobsRes.data.jobs.find((j) => j.name === 'deploy');
-      if (deployJob?.status === 'completed' && deployJob.conclusion === 'success') {
-        verifiedDeployRun = true;
-        break;
-      }
-    }
-    if (!verifiedDeployRun || !isOnMain(d.sha)) continue;
-
-    const version = getVersion(d.sha);
-    if (!version) {
-      return {
-        ok: false,
-        error: `cannot resolve package.json version for verified deployment ${d.id} (${d.sha})`,
-      };
-    }
-    const deployment: DeploymentRecord = {
-      id: d.id,
-      sha: d.sha,
-      version,
-      environment: d.environment,
-      latestStatus,
-      creatorLogin,
-      verifiedDeployRun: true,
-      createdAt: d.created_at,
-    };
-    return { ok: true, deployment };
-  }
-
-  return { ok: true, deployment: null };
 }
 
 export function findGenuineFullCiForTarget(

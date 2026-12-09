@@ -5,8 +5,8 @@ import {
   hasChangelogReleaseEntry,
   parseReleaseTag,
 } from '../lib/cd-eligibility.ts';
+import { fetchLastSuccessfulDeployment } from '../lib/cd-baseline.ts';
 import {
-  fetchLastSuccessfulDeployment,
   fetchPublishedReleases,
   findGenuineFullCiForTarget,
   getPackageVersionAtSha,

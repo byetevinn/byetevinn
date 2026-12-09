@@ -9,11 +9,8 @@ import {
   type PublishedReleaseRecord,
   type ReleaseCdInput,
 } from '../lib/cd-eligibility.ts';
-import {
-  fetchLastSuccessfulDeployment,
-  fetchPublishedReleases,
-  type ApiGetFn,
-} from '../lib/cd-github.ts';
+import { fetchLastSuccessfulDeployment } from '../lib/cd-baseline.ts';
+import { fetchPublishedReleases, type ApiGetFn } from '../lib/cd-github.ts';
 
 const SHA_A = 'a'.repeat(40);
 const SHA_B = 'b'.repeat(40);
