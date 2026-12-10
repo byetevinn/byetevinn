@@ -4,6 +4,28 @@ Histórico de releases do BYETEVINN. Versões seguem a [política SemVer](docs/g
 
 ## Unreleased
 
+## v0.9.0 - 2026-12-10
+
+Pré-release de indicadores e operação (A20.04–A20.07 / #246–#249; escopo
+ponderado da V1 preservado em 210/221 SP e 35/37 entregas).
+
+- Estatísticas históricas de código com metodologia de classificação, exclusão
+  de merges e fila durável de enriquecimento ([#299](https://github.com/byetevinn/byetevinn/pull/299)).
+- Recálculo de indicadores, histórico de divulgações, proteção contra inferência
+  e restauração consistente ([#300](https://github.com/byetevinn/byetevinn/pull/300)).
+- Sincronização incremental, checkpoints por fonte/coletor, reconciliação
+  recente e paridade com cálculo integral ([#301](https://github.com/byetevinn/byetevinn/pull/301)).
+- Automação privada com escritor único, intenção persistida antes de publicação,
+  proteção do SHA operacional e recuperação segura ([#302](https://github.com/byetevinn/byetevinn/pull/302)).
+- Migração produtiva, backup restaurável, coleta autenticada, integridade do
+  manifesto e atualização automática verificadas; nenhuma ampliação de autorização.
+- Deploy do software exclusivamente por release publicada, com tag anotada,
+  CI FULL e proveniência ([#298](https://github.com/byetevinn/byetevinn/pull/298)).
+- Limitação operacional temporária aceita pelo mantenedor: Actions permanece
+  como escritor único; verificação privada a cada cinco minutos via WSL e
+  faturamento/franquia efetivos ainda pendentes de comprovação. Não há promessa
+  de SLA ou custo zero; a pendência segue para a homologação final (#250/#32).
+
 ## v0.8.0 - 2026-12-09
 
 Pré-release de consolidação e recuperação histórica (A20.01–A20.03 / #243–#245; escopo ponderado da V1 preservado em 210/221 SP e 35/37 entregas).
