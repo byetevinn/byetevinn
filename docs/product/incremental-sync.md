@@ -29,3 +29,20 @@ A campanha inicial tem checkpoint próprio, não roda integralmente em cada sync
 Medir tempo, requisições e rate limits por recurso, minutos privados efetivamente usados e disponibilidade da franquia. Reservar orçamento para coleta e lacunas sem starvation. Se o acesso a billing não permitir comprovar disponibilidade, declarar limite e não prometer custo zero. Comprovar operação normal e interrupção/restart, catch-up com eventos ocorridos durante indisponibilidade, repetição sem novos eventos, uma criação nova +1, mudança de PR antigo e revogação. Teste de atividade privada independente de evento público: disparo opaco, autenticação, escritor único, agregado novo elegível sem identificar projeto; não fabricar evento em repositório de terceiro. Se não houver evento natural, diferenciar prova controlada de prova de atividade natural; limitação do aceite deve ser decidida pelo mantenedor.
 
 Preservar estado, último snapshot válido, HMAC, anti-replay, proteção de publicação e flags. Não deixar coleta pausada ou publicação manual aberta ao terminar. Evidenciar horários reais das tentativas, coleta completa/parcial, alteração e publicação, sem afirmar cadência por configuração de cron. Runbook, backup e restauração testados. Operação definitiva após [aceite](v1-acceptance.md).
+
+## Exceção operacional temporária da v0.9.0
+
+Em 10/12/2026, o mantenedor autorizou o pré-release com o Actions como escritor
+único, mantendo a automação privada atual e a publicação manual bloqueada.
+A coleta automática, a reconciliação recente e a paridade integral/incremental
+foram comprovadas; o alvo de verificação privada de cinco minutos pelo WSL
+permanece não comprovado. O detector público de cinco minutos não comprova
+frescor da atividade privada. Heartbeat de três horas e fallback de seis horas
+são configurações de melhor esforço, não SLA.
+
+A ausência de credenciais e configuração operacional autorizadas no WSL e a
+indisponibilidade dos endpoints de faturamento impedem comprovar a operação
+local e a franquia/custo efetivo. Não ampliar frequência, orçamento ou escopos.
+Reconciliar essas limitações antes do aceite final da V1 (#250/#32), mantendo
+a autoridade única e os gates de privacidade. A exceção não altera o alvo
+definitivo nem os SP.
