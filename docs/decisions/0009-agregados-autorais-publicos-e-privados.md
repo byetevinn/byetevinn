@@ -1,5 +1,7 @@
 # ADR 0009 — Agregados autorais públicos e privados (A19.2)
 
+> **Nota histórica (revisão normativa em 10/12/2026 — [#250](https://github.com/byetevinn/byetevinn/issues/250)):** este documento registra o diagnóstico e a execução da A19.2/A19.3 (07/12/2026). As restrições antigas de quantidade mínima (`minCount`), divulgação adiada, sobreposição e proibição de granularidade diária agregada da produtividade própria autorizada foram substituídas pela revisão aprovada em 10/12/2026 em [RN04/RN08/RN09/RN12](../product/v1-business-rules.md). O histórico abaixo é preservado como registro de auditoria.
+
 - **Status**: Aceito para a parte segura (07/12/2026); a parte dependente de consentimento por fonte aguarda ação do mantenedor (ver "Bloqueios"). Execução A19.3 registrada no final.
 - **Escopo**: decisão, auditoria e reconciliação. Nenhum código de gate, coletor, flag, workflow, `generated` ou estado remoto foi alterado.
 

@@ -30,7 +30,7 @@ Fila privada de trabalho por coletor/fonte/intervalo, âncora e versão de polí
 - Enriquecer por SHA única, primeiro diffs locais de objetos verificados, depois lacunas por API. cf2 consistente, sem misturar cf1, respeitar orçamento/limites; preservar bruto quando verificável, diff incompleto explícito. Fila de enriquecimento independente da reobservação recente.
 - Recalcular base agregada integralmente a partir dos eventos canônicos elegíveis (motor existente). Equivalência integral/incremental obrigatória. Corrigir dias ativos, coortes, streaks, médias, linhas, linguagens e recordes em todos os períodos.
 - Comparar candidato isolado contra amostras independentes reais do mesmo escopo, período e metodologia, explicar diferenças; não usar números anteriores como meta artificial.
-- A ausência de dado diário privado publicado não impede cálculo interno de dias ativos, mas não autoriza granularidade ou recordes privados não permitidos. Revisar supressão com baseline por célula efetivamente aprovada e relações entre snapshots; não desligar gates.
+- Pela revisão aprovada em 10/12/2026 ([#250](https://github.com/byetevinn/byetevinn/issues/250)), séries diárias agregadas autorais elegíveis e métricas de produtividade própria são integralmente publicáveis (sem supressão por quantidade mínima, delta pequeno ou sobreposição), mantendo todos os gates de segurança, allowlist, autorização/revogação e proteção de identidade privada.
 
 ## Migração de produção
 

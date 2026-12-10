@@ -1,6 +1,6 @@
 # Privacidade
 
-> A20: [RN12](../product/v1-business-rules.md) complementa esta política sem relaxar gates de segurança. A projeção account-first autorizada e o calendário oficial público independente já são a direção aprovada; as descrições históricas de etapas/limites abaixo devem ser reconciliadas com a implementação comprovada. Nenhuma autorização adicional decorre deste registro.
+> A20 (revisão normativa de 10/12/2026 em [#250](https://github.com/byetevinn/byetevinn/issues/250)): [RN12](../product/v1-business-rules.md) prevalece sobre as restrições históricas abaixo. A produtividade própria comprovada e autorizada (contagens, linhas, dias ativos, streaks, médias, recordes, comparações e linguagens do catálogo V1, inclusive por dia e intervalos personalizados) é integralmente publicável **sem** supressão por quantidade mínima (`minCount`), divulgação adiada (`holdSmallChanges`) ou sobreposição de janelas. Gates `ApprovedDataset`, allowlist, autorização/revogação, HMAC/âncora, anti-replay, fencing e proteção estrita contra exposição de identidade de projetos privados e eventos brutos permanecem obrigatórios e fail-closed.
 
 O repositório é público; privacidade por padrão. Permissão técnica de leitura **não** implica autorização de divulgação.
 
@@ -42,13 +42,13 @@ Política conservadora e documentada; **não** há garantia formal de privacidad
 
 ## Autorizações
 
-| Item                                                 | Estado                                                                                                     |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Coleta de fontes públicas e atividade própria        | **autorizada** pelo mantenedor (05/12/2026) — escopo `collect[]` com credencial read-only                  |
-| Coleta de fontes privadas especificamente permitidas | **autorizada pelo titular** (05/12/2026), sujeita às políticas de terceiros/organizações                   |
-| Divulgação pública agregada (públicas + privadas)    | **autorizada** pelo mantenedor (05/12/2026) sem revelar identidades/projetos privados; ativação na Wave 04 |
-| Granularidade diária privada                         | **não autorizada** (apenas períodos amplos em publicação; detalhe diário privado permanece proibido)       |
-| Calendário oficial (`officialAggregate`)             | **`withheld`** na publicação se origem mista não verificável; uso local separado                           |
+| Item                                                 | Estado                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Coleta de fontes públicas e atividade própria        | **autorizada** pelo mantenedor (05/12/2026) — escopo `collect[]` com credencial read-only                    |
+| Coleta de fontes privadas especificamente permitidas | **autorizada pelo titular** (05/12/2026), sujeita às políticas de terceiros/organizações                     |
+| Divulgação pública agregada (públicas + privadas)    | **autorizada** pelo mantenedor (05/12/2026) sem revelar identidades/projetos privados; ativação na Wave 04   |
+| Granularidade diária privada (agregada)              | **autorizada** pela revisão de 10/12/2026 para produtividade própria elegível, sem eventos brutos/identidade |
+| Calendário oficial (`officialAggregate`)             | **`withheld`** na publicação se origem mista não verificável; uso local separado                             |
 
 ### Registro de consentimento, modelo de ameaças e fronteira de artefatos (05/12/2026)
 

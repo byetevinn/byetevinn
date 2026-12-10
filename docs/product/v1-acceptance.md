@@ -30,7 +30,7 @@ Checklist normativo da A20, complementa #32 e #33. [Regras de negócio](v1-busin
 
 - [ ] Pages e quatro READMEs (EN/PT-BR) com conteúdo/links/SVGs válidos e snapshot compatível; sem fixtures no público.
 - [ ] Seis áreas, desktop/mobile, temas claro/escuro/sistema, idioma/persistência, acessibilidade/teclado, movimento reduzido, ícones/seletores/tooltip e navegação.
-- [ ] Presets 7/30/90/365, mês/ano/histórico, intervalos realmente suportados, seleção individual/múltipla, gráficos linha/barra, comparação e agrupamento/separação, URL/export e estados de cobertura; sem granularidade diária privada não autorizada ou segregação público/privado.
+- [ ] Presets 7/30/90/365, mês/ano/histórico, intervalos realmente suportados, seleção individual/múltipla, gráficos linha/barra, comparação e agrupamento/separação, URL/export e estados de cobertura; permitir séries diárias agregadas autorais elegíveis (revisão 10/12/2026), sem eventos brutos, identidade privada ou segregação público/privado.
 - [ ] Comparar números renderizados ao mesmo ApprovedDataset; logs/console/rede/links sem falhas materiais; evidência visual real e regressões bloqueantes corrigidas.
 - [ ] pnpm check, CI obrigatória no SHA correto, testes de segurança e privacidade, manifesto/hash/bytes; PRs integrados, main limpa.
 

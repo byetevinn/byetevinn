@@ -1,6 +1,6 @@
 # A20 — Plano mestre de conclusão da v1.0.0
 
-Aprovado pelo mantenedor em 08/12/2026. Esta onda encerra o escopo aprovado; não é redesign ou expansão de produto. [Regras RN01–RN12](v1-business-rules.md) são normativas; [recuperação](historical-recovery.md), [incremental](incremental-sync.md) e [aceite](v1-acceptance.md) detalham os gates. [Roadmap](../roadmap.md), [#1](https://github.com/byetevinn/byetevinn/issues/1), [#32](https://github.com/byetevinn/byetevinn/issues/32) e [#33](https://github.com/byetevinn/byetevinn/issues/33) seguem como controle. Estado inicial: planejamento formalizado, nenhuma implementação da A20 iniciada por este registro.
+Aprovado pelo mantenedor em 08/12/2026, com revisão normativa aprovada em 10/12/2026 (RN04/RN08/RN09/RN12 em [#250](https://github.com/byetevinn/byetevinn/issues/250); sem novos SP e sem reabrir entregas históricas aceitas). Esta onda encerra o escopo aprovado; não é redesign ou expansão de produto. [Regras RN01–RN12](v1-business-rules.md) são normativas; [recuperação](historical-recovery.md), [incremental](incremental-sync.md) e [aceite](v1-acceptance.md) detalham os gates. [Roadmap](../roadmap.md), [#1](https://github.com/byetevinn/byetevinn/issues/1), [#32](https://github.com/byetevinn/byetevinn/issues/32) e [#33](https://github.com/byetevinn/byetevinn/issues/33) seguem como controle. Estado inicial: planejamento formalizado, nenhuma implementação da A20 iniciada por este registro.
 
 ## Work packages
 
