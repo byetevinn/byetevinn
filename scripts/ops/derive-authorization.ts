@@ -7,6 +7,8 @@ export interface DeriveOptions {
   acknowledgeOfficial?: boolean;
   /** Explicit opt-in to disclose verified, non-identifying account-first aggregates (`purpose: public`). */
   allowAccountAggregates?: boolean;
+  /** Override for aggregated daily granularity (defaults to local setting). */
+  dailyGranularity?: boolean;
 }
 
 export interface DeriveSummary {
@@ -55,7 +57,7 @@ export function deriveRemoteAuthorization(
     disclose,
     baselines,
     gitPaths: {},
-    dailyGranularity: false,
+    dailyGranularity: opts.dailyGranularity ?? local.dailyGranularity,
     officialAggregate: opts.acknowledgeOfficial ? 'acknowledged' : 'withheld',
     purpose: 'public',
     accountActivity: false,

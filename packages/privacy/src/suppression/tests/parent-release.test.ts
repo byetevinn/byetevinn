@@ -52,7 +52,7 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
     ]);
     const out = publishDataset(d, AUTH, {
       previous: 'first-publication',
-      policy: { minCount: 5, ownCountsAuthorized: true },
+      policy: { minCount: 5, ownCountsAuthorized: false },
     });
     const byKey = new Map(out.periods.map((p) => [JSON.stringify(p.period), p.metrics]));
     expect(byKey.get(JSON.stringify({ granularity: 'year', year: 2024 }))?.activeDays).toEqual(
@@ -93,7 +93,7 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
     ]);
     const out = publishDataset(d, AUTH, {
       previous: 'first-publication',
-      policy: { minCount: 5, ownCountsAuthorized: true },
+      policy: { minCount: 5, ownCountsAuthorized: false },
     });
     const byKey = new Map(out.periods.map((p) => [JSON.stringify(p.period), p.metrics]));
     expect(byKey.get(JSON.stringify({ granularity: 'year', year: 2024 }))?.activeDays?.status).toBe(
@@ -125,7 +125,7 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
     }
     const safe = publishDataset(d, AUTH, {
       previous: 'first-publication',
-      policy: { minCount: 5, ownCountsAuthorized: true },
+      policy: { minCount: 5, ownCountsAuthorized: false },
       evidence: { contributors },
     });
     expect(safe.periods[0]!.metrics.linesAdded).toEqual(obs(1200));
@@ -133,7 +133,7 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
     // Without evidence, code-volume parent must stay suppressed (fail-closed).
     const noEv = publishDataset(d, AUTH, {
       previous: 'first-publication',
-      policy: { minCount: 5, ownCountsAuthorized: true },
+      policy: { minCount: 5, ownCountsAuthorized: false },
     });
     expect(noEv.periods[0]!.metrics.linesAdded?.status).toBe('suppressed');
   });
@@ -192,7 +192,7 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
     ];
     const baseline = publishDataset(realDataset(basePeriods), AUTH, {
       previous: 'first-publication',
-      policy: { minCount: 5, ownCountsAuthorized: true },
+      policy: { minCount: 5, ownCountsAuthorized: false },
     });
     const baseByKey = new Map(baseline.periods.map((p) => [JSON.stringify(p.period), p.metrics]));
     expect(
@@ -212,7 +212,7 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
         },
       ]),
       AUTH,
-      { previous: baseline, policy: { minCount: 5, ownCountsAuthorized: true } },
+      { previous: baseline, policy: { minCount: 5, ownCountsAuthorized: false } },
     );
     const nextByKey = new Map(next.periods.map((p) => [JSON.stringify(p.period), p.metrics]));
     expect(
@@ -253,7 +253,7 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
     ];
     const prev = publishDataset(realDataset(periods), AUTH, {
       previous: 'first-publication',
-      policy: { minCount: 5, ownCountsAuthorized: true },
+      policy: { minCount: 5, ownCountsAuthorized: false },
     });
     const next = publishDataset(realDataset(periods), AUTH, {
       previous: prev,
@@ -276,7 +276,7 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
         },
       ]),
       AUTH,
-      { previous: 'first-publication', policy: { minCount: 5, ownCountsAuthorized: true } },
+      { previous: 'first-publication', policy: { minCount: 5, ownCountsAuthorized: false } },
     );
     const next = realDataset([
       {
@@ -287,13 +287,20 @@ describe('RN12: safe parent aggregate release & F1/F2 anti-differencing', () => 
     ]);
     const out = publishDataset(next, AUTH, {
       previous: prev,
-      policy: { minCount: 5, ownCountsAuthorized: true },
+      policy: { minCount: 5, ownCountsAuthorized: false },
     });
     expect(out.periods[0]!.metrics.activeDays).toEqual({ status: 'suppressed', value: null });
-    expect(out.periods[0]!.metrics.commitsObserved).toEqual(part(4));
+    expect(out.periods[0]!.metrics.commitsObserved).toEqual(part(0));
     expect(out.periods[0]!.metrics.avgCommitsPerActiveDay).toEqual({
       status: 'suppressed',
       value: null,
     });
+    const ownOut = publishDataset(next, AUTH, {
+      previous: prev,
+      policy: { minCount: 5, ownCountsAuthorized: true },
+    });
+    expect(ownOut.periods[0]!.metrics.activeDays).toEqual(part(2));
+    expect(ownOut.periods[0]!.metrics.commitsObserved).toEqual(part(4));
+    expect(ownOut.periods[0]!.metrics.avgCommitsPerActiveDay).toEqual(part(2));
   });
 });

@@ -53,7 +53,7 @@ function baseWorld(): FakeState {
 }
 
 describe('authorized own private aggregates in public mode', () => {
-  it('blocks private repos by default, allows only allowlisted own privates when opted-in, and forces dailyGranularity false', async () => {
+  it('blocks private repos by default and allows allowlisted own privates with dailyGranularity when opted-in', async () => {
     const fs = createMemoryFs();
     const w = baseWorld();
     const baselines = {
@@ -115,7 +115,7 @@ describe('authorized own private aggregates in public mode', () => {
     expect(opt.config!.authorization.disclose.has('repo:4')).toBe(true);
     expect(opt.config!.authorization.disclose.has('repo:2')).toBe(false);
     expect(opt.config!.authorization.disclose.has('repo:5')).toBe(false);
-    expect(opt.config!.dailyGranularity).toBe(false);
+    expect(opt.config!.dailyGranularity).toBe(true);
     expect(opt.config!.publicOrigin).toBe(false);
     expect(opt.config!.localOnly).toBeUndefined();
     expect(opt.config!.policy).toMatchObject({
@@ -127,13 +127,13 @@ describe('authorized own private aggregates in public mode', () => {
       ...opt.config!,
       bootstrap: true,
       initialDays: 20,
-      policy: { minCount: 2 },
+      policy: { ...opt.config!.policy, minCount: 2 },
     });
     expect(res.exitCode).toBe(0);
     const approvedRaw = fs.files.get('published/approved.json')!;
     const approved = JSON.parse(approvedRaw);
     expect(approved.dataScope).toBe('private-aggregates');
-    expect(approved.granularity.day).toBe('unavailable');
+    expect(approved.granularity.day).toBe('available');
     expect(approvedRaw).not.toContain('own-private-vault');
     expect(approvedRaw).not.toContain('third-party-private');
     expect(approvedRaw).not.toContain('unlisted-private');

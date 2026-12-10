@@ -162,22 +162,25 @@ describe('publish CLI (safe defaults)', () => {
   });
 
   it('isolated dry-run with derived remote auth enforces private-aggregates month/year without daily or identifiers', async () => {
-    const { auth } = deriveRemoteAuthorization({
-      login: 'me',
-      authorized: true,
-      collect: ['repo:1', 'repo:2', 'official:me', 'account:me'],
-      disclose: ['repo:1', 'repo:2', 'official:me', 'account:me'],
-      baselines: {
-        'repo:1': { private: false, ownerLogin: 'me' },
-        'repo:2': { private: true, ownerLogin: 'me' },
-        'official:me': { private: false, ownerLogin: 'me' },
+    const { auth } = deriveRemoteAuthorization(
+      {
+        login: 'me',
+        authorized: true,
+        collect: ['repo:1', 'repo:2', 'official:me', 'account:me'],
+        disclose: ['repo:1', 'repo:2', 'official:me', 'account:me'],
+        baselines: {
+          'repo:1': { private: false, ownerLogin: 'me' },
+          'repo:2': { private: true, ownerLogin: 'me' },
+          'official:me': { private: false, ownerLogin: 'me' },
+        },
+        gitPaths: { 'repo:1': '/secret/local/path' },
+        dailyGranularity: true,
+        officialAggregate: 'acknowledged',
+        purpose: 'local-only',
+        accountActivity: true,
       },
-      gitPaths: { 'repo:1': '/secret/local/path' },
-      dailyGranularity: true,
-      officialAggregate: 'acknowledged',
-      purpose: 'local-only',
-      accountActivity: true,
-    });
+      { dailyGranularity: false },
+    );
     expect(auth.purpose).toBe('public');
     expect(auth.dailyGranularity).toBe(false);
     expect(auth.officialAggregate).toBe('withheld');

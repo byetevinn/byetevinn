@@ -68,7 +68,7 @@ describe('select-authorization', () => {
         accountAggregates: true,
         accountAuthRaw: JSON.stringify({ ...baseAccount, dailyGranularity: true }),
       }),
-    ).toEqual({ ok: false, error: 'dailyGranularity must be false' });
+    ).toMatchObject({ ok: true, summary: { dailyGranularity: true } });
 
     expect(
       validateSelectedAuthorization({

@@ -20,14 +20,14 @@ const base = {
 };
 
 describe('deriveRemoteAuthorization (fail-closed)', () => {
-  it('drops account, paths and daily; public purpose; official withheld by default; private opt-in', () => {
+  it('drops account and paths; preserves daily; public purpose; official withheld by default; private opt-in', () => {
     const { auth, summary } = deriveRemoteAuthorization(base);
     expect(auth.collect.some((k) => k.startsWith('account:'))).toBe(false);
     expect(auth.disclose.some((k) => k.startsWith('account:'))).toBe(false);
     expect(auth).toMatchObject({
       purpose: 'public',
       accountActivity: false,
-      dailyGranularity: false,
+      dailyGranularity: true,
       officialAggregate: 'withheld',
       discloseOwnPrivateAggregates: true,
       gitPaths: {},
@@ -79,7 +79,7 @@ describe('deriveRemoteAuthorization (fail-closed)', () => {
     expect(auth).toMatchObject({
       purpose: 'public',
       accountActivity: false,
-      dailyGranularity: false,
+      dailyGranularity: true,
       officialAggregate: 'acknowledged',
       discloseOwnPrivateAggregates: true,
       discloseAccountAggregates: true,

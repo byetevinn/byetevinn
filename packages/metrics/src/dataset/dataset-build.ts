@@ -144,7 +144,12 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
             : metricValue(id, ctx, start, end, open, agg),
         ]),
       );
-      return { period, state: st, metrics };
+      return {
+        period,
+        state: st,
+        metrics,
+        ...(agg !== null && { cohortMerged: agg.b.cohortMerged }),
+      };
     }),
     records: buildRecords(ctx, [
       { kind: 'history' },

@@ -61,6 +61,24 @@ describe('mergeEventAttributes', () => {
     expect(merged.code?.filterVersion).toBe('cf2');
   });
 
+  it('allows newer proven classification with sourceRef to supersede legacy unclassified third-party', () => {
+    const legacy = baseEvent({
+      sourceId: 'account:me',
+      sourceClass: 'third-party',
+      updatedAt: '2026-11-15T10:00:00Z',
+    });
+    const reclassified = baseEvent({
+      sourceId: 'account:me',
+      sourceClass: 'own-personal',
+      sourceRef: 'own:1234567890abcdef',
+      updatedAt: '2026-12-08T10:00:00Z',
+    });
+    const { merged, conflicts } = mergeEventAttributes(legacy, reclassified);
+    expect(conflicts).toHaveLength(0);
+    expect(merged.sourceClass).toBe('own-personal');
+    expect(merged.sourceRef).toBe('own:1234567890abcdef');
+  });
+
   it('fails closed to unknown on conflicting sourceClass or sourceRef even with newer updatedAt', () => {
     const existing = baseEvent({
       sourceId: 'account:me',

@@ -46,7 +46,7 @@ const surface = (e: PrivacyError): string =>
 
 describe('publishDataset: fail-closed basics', () => {
   it('publishes a valid authorized dataset', () => {
-    expect(publish(base()).schemaVersion).toBe('3.0.0');
+    expect(publish(base()).schemaVersion).toBe('3.1.0');
   });
   it('blocks when not authorized', () => {
     expect(() =>

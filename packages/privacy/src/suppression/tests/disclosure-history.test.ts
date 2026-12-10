@@ -3,7 +3,7 @@ import { syntheticDataset } from '@byetevinn/contracts/fixtures';
 import { publishDataset, type DisclosedHistory } from '../../index.js';
 
 const AUTH = { authorized: true };
-const POLICY = { minCount: 5, ownCountsAuthorized: true } as const;
+const POLICY = { minCount: 5, ownCountsAuthorized: false } as const;
 
 function realDataset(periods: object[], records: object[] = []) {
   const d: any = structuredClone(syntheticDataset());

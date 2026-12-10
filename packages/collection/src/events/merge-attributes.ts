@@ -99,7 +99,15 @@ function pickSourceClass(
 ): NormalizedEvent['sourceClass'] | undefined {
   const ca = a.sourceClass;
   const cb = b.sourceClass;
-  if (ca === 'third-party' || cb === 'third-party') return 'third-party';
+  if (ca === 'third-party') return 'third-party';
+  if (cb === 'third-party') {
+    const canReclassifyLegacy =
+      !b.sourceRef &&
+      Boolean(a.sourceRef) &&
+      (ca === 'own-personal' || ca === 'org-authorized' || ca === 'third-party-public') &&
+      a.updatedAt >= b.updatedAt;
+    return canReclassifyLegacy ? ca : 'third-party';
+  }
 
   const proof = ctx?.resolvedConflicts?.get(a.id);
   if (hasValidProof(proof, a.sourceRef ?? b.sourceRef)) return proof.sourceClass;

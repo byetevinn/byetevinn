@@ -26,6 +26,8 @@ export const PeriodRecordSchema = z
     /** Completeness of the period itself. */
     state: z.enum(['complete', 'partial', 'future']),
     metrics: MetricsSchema,
+    /** Merged PRs whose creation falls in this period (for exact custom-interval mergeRate). */
+    cohortMerged: z.number().int().nonnegative().optional(),
   })
   .strict()
   .superRefine((rec, ctx) => {

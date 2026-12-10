@@ -206,7 +206,7 @@ describe('withdrawal with missing baseline', () => {
       allMonths: true,
       bootstrap: true,
       dryRun: true,
-      policy: { minCount: 5, ownCountsAuthorized: true },
+      policy: { minCount: 5, ownCountsAuthorized: false },
     };
     const first = await approveAndStore({ ...options, fs: createMemoryFs() });
     const year = (r: typeof first) =>
