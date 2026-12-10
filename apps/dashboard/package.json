@@ -32,7 +32,7 @@
     "@byetevinn/svg-renderer": "workspace:*",
     "@playwright/test": "^1.50.1",
     "@tailwindcss/vite": "^4.0.9",
-    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.2.0",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
