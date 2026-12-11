@@ -214,7 +214,7 @@ describe('authorized own private aggregates in public mode', () => {
     expect(res.config!.policy?.ownCountsAuthorized).toBe(true);
   });
 
-  it('keeps ownCountsAuthorized=false when a disclosed public repo belongs to another owner', async () => {
+  it('authorizes ownCountsAuthorized and dailyGranularity for public org/third-party repos and account-first without explicit repos, while blocking unauthorized private orgs', async () => {
     const fs = createMemoryFs();
     const w = baseWorld();
     w.repos.push({
@@ -238,17 +238,70 @@ describe('authorized own private aggregates in public mode', () => {
         },
         purpose: 'public',
         discloseOwnPrivateAggregates: false,
-        dailyGranularity: false,
+        dailyGranularity: true,
         officialAggregate: 'withheld',
       }),
     );
-    const res = await buildLiveConfig({
+    const pubOrg = await buildLiveConfig({
       fs,
       env: { GITHUB_TOKEN: 't' },
       now: () => NOW,
       transport: fakeGithub(w),
       base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
     });
-    expect(res.config!.policy?.ownCountsAuthorized).toBe(false);
+    expect(pubOrg.config!.policy?.ownCountsAuthorized).toBe(true);
+    expect(pubOrg.config!.dailyGranularity).toBe(true);
+
+    // Account-first authorized mode without explicit repo: entries
+    fs.files.set(
+      'authorization.json',
+      JSON.stringify({
+        login: 'me',
+        authorized: true,
+        collect: ['account:me'],
+        disclose: ['account:me'],
+        baselines: {},
+        purpose: 'public',
+        discloseOwnPrivateAggregates: true,
+        discloseAccountAggregates: true,
+        authorizedOrgs: ['consent-org'],
+        dailyGranularity: true,
+        officialAggregate: 'withheld',
+      }),
+    );
+    const accOnly = await buildLiveConfig({
+      fs,
+      env: { GITHUB_TOKEN: 't' },
+      now: () => NOW,
+      transport: fakeGithub(w),
+      base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
+    });
+    expect(accOnly.config!.policy?.ownCountsAuthorized).toBe(true);
+    expect(accOnly.config!.dailyGranularity).toBe(true);
+
+    // Negative: unauthorized third-party private repo (not in authorizedOrgs) is excluded and never authorized
+    fs.files.set(
+      'authorization.json',
+      JSON.stringify({
+        login: 'me',
+        authorized: true,
+        collect: ['repo:2'],
+        disclose: ['repo:2'],
+        baselines: { 'repo:2': { private: true, ownerLogin: 'acme' } },
+        purpose: 'public',
+        discloseOwnPrivateAggregates: true,
+        dailyGranularity: true,
+        officialAggregate: 'withheld',
+      }),
+    );
+    const unauth = await buildLiveConfig({
+      fs,
+      env: { GITHUB_TOKEN: 't' },
+      now: () => NOW,
+      transport: fakeGithub(w),
+      base: { mode: 'sync', owner: 'me', methodologyVersion: 'm1', budget: 200, dryRun: false },
+    });
+    expect(unauth.config!.authorization.disclose.has('repo:2')).toBe(false);
+    expect(unauth.config!.policy?.ownCountsAuthorized).toBe(false);
   });
 });

@@ -45,7 +45,21 @@ export function applySuppression(
         marks.has(mark(key, id as MetricId)) ? { status: 'suppressed' as const, value: null } : v,
       ]),
     );
-    return { ...rec, metrics };
+    const prs = metrics.prsCreated;
+    const mergeSuppressed = metrics.mergeRate?.status === 'suppressed';
+    const keepCohort =
+      rec.cohortMerged !== undefined &&
+      !mergeSuppressed &&
+      prs !== undefined &&
+      prs.status !== 'suppressed' &&
+      prs.status !== 'unavailable' &&
+      prs.value !== null;
+    return {
+      period: rec.period,
+      state: rec.state,
+      metrics,
+      ...(keepCohort && { cohortMerged: rec.cohortMerged }),
+    };
   });
   return {
     ...data,

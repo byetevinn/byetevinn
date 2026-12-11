@@ -48,6 +48,33 @@ export const PeriodRecordSchema = z
     if (p.granularity === 'custom' && p.from > p.to) {
       ctx.addIssue({ code: 'custom', message: 'range_inverted', path: ['period'] });
     }
+    if (rec.cohortMerged !== undefined) {
+      const prs = rec.metrics.prsCreated;
+      if (rec.state === 'future') {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'cohort_in_future_period',
+          path: ['cohortMerged'],
+        });
+      } else if (
+        !prs ||
+        prs.status === 'suppressed' ||
+        prs.status === 'unavailable' ||
+        prs.value === null
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'cohort_without_prs_created',
+          path: ['cohortMerged'],
+        });
+      } else if (rec.cohortMerged > prs.value) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'cohort_exceeds_prs_created',
+          path: ['cohortMerged'],
+        });
+      }
+    }
     for (const i of relationIssues(rec.metrics)) ctx.addIssue({ code: 'custom', ...i });
   });
 

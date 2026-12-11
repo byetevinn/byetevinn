@@ -17,18 +17,58 @@ function isAdditive(id: MetricId): boolean {
   return kind === 'count' || kind === 'signed';
 }
 
+function aggregateAdditive(id: MetricId, cells: PeriodRow[], hasCoverageGap: boolean): MetricValue {
+  let sum = 0;
+  let hasValue = false;
+  let anyPartial = false;
+  let anyIncomplete = hasCoverageGap;
+  let anyUnavailable = false;
+  let anySuppressed = false;
+
+  for (const c of cells) {
+    const m = c.metrics[id];
+    if (!m || m.status === 'unavailable' || m.status === 'future') {
+      anyUnavailable = true;
+      continue;
+    }
+    if (m.status === 'suppressed') {
+      anySuppressed = true;
+      continue;
+    }
+    if (m.status === 'incomplete') {
+      anyIncomplete = true;
+      if (m.value !== null) {
+        sum += m.value;
+        hasValue = true;
+      }
+      continue;
+    }
+    if (m.status === 'partial' || c.state === 'partial') anyPartial = true;
+    if (m.value !== null) {
+      sum += m.value;
+      hasValue = true;
+    }
+  }
+
+  if (!hasValue) {
+    if (anySuppressed && !anyUnavailable) return { value: null, status: 'suppressed' };
+    if (anyIncomplete && !anyUnavailable) return { value: null, status: 'incomplete' };
+    return { value: null, status: 'unavailable' };
+  }
+  if (anyIncomplete || anyUnavailable || anySuppressed) {
+    return { value: sum, status: 'incomplete' };
+  }
+  if (anyPartial) return { value: sum, status: 'partial' };
+  return sum === 0 ? { value: 0, status: 'zero' } : { value: sum, status: 'observed' };
+}
+
 function derivedMetric(
   id: MetricId,
   metrics: Record<MetricId, MetricValue>,
   cells: PeriodRow[],
   totalDays: number,
-  anyPartial: boolean,
+  hasCoverageGap: boolean,
 ): MetricValue | null {
-  const num = (k: MetricId): number | null => {
-    const m = metrics[k];
-    return m && m.value !== null && m.status !== 'incomplete' ? m.value : null;
-  };
-  const partialOf = (k: MetricId): boolean => anyPartial || metrics[k]?.status === 'partial';
   const wrap = (val: number | null, partial: boolean): MetricValue =>
     val === null
       ? { value: null, status: 'unavailable' }
@@ -38,30 +78,53 @@ function derivedMetric(
           ? { value: 0, status: 'zero' }
           : { value: val, status: 'observed' };
 
+  const requireCompleteBase = (keys: readonly MetricId[]): 'ok' | 'incomplete' | 'unavailable' => {
+    if (hasCoverageGap) return 'incomplete';
+    for (const k of keys) {
+      const s = metrics[k]?.status;
+      if (!s || s === 'unavailable' || s === 'suppressed' || s === 'future') return 'unavailable';
+      if (s === 'incomplete') return 'incomplete';
+    }
+    return 'ok';
+  };
+
   if (id === 'avgContributionsPerDay') {
-    const v = num('officialContributions');
+    const gate = requireCompleteBase(['officialContributions']);
+    if (gate !== 'ok') return { value: null, status: gate };
+    const v = metrics.officialContributions.value;
     return v !== null && totalDays > 0
-      ? wrap(round(v / totalDays, 2), partialOf('officialContributions'))
+      ? wrap(round(v / totalDays, 2), metrics.officialContributions.status === 'partial')
       : null;
   }
   if (id === 'avgCommitsPerActiveDay') {
-    const c = num('commitsObserved');
-    const a = num('activeDays');
+    const gate = requireCompleteBase(['commitsObserved', 'activeDays']);
+    if (gate !== 'ok') return { value: null, status: gate };
+    const c = metrics.commitsObserved.value;
+    const a = metrics.activeDays.value;
     return c !== null && a !== null && a > 0
-      ? wrap(round(c / a, 2), partialOf('commitsObserved') || partialOf('activeDays'))
+      ? wrap(
+          round(c / a, 2),
+          metrics.commitsObserved.status === 'partial' || metrics.activeDays.status === 'partial',
+        )
       : null;
   }
   if (id === 'avgPrsPerWeek') {
-    const p = num('prsCreated');
+    const gate = requireCompleteBase(['prsCreated']);
+    if (gate !== 'ok') return { value: null, status: gate };
+    const p = metrics.prsCreated.value;
     return p !== null && totalDays > 0
-      ? wrap(round(p / (totalDays / 7), 2), partialOf('prsCreated'))
+      ? wrap(round(p / (totalDays / 7), 2), metrics.prsCreated.status === 'partial')
       : null;
   }
   if (id === 'mergeRate') {
-    const p = num('prsCreated');
+    const gate = requireCompleteBase(['prsCreated']);
+    if (gate !== 'ok') return { value: null, status: gate };
+    const p = metrics.prsCreated.value;
     if (p === null || p < 5 || cells.some((c) => c.cohortMerged === undefined)) return null;
     const merged = cells.reduce((s, c) => s + (c.cohortMerged ?? 0), 0);
-    return merged <= p ? wrap(round((100 * merged) / p, 1), partialOf('prsCreated')) : null;
+    return merged <= p
+      ? wrap(round((100 * merged) / p, 1), metrics.prsCreated.status === 'partial')
+      : null;
   }
   return null;
 }
@@ -78,18 +141,25 @@ function streakValues(
   if (dailyCells.length !== totalDays) return null;
   const active = new Set<string>();
   let anyPartial = false;
+  let anyIncomplete = false;
   for (const c of dailyCells) {
     if (c.period.granularity !== 'day') return null;
     const m = c.metrics.activeDays;
-    if (
-      !m ||
-      m.value === null ||
-      (m.status !== 'observed' && m.status !== 'zero' && m.status !== 'partial')
-    ) {
+    if (!m || m.status === 'unavailable' || m.status === 'suppressed' || m.status === 'future') {
       return null;
     }
+    if (m.status === 'incomplete') {
+      anyIncomplete = true;
+      continue;
+    }
     if (m.status === 'partial' || c.state === 'partial') anyPartial = true;
-    if (m.value > 0) active.add(c.period.date);
+    if ((m.value ?? 0) > 0) active.add(c.period.date);
+  }
+  if (anyIncomplete) {
+    return {
+      current: { value: null, status: 'incomplete' },
+      longest: { value: null, status: 'incomplete' },
+    };
   }
   let curDay = end > ref ? ref : end;
   if (curDay === ref && !active.has(curDay)) curDay = addDays(curDay, -1);
@@ -116,10 +186,10 @@ function streakValues(
 }
 
 /**
- * Aggregates disjoint published cells over `[start, end]`, computing exact derived averages,
- * cohort `mergeRate` (when `cohortMerged` is present), and streaks when full daily coverage exists.
- * Medians remain `unavailable` for arbitrary custom ranges to avoid inventing values or exposing
- * individual event durations.
+ * Aggregates disjoint published cells over `[start, end]` with semantics matching `cells.ts`:
+ * preserves `incomplete` lower bounds, never turns missing/incomplete subsets into `observed`/`zero`
+ * or exact ratios, and computes exact streaks when full daily coverage exists. Medians remain
+ * `unavailable` for arbitrary custom ranges without a precomputed period row.
  */
 export function aggregateCells(
   cells: PeriodRow[],
@@ -133,50 +203,25 @@ export function aggregateCells(
     Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) +
     1;
   let coveredDays = 0;
-  let anyPartial = cells.some((c) => c.state !== 'complete');
+  const anyPartial = cells.some((c) => c.state !== 'complete');
   for (const c of cells) {
     const iv = periodInterval(c.period);
-    coveredDays +=
-      Math.round(
-        (Date.parse(`${iv.end}T00:00:00Z`) - Date.parse(`${iv.start}T00:00:00Z`)) / 86_400_000,
-      ) + 1;
+    const effEnd = iv.end > end ? end : iv.end;
+    const effStart = iv.start < start ? start : iv.start;
+    if (effStart <= effEnd) {
+      coveredDays +=
+        Math.round(
+          (Date.parse(`${effEnd}T00:00:00Z`) - Date.parse(`${effStart}T00:00:00Z`)) / 86_400_000,
+        ) + 1;
+    }
   }
-  if (coveredDays < totalDays) anyPartial = true;
+  const hasCoverageGap = coveredDays < totalDays;
 
   const metrics = {} as Record<MetricId, MetricValue>;
   for (const id of METRIC_IDS) {
-    if (!isAdditive(id)) {
-      metrics[id] = { value: null, status: 'unavailable' };
-      continue;
-    }
-    let sum = 0;
-    let hasValue = false;
-    let suppressed = false;
-    let partial = anyPartial;
-    for (const c of cells) {
-      const m = c.metrics[id];
-      if (!m) continue;
-      if (m.status === 'suppressed') suppressed = true;
-      if (m.status === 'partial' || m.status === 'incomplete') partial = true;
-      if (
-        m.value !== null &&
-        (m.status === 'observed' || m.status === 'zero' || m.status === 'partial')
-      ) {
-        sum += m.value;
-        hasValue = true;
-      }
-    }
-    if (suppressed && !hasValue) {
-      metrics[id] = { value: null, status: 'suppressed' };
-    } else if (!hasValue) {
-      metrics[id] = { value: null, status: 'unavailable' };
-    } else if (partial) {
-      metrics[id] = { value: sum, status: 'partial' };
-    } else if (sum === 0) {
-      metrics[id] = { value: 0, status: 'zero' };
-    } else {
-      metrics[id] = { value: sum, status: 'observed' };
-    }
+    metrics[id] = isAdditive(id)
+      ? aggregateAdditive(id, cells, hasCoverageGap)
+      : { value: null, status: 'unavailable' };
   }
   for (const id of [
     'avgContributionsPerDay',
@@ -184,7 +229,7 @@ export function aggregateCells(
     'avgPrsPerWeek',
     'mergeRate',
   ] as const) {
-    const d = derivedMetric(id, metrics, cells, totalDays, anyPartial);
+    const d = derivedMetric(id, metrics, cells, totalDays, hasCoverageGap);
     if (d) metrics[id] = d;
   }
   const streaks = streakValues(dailyCells, start, end, ref);
@@ -194,7 +239,7 @@ export function aggregateCells(
   }
   return {
     period: { granularity: 'rolling', days: totalDays, asOf: end },
-    state: anyPartial ? 'partial' : 'complete',
+    state: anyPartial || hasCoverageGap ? 'partial' : 'complete',
     metrics,
   } as PeriodRow;
 }

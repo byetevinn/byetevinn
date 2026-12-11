@@ -216,11 +216,19 @@ describe('F25: public origin relaxes only the small-count/overlap rules', () => 
       value: 180,
     });
 
-    // Without ownCountsAuthorized, lines and small counts still fail closed.
-    const restricted = publishDataset(mk(180, 2, 50000, 3), REAL, {
+    // Without ownCountsAuthorized, lines and small counts still fail closed (and cohortMerged is stripped when prsCreated is suppressed).
+    const withCohort = mk(180, 2, 50000, 3);
+    (withCohort.periods[0]! as Record<string, unknown>)['cohortMerged'] = 1;
+    (withCohort.periods[0]!.metrics as Record<string, unknown>)['prsCreated'] = {
+      status: 'observed',
+      value: 2,
+    };
+    const restricted = publishDataset(withCohort, REAL, {
       previous: 'first-publication',
       policy: { minCount: 5 },
     });
+    expect(restricted.periods[0]!.metrics.prsCreated?.status).toBe('suppressed');
+    expect(restricted.periods[0]!.cohortMerged).toBeUndefined();
     expect(restricted.periods[1]!.metrics.linesAdded?.status).toBe('suppressed');
     expect(restricted.periods[1]!.metrics.commitsObserved?.status).toBe('suppressed');
 

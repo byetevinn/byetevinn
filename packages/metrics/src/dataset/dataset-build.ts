@@ -144,11 +144,17 @@ export function buildFrom(input: BuildInput, state: DayState): Built {
             : metricValue(id, ctx, start, end, open, agg),
         ]),
       );
+      const prsVal = metrics['prsCreated'];
+      const hasPrsCohort =
+        agg !== null &&
+        prsVal !== undefined &&
+        prsVal.status !== 'unavailable' &&
+        prsVal.value !== null;
       return {
         period,
         state: st,
         metrics,
-        ...(agg !== null && { cohortMerged: agg.b.cohortMerged }),
+        ...(hasPrsCohort && { cohortMerged: agg.b.cohortMerged }),
       };
     }),
     records: buildRecords(ctx, [

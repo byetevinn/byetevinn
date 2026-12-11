@@ -31,6 +31,7 @@ Fila privada de trabalho por coletor/fonte/intervalo, âncora e versão de polí
 - Recalcular base agregada integralmente a partir dos eventos canônicos elegíveis (motor existente). Equivalência integral/incremental obrigatória. Corrigir dias ativos, coortes, streaks, médias, linhas, linguagens e recordes em todos os períodos.
 - Comparar candidato isolado contra amostras independentes reais do mesmo escopo, período e metodologia, explicar diferenças; não usar números anteriores como meta artificial.
 - Pela revisão aprovada em 10/12/2026 ([#250](https://github.com/byetevinn/byetevinn/issues/250)), séries diárias agregadas autorais elegíveis e métricas de produtividade própria são integralmente publicáveis (sem supressão por quantidade mínima, delta pequeno ou sobreposição), mantendo todos os gates de segurança, allowlist, autorização/revogação e proteção de identidade privada.
+- **Reclassificação histórica direcionada (F02)**: para eventos históricos persistidos como `third-party`/`unknown` antes da classificação atual, usar `reclassifyPersistedEvents` (`apps/collector/src/pipeline/reclassify-legacy.ts`) exclusivamente em cópia isolada (`VACUUM INTO`), com prova explícita de proveniência (`ProvenanceProbe`) e autorização vigente — nunca inferindo allowlist dos eventos no banco, preservando IDs, datas, tombstones, estatísticas de código e checkpoints, e mantendo `third-party` privados/revogados fail-closed.
 
 ## Migração de produção
 
