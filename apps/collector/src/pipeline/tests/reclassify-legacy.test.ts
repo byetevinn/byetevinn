@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createGithubClient } from '@byetevinn/github-client';
 import { createMemoryFs, openStore } from '@byetevinn/storage';
-import { createBudget } from '../../collectors/types.js';
-import { AuthorizationFileSchema } from '../../collectors/github/runtime-auth.js';
 import { hashPolicyContext, reclassifyPersistedEvents } from '../reclassify-legacy.js';
-import { createLiveProvenanceProbe } from '../reclassify-probe.js';
 
 const NOW = '2026-12-10T12:00:00Z';
 const LATER = '2026-12-10T12:05:00Z';
@@ -196,83 +192,5 @@ describe('reclassifyPersistedEvents & createLiveProvenanceProbe (F02)', () => {
     expect(commitEv?.code?.adjAdded).toBe(8);
     expect(await store.loadCheckpoint('account-prs', 'account:me')).not.toBeNull();
     await store.close();
-  });
-
-  it('createLiveProvenanceProbe resolves via targeted search using active authorization without inferring allowlist', async () => {
-    const auth = AuthorizationFileSchema.parse({
-      login: 'me',
-      authorized: true,
-      collect: ['account:me'],
-      disclose: ['account:me'],
-      baselines: {},
-      purpose: 'public',
-      discloseOwnPrivateAggregates: true,
-      discloseAccountAggregates: true,
-      authorizedOrgs: ['consent-org'],
-    });
-    const client = createGithubClient({
-      transport: async (req) => {
-        if (req.url === '/search/issues') {
-          return {
-            status: 200,
-            headers: {},
-            data: {
-              total_count: 2,
-              incomplete_results: false,
-              items: [
-                {
-                  id: 10,
-                  number: 1,
-                  repository_url: 'https://api.github.com/repos/me/private-app',
-                  created_at: '2026-11-10T10:00:00Z',
-                  updated_at: '2026-11-10T10:00:00Z',
-                  user: { login: 'me' },
-                  pull_request: { merged_at: '2026-11-10T11:00:00Z' },
-                },
-                {
-                  id: 20,
-                  number: 2,
-                  repository_url: 'https://api.github.com/repos/other/secret-repo',
-                  created_at: '2026-11-10T12:00:00Z',
-                  updated_at: '2026-11-10T12:00:00Z',
-                  user: { login: 'me' },
-                  pull_request: { merged_at: null },
-                },
-              ],
-            },
-          };
-        }
-        if (req.url === '/repos/other/secret-repo') {
-          return { status: 200, headers: {}, data: { private: true } };
-        }
-        return { status: 404, headers: {}, data: {} };
-      },
-    });
-    const probe = createLiveProvenanceProbe({
-      auth,
-      client,
-      inventory: [],
-      budget: createBudget({ rest: 50, graphql: 50 }),
-    });
-
-    const own = await probe({
-      id: 'pr.created:account:me:10',
-      kind: 'pr.created',
-      occurredAt: '2026-11-10T10:00:00Z',
-      sourceId: 'account:me',
-      sourceClass: 'third-party',
-      updatedAt: '2026-11-10T10:00:00Z',
-    });
-    expect(own).toMatchObject({ kind: 'promote', sourceClass: 'own-personal' });
-
-    const priv3p = await probe({
-      id: 'pr.created:account:me:20',
-      kind: 'pr.created',
-      occurredAt: '2026-11-10T12:00:00Z',
-      sourceId: 'account:me',
-      sourceClass: 'third-party',
-      updatedAt: '2026-11-10T12:00:00Z',
-    });
-    expect(priv3p?.kind).toBe('restricted');
   });
 });

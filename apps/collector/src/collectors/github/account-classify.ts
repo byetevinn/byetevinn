@@ -34,6 +34,8 @@ export interface AccountClassifyContext {
 export interface AccountCollectorOptions extends AccountClassifyContext {
   who: Identity;
   enrichCodeStats?: CommitCodeEnrichOptions | undefined;
+  /** When true (used by provenance probe), does not skip `ownDisclosedRepoFullNames` in Search results. */
+  includeOwnDisclosed?: boolean;
 }
 
 /** Classifies a repository, resolving visibility lazily only for non-own/non-org repos. */

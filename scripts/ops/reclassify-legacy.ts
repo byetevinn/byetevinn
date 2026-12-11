@@ -1,17 +1,22 @@
 import { parseArgs } from 'node:util';
-import { createGithubClient, createOctokitTransport } from '@byetevinn/github-client';
+import {
+  budgetedTransport,
+  createGithubClient,
+  createOctokitTransport,
+} from '@byetevinn/github-client';
 import { createNodeFs, createSqliteFs, openStore } from '@byetevinn/storage';
 import { createBudget } from '../../apps/collector/src/collectors/types.js';
 import { AuthorizationFileSchema } from '../../apps/collector/src/collectors/github/runtime-auth.js';
-import {
-  hashPolicyContext,
-  reclassifyPersistedEvents,
-} from '../../apps/collector/src/pipeline/reclassify-legacy.js';
-import { createLiveProvenanceProbe } from '../../apps/collector/src/pipeline/reclassify-probe.js';
+import { cloneToMemory } from '../../apps/collector/src/state/state-cache.js';
+import { reclassifyPersistedEvents } from '../../apps/collector/src/pipeline/reclassify-legacy.js';
+import { resolveEffectiveProbeContext } from '../../apps/collector/src/pipeline/reclassify-probe.js';
+
+const YM_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /**
  * Operational entry point for targeted, resumable historical reclassification on an isolated copy.
- * Dry-run by default; pass `--apply` to persist into the isolated store. Prints sanitized counts only.
+ * Dry-run by default (clones state to memory so origin is untouched); pass `--apply` to persist
+ * into the isolated store. Uses `budgetedTransport` and prints sanitized counts only.
  */
 async function main() {
   const { values } = parseArgs({
@@ -28,48 +33,71 @@ async function main() {
 
   const token = process.env['GITHUB_TOKEN'] ?? process.env['METRICS_READ_TOKEN'];
   if (!token) throw new Error('token-missing');
-  const fs = values.sqlite
+  const rawFs = values.sqlite
     ? createSqliteFs(values.sqlite)
     : values['state-dir']
       ? createNodeFs(values['state-dir'])
       : null;
-  if (!fs) throw new Error('state-path-required');
+  if (!rawFs) throw new Error('state-path-required');
 
+  const budgetN = Number(values.budget);
+  const maxProbesN = Number(values['max-probes']);
+  if (!Number.isInteger(budgetN) || budgetN < 1) throw new Error('invalid-budget');
+  if (!Number.isInteger(maxProbesN) || maxProbesN < 1) throw new Error('invalid-max-probes');
+  if (values['from-ym'] && !YM_RE.test(values['from-ym'])) throw new Error('invalid-from-ym');
+  if (values['to-ym'] && !YM_RE.test(values['to-ym'])) throw new Error('invalid-to-ym');
+
+  const dryRun = !values.apply;
+  const fs = dryRun ? await cloneToMemory(rawFs) : rawFs;
   const rawAuth =
     process.env['BYETEVINN_AUTHORIZATION_JSON'] ?? (await fs.read('authorization.json'));
   if (!rawAuth) throw new Error('authorization-missing');
   const auth = AuthorizationFileSchema.parse(JSON.parse(rawAuth));
 
+  const manifestRaw = await fs.read('manifest.json');
+  const methodologyVersion = manifestRaw
+    ? ((JSON.parse(manifestRaw) as { methodologyVersion?: string }).methodologyVersion ?? 'm1')
+    : 'm1';
+
   const store = await openStore(fs, {
     owner: 'reclassify-legacy',
-    methodologyVersion: 'm1',
+    methodologyVersion,
     now: Date.now,
   });
   try {
-    const invRaw = await fs.read('inventory/latest.json');
-    const inventory: Parameters<typeof createLiveProvenanceProbe>[0]['inventory'] = invRaw
-      ? (JSON.parse(invRaw) as Parameters<typeof createLiveProvenanceProbe>[0]['inventory'])
-      : [];
-    const budgetN = Number(values.budget);
     const budget = createBudget({ rest: budgetN, graphql: budgetN });
-    const client = createGithubClient({ transport: createOctokitTransport(token) });
-    const probe = createLiveProvenanceProbe({ auth, client, inventory, budget });
+    const client = createGithubClient({
+      transport: budgetedTransport(createOctokitTransport(token), budget),
+    });
+    const ctx = await resolveEffectiveProbeContext({
+      auth,
+      client,
+      fs,
+      budget,
+      methodologyVersion,
+    });
     const report = await reclassifyPersistedEvents({
       store,
-      probe,
+      probe: ctx.probe,
       nowIso: new Date().toISOString(),
-      policyHash: hashPolicyContext({
-        purpose: auth.purpose,
-        discloseAccountAggregates: auth.discloseAccountAggregates,
-        discloseOwnPrivateAggregates: auth.discloseOwnPrivateAggregates,
-        authorizedOrgs: auth.authorizedOrgs,
-      }),
+      policyHash: ctx.policyHash,
       ...(values['from-ym'] && { fromYm: values['from-ym'] }),
       ...(values['to-ym'] && { toYm: values['to-ym'] }),
-      maxProbes: Number(values['max-probes']),
-      dryRun: !values.apply,
+      maxProbes: maxProbesN,
+      dryRun,
     });
-    console.log(JSON.stringify(report));
+    const spent = budget.spent();
+    console.log(
+      JSON.stringify({
+        authorized: ctx.authorized,
+        ...(ctx.denyReason && { denyReason: ctx.denyReason }),
+        dryRun,
+        methodologyVersion,
+        requestsSpent: spent.rest + spent.graphql,
+        budgetRemaining: budget.remaining(),
+        ...report,
+      }),
+    );
   } finally {
     await store.close();
   }

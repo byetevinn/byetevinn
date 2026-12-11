@@ -1,128 +1,250 @@
 import { GithubError, type GithubClient } from '@byetevinn/github-client';
-import type { InventoryEntry, NormalizedEvent } from '@byetevinn/collection';
-import type { Budget } from '../collectors/types.js';
 import {
-  classifyAccountSourceAsync,
-  isAccountSourceClassEligible,
-  sourceRefFor,
-} from '../collectors/github/account-classify.js';
-import { IssueSearchSchema, repoFullNameFromApiUrl } from '../collectors/github/account-search.js';
+  effectiveDisclosure,
+  type Baseline,
+  type InventoryEntry,
+  type NormalizedEvent,
+} from '@byetevinn/collection';
+import type { StateFs } from '@byetevinn/storage';
+import type { Budget, Collector } from '../collectors/types.js';
+import { isAccountSourceClassEligible } from '../collectors/github/account-classify.js';
+import {
+  accountCommitsCollector,
+  accountIssuesCollector,
+  accountPrsCollector,
+  accountReviewsCollector,
+} from '../collectors/github/account-collectors.js';
 import {
   accountSourceClassPolicy,
   createRepoVisibilityLookup,
+  filterDisclosedRepos,
   type AuthorizationFile,
 } from '../collectors/github/runtime-auth.js';
-import type { ProvenanceProbe, ProvenanceProbeResult } from './reclassify-legacy.js';
+import { authFingerprint, resolveInventory } from '../collectors/github/runtime-cache.js';
+import { readSourceQuarantine } from '../state/source-policy.js';
+import {
+  hashPolicyContext,
+  type ProvenanceProbe,
+  type ProvenanceProbeResult,
+} from './reclassify-legacy.js';
 
-export interface LiveProbeOptions {
+const MAX_PAGES_PER_DAY = 20;
+
+export interface ProbeSetupOptions {
   auth: AuthorizationFile;
   client: GithubClient;
-  inventory: readonly InventoryEntry[];
+  fs: StateFs;
   budget: Budget;
-  quarantinedRefs?: readonly string[];
+  methodologyVersion?: string;
 }
 
-function numericIdOf(id: string): number | null {
-  const tail = id.slice(id.lastIndexOf(':') + 1);
-  return /^\d{1,16}$/.test(tail) ? Number(tail) : null;
+export interface EffectiveProbeContext {
+  authorized: boolean;
+  denyReason?: string;
+  policyHash: string;
+  probe: ProvenanceProbe;
+}
+
+function isSupportedKind(kind: NormalizedEvent['kind']): boolean {
+  return (
+    kind === 'commit.authored' ||
+    kind === 'pr.created' ||
+    kind === 'pr.merged.authored' ||
+    kind === 'pr.closed-unmerged.authored' ||
+    kind === 'issue.created' ||
+    kind === 'issue.closed.authored' ||
+    kind === 'review.submitted'
+  );
 }
 
 /**
- * Operational `ProvenanceProbe` backed by the active `AuthorizationFile`, inventory, and targeted
- * GitHub API lookups (never infers allowlists from persisted events; never resolves ambiguous
- * equivalence). Transient/budget limits return `retryable`.
+ * Resolves effective disclosure, live inventory, and persisted quarantine using the same
+ * trusted boundary rules as `buildLiveConfig` (never trusts raw `auth.disclose` or stale
+ * `inventory/latest.json`).
  */
-export function createLiveProvenanceProbe(opts: LiveProbeOptions): ProvenanceProbe {
-  const { auth, client, inventory, budget, quarantinedRefs = [] } = opts;
+export async function resolveEffectiveProbeContext(
+  opts: ProbeSetupOptions,
+): Promise<EffectiveProbeContext> {
+  const { auth, client, fs, budget, methodologyVersion = 'm1' } = opts;
+  const accountKey = `account:${auth.login}`;
+  const quarantinedRefs = await readSourceQuarantine(fs);
   const policy = accountSourceClassPolicy(auth);
-  const byKey = new Map(inventory.map((e) => [e.key, e]));
-  const isRepoPrivate = createRepoVisibilityLookup(client, byKey, budget);
-  const ownDisclosedRepoFullNames = new Set(
-    auth.disclose
-      .filter((k) => k.startsWith('repo:'))
-      .map((k) => byKey.get(k)?.fullName)
-      .filter((x): x is string => Boolean(x)),
+
+  if (
+    !auth.authorized ||
+    !policy ||
+    !auth.collect.includes(accountKey) ||
+    !auth.disclose.includes(accountKey)
+  ) {
+    const denyReason = !auth.authorized
+      ? 'not-authorized'
+      : !policy
+        ? 'account-aggregates-not-authorized'
+        : 'account-not-in-allowlist';
+    return {
+      authorized: false,
+      denyReason,
+      policyHash: hashPolicyContext({
+        authHash: authFingerprint(auth),
+        quarantinedRefs,
+        methodologyVersion,
+        denyReason,
+      }),
+      probe: async () => ({ kind: 'restricted', reason: denyReason }),
+    };
+  }
+
+  const inventory: InventoryEntry[] = await resolveInventory(
+    client,
+    auth.login,
+    auth.collect,
+    auth.baselines,
   );
-  const classifyCtx = {
+  const byKey = new Map(inventory.map((e) => [e.key, e]));
+  const baselines = new Map<string, Baseline>(Object.entries(auth.baselines));
+  const repoKeys = [...new Set(auth.disclose.filter((k) => k.startsWith('repo:')))];
+  const { disclose: rawDisclose } = effectiveDisclosure(
+    {
+      collect: new Set(auth.collect),
+      disclose: new Set(repoKeys),
+      includeForks: false,
+    },
+    inventory,
+    baselines,
+  );
+  const effectiveRepos = filterDisclosedRepos(rawDisclose, byKey, baselines, auth);
+  const ownDisclosedRepoFullNames = new Set(
+    [...effectiveRepos].map((k) => byKey.get(k)?.fullName).filter((x): x is string => Boolean(x)),
+  );
+  const policyHash = hashPolicyContext({
+    authHash: authFingerprint(auth),
+    effectiveRepos: [...effectiveRepos].sort(),
+    quarantinedRefs,
+    methodologyVersion,
+  });
+
+  const who = {
     login: auth.login,
+    emails: auth.emails.map((e) => e.toLowerCase()),
+    excludedLogins: auth.excludedLogins,
+  };
+  const accountOpts = {
+    login: auth.login,
+    who,
     ownDisclosedRepoFullNames,
     authorizedOrgLogins: new Set(auth.authorizedOrgs.map((o) => o.toLowerCase())),
-    isRepoPrivate,
+    isRepoPrivate: createRepoVisibilityLookup(client, byKey, budget),
+    includeOwnDisclosed: true,
   };
-  const daySearchCache = new Map<string, Map<number, string>>();
+  const collectors: Record<string, Collector> = {
+    commits: accountCommitsCollector(client, accountOpts),
+    prs: accountPrsCollector(client, accountOpts),
+    issues: accountIssuesCollector(client, accountOpts),
+    reviews: accountReviewsCollector(client, accountOpts),
+  };
 
-  async function lookupIssueRepoByDay(
-    isPr: boolean,
+  const dayCache = new Map<string, { byId: Map<string, NormalizedEvent>; retryable: boolean }>();
+
+  async function collectDayWindow(
+    collector: Collector,
     day: string,
-    numericId: number,
-  ): Promise<{ repo?: string; retryable?: boolean }> {
-    const cacheKey = `${isPr ? 'pr' : 'issue'}:${day}`;
-    let map = daySearchCache.get(cacheKey);
-    if (!map) {
-      if (budget.remaining() <= 1) return { retryable: true };
-      const q = `${isPr ? 'is:pr' : 'is:issue'} author:${auth.login} ${isPr ? '' : ''}created:${day}..${day}`;
+  ): Promise<{ byId: Map<string, NormalizedEvent>; retryable: boolean }> {
+    const cacheKey = `${collector.name}:${day}`;
+    const cached = dayCache.get(cacheKey);
+    if (cached) return cached;
+
+    const byId = new Map<string, NormalizedEvent>();
+    let cursor: string | null = null;
+    let retryable = false;
+    const window = { from: `${day}T00:00:00Z`, to: `${day}T23:59:59Z` };
+
+    for (let page = 0; page < MAX_PAGES_PER_DAY; page++) {
+      if (budget.remaining() <= 1) {
+        retryable = true;
+        break;
+      }
       try {
-        const res = await client.rest(
-          '/search/issues',
-          { q, per_page: 100, page: 1 },
-          IssueSearchSchema,
-        );
-        if (res.data.incomplete_results) return { retryable: true };
-        map = new Map<number, string>();
-        for (const item of res.data.items) {
-          const full = repoFullNameFromApiUrl(item.repository_url);
-          if (full) map.set(item.id, full);
+        const res = await collector.collect({
+          sourceId: accountKey,
+          window,
+          cursor,
+          budget,
+        });
+        for (const item of res.events) byId.set(item.id, item);
+        if (res.pausedByBudget || res.gaps.length > 0) {
+          retryable = true;
+          break;
         }
-        daySearchCache.set(cacheKey, map);
+        cursor = res.cursor;
+        if (cursor === null) break;
       } catch (e) {
         if (
           e instanceof GithubError &&
           (e.status === 403 || e.status === 429 || (e.status !== null && e.status >= 500))
         ) {
-          return { retryable: true };
+          retryable = true;
+          break;
         }
-        return {};
+        retryable = true;
+        break;
       }
     }
-    const repo = map.get(numericId);
-    return repo ? { repo } : {};
+
+    const out = { byId, retryable };
+    if (!retryable) dayCache.set(cacheKey, out);
+    return out;
   }
 
-  return async (ev: NormalizedEvent): Promise<ProvenanceProbeResult> => {
-    if (!policy) return { kind: 'restricted', reason: 'account-aggregates-not-authorized' };
+  const probe: ProvenanceProbe = async (ev: NormalizedEvent): Promise<ProvenanceProbeResult> => {
+    if (!isSupportedKind(ev.kind)) {
+      return { kind: 'restricted', reason: 'no-account-collector-for-kind' };
+    }
     if (budget.remaining() <= 1) return { kind: 'retryable', reason: 'budget-exhausted' };
 
-    const isPr = ev.kind.startsWith('pr.');
-    const isIssue = ev.kind.startsWith('issue.');
-    if (!isPr && !isIssue) {
-      return { kind: 'restricted', reason: 'opaque-non-issue-event' };
-    }
-    const numId = numericIdOf(ev.id);
-    if (numId === null) return { kind: 'restricted', reason: 'opaque-event-id' };
+    const collector =
+      ev.kind === 'commit.authored'
+        ? collectors['commits']!
+        : ev.kind.startsWith('pr.')
+          ? collectors['prs']!
+          : ev.kind.startsWith('issue.')
+            ? collectors['issues']!
+            : collectors['reviews']!;
 
     const day = ev.occurredAt.slice(0, 10);
-    const found = await lookupIssueRepoByDay(isPr, day, numId);
-    if (found.retryable) return { kind: 'retryable', reason: 'search-retryable' };
-    if (!found.repo) return { kind: 'restricted', reason: 'provenance-not-found-in-day-window' };
-
-    const sourceClass = await classifyAccountSourceAsync(found.repo, classifyCtx);
-    const sourceRef = sourceRefFor(sourceClass, found.repo, auth.login);
-    if (!isAccountSourceClassEligible(sourceClass, { ...policy, quarantinedRefs }, sourceRef)) {
-      return { kind: 'restricted', reason: `ineligible-source-class:${sourceClass}` };
+    const { byId, retryable } = await collectDayWindow(collector, day);
+    const matched = byId.get(ev.id);
+    if (!matched) {
+      return retryable
+        ? { kind: 'retryable', reason: 'collector-incomplete-or-budget' }
+        : { kind: 'restricted', reason: 'provenance-not-found-in-window' };
     }
     if (
-      sourceClass !== 'own-personal' &&
-      sourceClass !== 'org-authorized' &&
-      sourceClass !== 'third-party-public'
+      !isAccountSourceClassEligible(
+        matched.sourceClass,
+        { ...policy, quarantinedRefs },
+        matched.sourceRef,
+      )
     ) {
-      return { kind: 'restricted', reason: `restricted-source-class:${sourceClass}` };
+      return {
+        kind: 'restricted',
+        reason: `ineligible-or-quarantined:${matched.sourceClass ?? 'none'}`,
+      };
+    }
+    if (
+      matched.sourceClass !== 'own-personal' &&
+      matched.sourceClass !== 'org-authorized' &&
+      matched.sourceClass !== 'third-party-public'
+    ) {
+      return { kind: 'restricted', reason: `restricted-source-class:${matched.sourceClass}` };
     }
     return {
       kind: 'promote',
-      sourceClass,
-      ...(sourceRef !== undefined && { sourceRef }),
+      sourceClass: matched.sourceClass,
+      ...(matched.sourceRef !== undefined && { sourceRef: matched.sourceRef }),
       authorized: true,
-      reason: 'verified-targeted-search-provenance',
+      reason: 'verified-collector-provenance',
     };
   };
+
+  return { authorized: true, policyHash, probe };
 }

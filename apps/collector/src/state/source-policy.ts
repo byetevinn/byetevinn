@@ -7,6 +7,20 @@ import {
 
 const QUARANTINE = 'indexes/source-quarantine.json';
 
+/** Reads persisted quarantined `sourceRef` hashes from private state (fail-closed empty on corrupt JSON). */
+export async function readSourceQuarantine(fs: StateFs): Promise<string[]> {
+  const raw = await fs.read(QUARANTINE);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as { refs?: unknown };
+    return Array.isArray(parsed?.refs)
+      ? parsed.refs.filter((x): x is string => typeof x === 'string').sort()
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Fail-closed filter for `account:*` and `repo:*` events in `public` aggregated mode. */
 export function accountEventFilter(
   policy: SourceClassPolicy | undefined,
