@@ -259,4 +259,128 @@ describe('resolveEffectiveProbeContext (P0/P1)', () => {
     });
     expect(byMe).toEqual({ kind: 'restricted', reason: 'no-account-collector-for-kind' });
   });
+
+  it('resumes past page-cap without returning permanent restricted, keeps absent reviews retryable, and rejects instant mismatches', async () => {
+    const fs = createMemoryFs();
+    const budget = createBudget({ rest: 100, graphql: 100 });
+    let searchCalls = 0;
+    const client = createGithubClient({
+      transport: budgetedTransport(async (req) => {
+        if (req.url === '/user/repos') return { status: 200, headers: {}, data: [] };
+        if (req.url === '/search/issues') {
+          searchCalls++;
+          const q = String(req.params?.['q'] ?? '');
+          if (q.includes('reviewed-by:')) {
+            return {
+              status: 200,
+              headers: {},
+              data: { total_count: 0, incomplete_results: false, items: [] },
+            };
+          }
+          if (q.includes('is:issue')) {
+            // > 20 stepSearchWindow calls: call 21 has item 999 (mismatched) and item 999000 (exact match)
+            if (searchCalls <= 20) {
+              return {
+                status: 200,
+                headers: {},
+                data: {
+                  total_count: 2050,
+                  incomplete_results: false,
+                  items: Array.from({ length: 100 }, (_, i) => ({
+                    id: searchCalls * 1000 + i,
+                    number: i + 1,
+                    repository_url: 'https://api.github.com/repos/me/own-app',
+                    created_at: '2026-11-15T10:00:00Z',
+                    updated_at: '2026-11-15T10:00:00Z',
+                    user: { login: 'me' },
+                  })),
+                },
+              };
+            }
+            return {
+              status: 200,
+              headers: {},
+              data: {
+                total_count: 2,
+                incomplete_results: false,
+                items: [
+                  {
+                    id: 999,
+                    number: 999,
+                    repository_url: 'https://api.github.com/repos/me/own-app',
+                    created_at: '2026-11-15T12:00:00Z',
+                    updated_at: '2026-11-15T12:00:00Z',
+                    user: { login: 'me' },
+                  },
+                  {
+                    id: 999000,
+                    number: 1000,
+                    repository_url: 'https://api.github.com/repos/me/own-app',
+                    created_at: '2026-11-15T10:00:00Z',
+                    updated_at: '2026-11-15T10:00:00Z',
+                    user: { login: 'me' },
+                  },
+                ],
+              },
+            };
+          }
+        }
+        return { status: 404, headers: {}, data: {} };
+      }, budget),
+    });
+
+    const ctx = await resolveEffectiveProbeContext({ auth: baseAuth(), client, fs, budget });
+
+    // First call hits MAX_PAGES_PER_STEP (20) with non-null cursor -> retryable (never restricted!)
+    const first = await ctx.probe({
+      id: 'issue.created:account:me:999000',
+      kind: 'issue.created',
+      occurredAt: '2026-11-15T10:00:00Z',
+      sourceId: 'account:me',
+      sourceClass: 'third-party',
+      updatedAt: '2026-11-15T10:00:00Z',
+    });
+    expect(first).toEqual({ kind: 'retryable', reason: 'collector-incomplete-or-budget' });
+
+    // Second call resumes from cursor and finds item 999000 -> promoted!
+    const second = await ctx.probe({
+      id: 'issue.created:account:me:999000',
+      kind: 'issue.created',
+      occurredAt: '2026-11-15T10:00:00Z',
+      sourceId: 'account:me',
+      sourceClass: 'third-party',
+      updatedAt: '2026-11-15T10:00:00Z',
+    });
+    expect(second).toMatchObject({
+      kind: 'promote',
+      sourceClass: 'own-personal',
+      authorized: true,
+    });
+    expect(searchCalls).toBeGreaterThan(20);
+
+    // Mismatched instant (10:00:00Z vs 12:00:00Z) -> retryable, never promoted
+    const mismatch = await ctx.probe({
+      id: 'issue.created:account:me:999',
+      kind: 'issue.created',
+      occurredAt: '2026-11-15T10:00:00Z',
+      sourceId: 'account:me',
+      sourceClass: 'third-party',
+      updatedAt: '2026-11-15T10:00:00Z',
+    });
+    expect(mismatch).toEqual({
+      kind: 'retryable',
+      reason: 'provenance-identity-or-time-mismatch',
+    });
+
+    // Review absent in updated-window -> retryable (not permanent restricted)
+    const rev = await ctx.probe({
+      id: 'review.submitted:account:me:333',
+      kind: 'review.submitted',
+      occurredAt: '2026-11-15T10:00:00Z',
+      sourceId: 'account:me',
+      sourceClass: 'third-party',
+      updatedAt: '2026-11-15T10:00:00Z',
+    });
+    expect(rev).toEqual({ kind: 'retryable', reason: 'review-updated-window-inconclusive' });
+  });
 });

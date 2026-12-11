@@ -28,7 +28,7 @@ import {
   type ProvenanceProbeResult,
 } from './reclassify-legacy.js';
 
-const MAX_PAGES_PER_DAY = 20;
+const MAX_PAGES_PER_STEP = 20;
 
 export interface ProbeSetupOptions {
   auth: AuthorizationFile;
@@ -57,10 +57,16 @@ function isSupportedKind(kind: NormalizedEvent['kind']): boolean {
   );
 }
 
+function sameNormalizedInstant(a: string, b: string): boolean {
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  return Number.isFinite(ta) && Number.isFinite(tb) && ta === tb;
+}
+
 /**
  * Resolves effective disclosure, live inventory, and persisted quarantine using the same
- * trusted boundary rules as `buildLiveConfig` (never trusts raw `auth.disclose` or stale
- * `inventory/latest.json`).
+ * trusted boundary rules as `buildLiveConfig` (never trusts raw `auth.disclose`, stale
+ * `inventory/latest.json`, or corrupt quarantine files).
  */
 export async function resolveEffectiveProbeContext(
   opts: ProbeSetupOptions,
@@ -143,59 +149,58 @@ export async function resolveEffectiveProbeContext(
     reviews: accountReviewsCollector(client, accountOpts),
   };
 
-  const dayCache = new Map<string, { byId: Map<string, NormalizedEvent>; retryable: boolean }>();
+  interface DayWindowState {
+    byId: Map<string, NormalizedEvent>;
+    cursor: string | null;
+    complete: boolean;
+  }
+  const dayCache = new Map<string, DayWindowState>();
 
-  async function collectDayWindow(
-    collector: Collector,
-    day: string,
-  ): Promise<{ byId: Map<string, NormalizedEvent>; retryable: boolean }> {
+  async function collectDayWindow(collector: Collector, day: string): Promise<DayWindowState> {
     const cacheKey = `${collector.name}:${day}`;
-    const cached = dayCache.get(cacheKey);
-    if (cached) return cached;
+    const state: DayWindowState = dayCache.get(cacheKey) ?? {
+      byId: new Map<string, NormalizedEvent>(),
+      cursor: null,
+      complete: false,
+    };
+    dayCache.set(cacheKey, state);
+    if (state.complete) return state;
 
-    const byId = new Map<string, NormalizedEvent>();
-    let cursor: string | null = null;
-    let retryable = false;
     const window = { from: `${day}T00:00:00Z`, to: `${day}T23:59:59Z` };
-
-    for (let page = 0; page < MAX_PAGES_PER_DAY; page++) {
-      if (budget.remaining() <= 1) {
-        retryable = true;
-        break;
-      }
+    for (let page = 0; page < MAX_PAGES_PER_STEP; page++) {
+      if (budget.remaining() <= 1) return state;
       try {
         const res = await collector.collect({
           sourceId: accountKey,
           window,
-          cursor,
+          cursor: state.cursor,
           budget,
         });
-        for (const item of res.events) byId.set(item.id, item);
-        if (res.pausedByBudget || res.gaps.length > 0) {
-          retryable = true;
-          break;
+        for (const item of res.events) state.byId.set(item.id, item);
+        state.cursor = res.cursor;
+        if (res.pausedByBudget || res.gaps.length > 0) return state;
+        if (state.cursor === null) {
+          state.complete = true;
+          return state;
         }
-        cursor = res.cursor;
-        if (cursor === null) break;
       } catch (e) {
         if (
           e instanceof GithubError &&
           (e.status === 403 || e.status === 429 || (e.status !== null && e.status >= 500))
         ) {
-          retryable = true;
-          break;
+          return state;
         }
-        retryable = true;
-        break;
+        return state;
       }
     }
-
-    const out = { byId, retryable };
-    if (!retryable) dayCache.set(cacheKey, out);
-    return out;
+    // Reached per-step page cap with non-null cursor: remains incomplete/resumable (never complete).
+    return state;
   }
 
   const probe: ProvenanceProbe = async (ev: NormalizedEvent): Promise<ProvenanceProbeResult> => {
+    if (ev.sourceRef && quarantinedRefs.includes(ev.sourceRef)) {
+      return { kind: 'restricted', reason: 'quarantined-source-ref' };
+    }
     if (!isSupportedKind(ev.kind)) {
       return { kind: 'restricted', reason: 'no-account-collector-for-kind' };
     }
@@ -211,13 +216,30 @@ export async function resolveEffectiveProbeContext(
             : collectors['reviews']!;
 
     const day = ev.occurredAt.slice(0, 10);
-    const { byId, retryable } = await collectDayWindow(collector, day);
-    const matched = byId.get(ev.id);
+    const state = await collectDayWindow(collector, day);
+    const matched = state.byId.get(ev.id);
     if (!matched) {
-      return retryable
-        ? { kind: 'retryable', reason: 'collector-incomplete-or-budget' }
-        : { kind: 'restricted', reason: 'provenance-not-found-in-window' };
+      if (!state.complete) {
+        return { kind: 'retryable', reason: 'collector-incomplete-or-budget' };
+      }
+      return {
+        kind: 'retryable',
+        reason:
+          ev.kind === 'review.submitted'
+            ? 'review-updated-window-inconclusive'
+            : 'provenance-absent-in-search-window',
+      };
     }
+
+    if (
+      matched.id !== ev.id ||
+      matched.kind !== ev.kind ||
+      matched.sourceId !== ev.sourceId ||
+      !sameNormalizedInstant(matched.occurredAt, ev.occurredAt)
+    ) {
+      return { kind: 'retryable', reason: 'provenance-identity-or-time-mismatch' };
+    }
+
     if (
       !isAccountSourceClassEligible(
         matched.sourceClass,
