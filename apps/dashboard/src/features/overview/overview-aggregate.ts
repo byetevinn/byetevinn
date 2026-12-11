@@ -237,9 +237,18 @@ export function aggregateCells(
     metrics.currentStreak = streaks.current;
     metrics.longestStreak = streaks.longest;
   }
+  const rowState = anyPartial || hasCoverageGap ? 'partial' : 'complete';
+  if (rowState === 'partial') {
+    for (const id of METRIC_IDS) {
+      const m = metrics[id];
+      if (m && (m.status === 'observed' || m.status === 'zero')) {
+        metrics[id] = { value: m.value, status: 'partial' };
+      }
+    }
+  }
   return {
-    period: { granularity: 'rolling', days: totalDays, asOf: end },
-    state: anyPartial || hasCoverageGap ? 'partial' : 'complete',
+    period: { granularity: 'custom', from: start, to: end },
+    state: rowState,
     metrics,
-  } as PeriodRow;
+  };
 }

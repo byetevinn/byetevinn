@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PublicDatasetSchema, type MetricValue } from '@byetevinn/contracts';
+import { PeriodRecordSchema, PublicDatasetSchema, type MetricValue } from '@byetevinn/contracts';
 import { visualPreviewDataset } from '@byetevinn/contracts/fixtures';
+import { buildSeries, formatMetricValue } from '../../../shared/data/metrics-helpers.js';
 import { kpiComparison, resolveOverviewPeriod } from '../overview-period.js';
 
 describe('overview-period extended presets and custom ranges', () => {
@@ -189,27 +190,43 @@ describe('overview-period extended presets and custom ranges', () => {
       periods: [novMonth, ...decDays],
     });
 
-    // Forced 7-day aggregation (NO rolling 7d row exists!)
+    // Forced 7-day aggregation (NO rolling 7d row exists!) -> valid custom PeriodRecordSchema
     const forced7d = resolveOverviewPeriod(fullDataset, 'custom:2026-12-01..2026-12-07');
+    expect(PeriodRecordSchema.parse(forced7d.row).period).toEqual({
+      granularity: 'custom',
+      from: '2026-12-01',
+      to: '2026-12-07',
+    });
     expect(forced7d.row?.metrics.commitsObserved).toEqual({ status: 'observed', value: 9 });
     expect(forced7d.row?.metrics.activeDays).toEqual({ status: 'observed', value: 5 });
     expect(forced7d.row?.metrics.longestStreak).toEqual({ status: 'observed', value: 3 });
     expect(forced7d.row?.metrics.mergeRate).toEqual({ status: 'observed', value: 83.3 });
+    expect(formatMetricValue('en', 'mergeRate', forced7d.row?.metrics.mergeRate).text).toBe(
+      '83.3%',
+    );
 
     // Mixed month + days (2026-11-01..2026-12-05) with incomplete code volume preserved
     const mixed = resolveOverviewPeriod(fullDataset, 'custom:2026-11-01..2026-12-05');
+    expect(PeriodRecordSchema.parse(mixed.row).state).toBe('complete');
     expect(mixed.row?.metrics.commitsObserved).toEqual({ status: 'observed', value: 27 });
     expect(mixed.row?.metrics.linesAdded).toEqual({ status: 'incomplete', value: 250 });
     expect(mixed.row?.metrics.mergeRate).toEqual({ status: 'observed', value: 87.5 });
     expect(mixed.row?.metrics.longestStreak).toEqual({ status: 'unavailable', value: null });
 
-    // Gap in daily coverage (remove 2026-12-03): never produces observed/zero or exact ratios
+    // buildSeries preserves incomplete numeric lower bounds
+    const monthSeries = buildSeries(fullDataset, 'linesAdded', 'month');
+    expect(monthSeries.find((p) => p.label === '2026-11')).toMatchObject({
+      value: 120,
+      metricStatus: 'incomplete',
+    });
+
+    // Gap in daily coverage (remove 2026-12-03): valid partial custom PeriodRecord, never observed/zero or exact ratios
     const gappedDataset = PublicDatasetSchema.parse({
       ...fullDataset,
       periods: [novMonth, ...decDays.filter((d) => d.period.date !== '2026-12-03')],
     });
     const gapped = resolveOverviewPeriod(gappedDataset, 'custom:2026-12-01..2026-12-07');
-    expect(gapped.row?.state).toBe('partial');
+    expect(PeriodRecordSchema.parse(gapped.row).state).toBe('partial');
     expect(gapped.row?.metrics.commitsObserved).toEqual({ status: 'incomplete', value: 7 });
     expect(gapped.row?.metrics.avgPrsPerWeek).toEqual({ status: 'incomplete', value: null });
     expect(gapped.row?.metrics.mergeRate).toEqual({ status: 'incomplete', value: null });
