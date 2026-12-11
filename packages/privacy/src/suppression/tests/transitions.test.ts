@@ -132,7 +132,7 @@ describe('F25: public origin relaxes only the small-count/overlap rules', () => 
     expect(() => publish(d, { minCount: 5, publicOrigin: 'yes' })).toThrow(/POLICY_INVALID/);
   });
 
-  it('A19.7: ownCountsAuthorized + officialPubliclyVerified publish 180+1 and 1-4 exact counts while keeping lines protected', () => {
+  it('A20.08 (10/12/2026): ownCountsAuthorized + officialPubliclyVerified publish own counts and lines without minCount/hold', () => {
     const REAL = { authorized: true };
     const mk = (commits: number, monthCommits: number, lines: number, official: number) => {
       const d = base();
@@ -195,8 +195,7 @@ describe('F25: public origin relaxes only the small-count/overlap rules', () => 
     });
     expect(prev.periods[1]!.metrics.linesAdded).toEqual({ status: 'partial', value: 100 });
 
-    // Increment of 1 large commit (+50,000 lines, deltaEvents=1 < minCount=5) holds lines at 100,
-    // while own count 180 -> 181 and official 3 -> 4 publish immediately.
+    // Increment of 1 large commit (+50,000 lines, deltaEvents=1) publishes immediately under 10/12/2026 policy.
     const next = publishDataset(mk(181, 2, 50100, 4), REAL, {
       previous: prev,
       policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
@@ -204,30 +203,34 @@ describe('F25: public origin relaxes only the small-count/overlap rules', () => 
     });
     expect(next.periods[1]!.metrics.commitsObserved).toEqual({ status: 'partial', value: 181 });
     expect(next.periods[1]!.metrics.officialContributions).toEqual({ status: 'partial', value: 4 });
-    expect(next.periods[1]!.metrics.linesAdded).toEqual({ status: 'partial', value: 100 });
+    expect(next.periods[1]!.metrics.linesAdded).toEqual({ status: 'partial', value: 50100 });
 
-    // 1 commit of 50,000 lines (contributors=1 < 5) or missing evidence fails closed on lines,
-    // without blocking own counts.
-    const singleBigCommit = publishDataset(mk(180, 2, 50000, 3), REAL, {
-      previous: 'first-publication',
-      policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
-      evidence: ev(1),
-    });
-    expect(singleBigCommit.periods[1]!.metrics.linesAdded?.status).toBe('suppressed');
-    expect(singleBigCommit.periods[1]!.metrics.commitsObserved).toEqual({
-      status: 'partial',
-      value: 180,
-    });
-
+    // Even 1 commit without evidence publishes when ownCountsAuthorized is true.
     const noEvidence = publishDataset(mk(180, 2, 50000, 3), REAL, {
       previous: 'first-publication',
       policy: { minCount: 5, ownCountsAuthorized: true, officialPubliclyVerified: true },
     });
-    expect(noEvidence.periods[1]!.metrics.linesAdded?.status).toBe('suppressed');
+    expect(noEvidence.periods[1]!.metrics.linesAdded).toEqual({ status: 'partial', value: 50000 });
     expect(noEvidence.periods[1]!.metrics.commitsObserved).toEqual({
       status: 'partial',
       value: 180,
     });
+
+    // Without ownCountsAuthorized, lines and small counts still fail closed (and cohortMerged is stripped when prsCreated is suppressed).
+    const withCohort = mk(180, 2, 50000, 3);
+    (withCohort.periods[0]! as Record<string, unknown>)['cohortMerged'] = 1;
+    (withCohort.periods[0]!.metrics as Record<string, unknown>)['prsCreated'] = {
+      status: 'observed',
+      value: 2,
+    };
+    const restricted = publishDataset(withCohort, REAL, {
+      previous: 'first-publication',
+      policy: { minCount: 5 },
+    });
+    expect(restricted.periods[0]!.metrics.prsCreated?.status).toBe('suppressed');
+    expect(restricted.periods[0]!.cohortMerged).toBeUndefined();
+    expect(restricted.periods[1]!.metrics.linesAdded?.status).toBe('suppressed');
+    expect(restricted.periods[1]!.metrics.commitsObserved?.status).toBe('suppressed');
 
     // Recovery from a previously over-suppressed snapshot once ownCountsAuthorized is enabled.
     const overSuppressed = publishDataset(mk(180, 2, 100, 3), REAL, {

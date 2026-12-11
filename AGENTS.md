@@ -68,7 +68,7 @@ Repositório **público**; privacidade por padrão.
 
 - Permissão técnica de leitura não implica autorização de divulgação.
 - Nunca publicar: tokens, secrets, credenciais, nomes/URLs/SHAs/caminhos/identificadores de repositórios privados, mensagens ou código privado, clientes, respostas brutas de APIs privadas, dados comerciais confidenciais.
-- Dataset público por allowlist estrita; supressão em caso de risco de inferência; validação reprovada bloqueia publicação.
+- Dataset público por allowlist estrita; proteção fail-closed contra exposição de identidade privada, eventos brutos e fontes não autorizadas (conforme RN12 revisada em 10/12/2026); validação reprovada bloqueia publicação.
 - Workflows: permissões mínimas por job, Actions de terceiros fixadas por SHA, sem secrets em PRs não confiáveis, CI de PRs separada de workflows privilegiados.
 - Nunca criar tokens pessoais em nome do mantenedor nem pedir tokens em issues/PRs/commits. Documentar nomes de secrets, permissões e procedimento.
 - Logs e evidências sempre sanitizados.

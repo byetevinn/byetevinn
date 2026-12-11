@@ -66,13 +66,7 @@ export interface LiveOptions {
 export interface LiveReport {
   config: PipelineConfig | null;
   blocked?: string;
-  inventory?: {
-    total: number;
-    added: number;
-    inaccessible: number;
-    visibilityChanged: number;
-    ownerChanged: number;
-  };
+  inventory?: ReturnType<typeof summarizeInventory>;
   suspended: number;
 }
 
@@ -255,7 +249,9 @@ export async function buildLiveConfig(o: LiveOptions): Promise<LiveReport> {
     authorization: { collect, disclose },
     sharedBudget: budget,
     dailyGranularity:
-      auth.purpose === 'public' && (hasPrivateDisclosed || accountAggregatesEnabled)
+      auth.purpose === 'public' &&
+      !allDisclosedReposOwnedByMe &&
+      (hasPrivateDisclosed || accountAggregatesEnabled)
         ? false
         : auth.dailyGranularity,
     publicOrigin:

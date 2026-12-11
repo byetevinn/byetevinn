@@ -1,11 +1,38 @@
+import { z } from 'zod';
 import type { EventLike } from '@byetevinn/metrics';
-import { canonical, type Delta, type StateFs } from '@byetevinn/storage';
+import { canonical, StateError, type Delta, type StateFs } from '@byetevinn/storage';
 import {
   isAccountSourceClassEligible,
   type SourceClassPolicy,
 } from '../collectors/github/account-classify.js';
 
 const QUARANTINE = 'indexes/source-quarantine.json';
+
+const QuarantineSchema = z
+  .object({
+    refs: z.array(z.string().min(1)),
+  })
+  .strict();
+
+/**
+ * Reads persisted quarantined `sourceRef` hashes from private state.
+ * Legitimate initial absence returns `[]`; present-but-corrupt/malformed fails closed.
+ */
+export async function readSourceQuarantine(fs: StateFs): Promise<string[]> {
+  const raw = await fs.read(QUARANTINE);
+  if (raw === null) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new StateError('STATE_CORRUPT', 'source-quarantine.json invalid');
+  }
+  const validated = QuarantineSchema.safeParse(parsed);
+  if (!validated.success) {
+    throw new StateError('STATE_CORRUPT', 'source-quarantine.json invalid');
+  }
+  return [...new Set(validated.data.refs)].sort();
+}
 
 /** Fail-closed filter for `account:*` and `repo:*` events in `public` aggregated mode. */
 export function accountEventFilter(
@@ -26,16 +53,7 @@ export async function syncSourceQuarantine(
   fs: StateFs,
   deltas: readonly Delta[],
 ): Promise<string[]> {
-  const raw = await fs.read(QUARANTINE);
-  let refs = new Set<string>();
-  try {
-    const parsed = raw ? (JSON.parse(raw) as { refs?: unknown }) : null;
-    if (Array.isArray(parsed?.refs)) {
-      refs = new Set(parsed.refs.filter((x): x is string => typeof x === 'string'));
-    }
-  } catch {
-    refs = new Set();
-  }
+  const refs = new Set<string>(await readSourceQuarantine(fs));
   let changed = false;
   for (const d of deltas) {
     const prevRef = typeof d.before?.['sourceRef'] === 'string' ? d.before['sourceRef'] : undefined;

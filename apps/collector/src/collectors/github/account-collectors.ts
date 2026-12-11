@@ -128,7 +128,8 @@ export function accountPrsCollector(
           const events: NormalizedEvent[] = [];
           for (const item of items) {
             const full = repoFullNameFromApiUrl(item.repository_url);
-            if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
+            if (!opts.includeOwnDisclosed && full && opts.ownDisclosedRepoFullNames?.has(full))
+              continue;
             const sourceClass = await classifyAccountSourceAsync(full, opts);
             const sourceRef = sourceRefFor(sourceClass, full, opts.login);
             const ev = toPrAccountEvent(
@@ -182,7 +183,8 @@ export function accountIssuesCollector(
           const events: NormalizedEvent[] = [];
           for (const item of items) {
             const full = repoFullNameFromApiUrl(item.repository_url);
-            if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
+            if (!opts.includeOwnDisclosed && full && opts.ownDisclosedRepoFullNames?.has(full))
+              continue;
             const sourceClass = await classifyAccountSourceAsync(full, opts);
             const sourceRef = sourceRefFor(sourceClass, full, opts.login);
             if (slice.kind === 'created') {
@@ -243,7 +245,8 @@ export function accountReviewsCollector(
           const gaps: Gap[] = [];
           for (const item of items) {
             const full = repoFullNameFromApiUrl(item.repository_url);
-            if (full && opts.ownDisclosedRepoFullNames?.has(full)) continue;
+            if (!opts.includeOwnDisclosed && full && opts.ownDisclosedRepoFullNames?.has(full))
+              continue;
             const sourceClass = await classifyAccountSourceAsync(full, opts);
             const sourceRef = sourceRefFor(sourceClass, full, opts.login);
             const parts = splitName(full);

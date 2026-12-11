@@ -154,7 +154,12 @@ export function holdSmallChanges(
       : r;
   });
   return {
-    data: { ...data, periods, records, languages: holdLanguages(data, previous) },
+    data: {
+      ...data,
+      periods,
+      records,
+      languages: policy.ownCountsAuthorized ? data.languages : holdLanguages(data, previous),
+    },
     extra,
   };
 }

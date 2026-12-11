@@ -131,7 +131,7 @@ async function execute(
     outcomes.length === 0 ? 'none' : allClean ? 'full' : okCount > 0 ? 'partial' : 'failed';
   const dayGran: PublicDataset['granularity']['day'] = !cfg.dailyGranularity
     ? 'unavailable'
-    : cfg.publicOrigin || cfg.localOnly
+    : cfg.publicOrigin || cfg.localOnly || cfg.policy?.ownCountsAuthorized
       ? 'available'
       : 'not-authorized';
   const tPub = performance.now();
@@ -159,7 +159,7 @@ async function execute(
       ...(cfg.activityScope && { activityScope: cfg.activityScope }),
       ...(cfg.localOnly && { localOnly: true }),
       ...(cfg.allMonths && { allMonths: true }),
-      ...(cfg.localOnly && cfg.dailyGranularity && { allDays: true }),
+      ...(dayGran === 'available' && { allDays: true }),
       granularity: { day: dayGran, month: 'available', year: 'available' },
       ...(cfg.sealKey !== undefined && { sealKey: cfg.sealKey }),
       bootstrap: cfg.bootstrap === true,

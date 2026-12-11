@@ -80,20 +80,6 @@ export const CODE_VOLUME_METRICS: ReadonlySet<MetricId> = new Set([
   'excludedVolume',
 ]);
 
-const OWN_COUNT_METRICS: ReadonlySet<MetricId> = new Set([
-  'commitsObserved',
-  'prsCreated',
-  'prsMergedAuthored',
-  'prsMergedByMe',
-  'prsClosedUnmerged',
-  'issuesCreated',
-  'issuesClosedAuthored',
-  'issuesClosedByMe',
-  'reviewsSubmitted',
-  'avgPrsPerWeek',
-  'mergeRate',
-]);
-
 const OFFICIAL_METRICS: ReadonlySet<MetricId> = new Set([
   'officialContributions',
   'avgContributionsPerDay',
@@ -101,13 +87,14 @@ const OFFICIAL_METRICS: ReadonlySet<MetricId> = new Set([
 
 /**
  * Per-metric/per-origin exemption from small-count (`minCount`), small-change hold, and overlap
- * propagation. Code-volume (`lines*`, `*Volume`, `netGrowth`) stays protected on non-public datasets.
+ * propagation. Under the 10/12/2026 policy revision, all authorized own productivity metrics
+ * (counts, code volume, active days, streaks, averages, rates, medians) are exempt; official
+ * calendar metrics require `officialPubliclyVerified`.
  */
 export function isExemptFromSmallCountSuppression(id: MetricId, policy: ResolvedPolicy): boolean {
   if (policy.publicOrigin || policy.localOnly) return true;
-  if (policy.ownCountsAuthorized && OWN_COUNT_METRICS.has(id)) return true;
-  if (policy.officialPubliclyVerified && OFFICIAL_METRICS.has(id)) return true;
-  return false;
+  if (OFFICIAL_METRICS.has(id)) return policy.officialPubliclyVerified;
+  return policy.ownCountsAuthorized;
 }
 
 export function validatePolicy(input: unknown): ResolvedPolicy {

@@ -34,7 +34,9 @@ export function formatMetricValue(
   if (v.value === null) return { kind: v.status, text: tr(lang, 'value.unavailable'), raw: null };
   const n = v.value;
   if (id === 'mergeRate') {
-    return { kind: v.status, text: `${formatNumber(lang, n * 100, 1)}%`, raw: n };
+    const partial = v.status === 'partial' || v.status === 'incomplete';
+    const pct = `${formatNumber(lang, n, 1)}%`;
+    return { kind: v.status, text: partial ? `≥ ${pct}` : pct, raw: n };
   }
   if (id === 'medianPrCycleSeconds' || id === 'medianIssueResolutionSeconds') {
     const hours = n / 3600;
@@ -123,7 +125,10 @@ export function buildSeries(
       const m = p.metrics[metric];
       const numeric =
         m &&
-        (m.status === 'observed' || m.status === 'zero' || m.status === 'partial') &&
+        (m.status === 'observed' ||
+          m.status === 'zero' ||
+          m.status === 'partial' ||
+          m.status === 'incomplete') &&
         m.value !== null
           ? m.value
           : null;

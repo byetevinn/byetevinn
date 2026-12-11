@@ -48,7 +48,11 @@ export const AuthorizationFileSchema = z
 
 export type AuthorizationFile = z.infer<typeof AuthorizationFileSchema>;
 
-/** True when all disclosed `repo:` entries are in `collect`, have matching baselines, and belong to `auth.login` with consent. */
+/**
+ * True when every disclosed source is explicitly authorized for aggregated own-productivity
+ * disclosure: own repos (public or private with `discloseOwnPrivateAggregates`), public repos,
+ * authorized org repos, and/or `account:<login>` with `discloseAccountAggregates` in `public` mode.
+ */
 export function areAllDisclosedReposOwnedByLogin(
   collect: ReadonlySet<string>,
   disclose: ReadonlySet<string>,
@@ -56,11 +60,13 @@ export function areAllDisclosedReposOwnedByLogin(
   auth: AuthorizationFile,
 ): boolean {
   const repos = [...disclose].filter((k) => k.startsWith('repo:'));
+  const accountKey = `account:${auth.login}`;
+  const hasAccount = disclose.has(accountKey);
   const accountAllowed =
-    !disclose.has(`account:${auth.login}`) ||
-    (auth.purpose === 'public' && auth.discloseAccountAggregates);
+    !hasAccount || (auth.purpose === 'public' && auth.discloseAccountAggregates);
+  const authorizedOrgs = new Set(auth.authorizedOrgs.map((o) => o.toLowerCase()));
   return (
-    repos.length > 0 &&
+    (repos.length > 0 || (hasAccount && accountAllowed)) &&
     accountAllowed &&
     repos.every((k) => {
       const e = byKey.get(k);
@@ -68,13 +74,13 @@ export function areAllDisclosedReposOwnedByLogin(
       if (!e || !b) return false;
       const collectionAuthorized =
         collect.has(k) || ((e.fork || e.disabled || !canCollect(e)) && auth.collect.includes(k));
-      return (
-        collectionAuthorized &&
-        e.ownerLogin === auth.login &&
-        b.ownerLogin === auth.login &&
-        b.private === e.private &&
-        (!e.private || auth.discloseOwnPrivateAggregates)
-      );
+      if (!collectionAuthorized || b.private !== e.private || b.ownerLogin !== e.ownerLogin) {
+        return false;
+      }
+      if (!e.private) return true;
+      const isOwn = e.ownerLogin.toLowerCase() === auth.login.toLowerCase();
+      const isAuthorizedOrg = authorizedOrgs.has(e.ownerLogin.toLowerCase());
+      return auth.discloseOwnPrivateAggregates && (isOwn || isAuthorizedOrg);
     })
   );
 }

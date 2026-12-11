@@ -1,15 +1,13 @@
 import {
   addDays,
   localDate,
-  METRICS,
-  METRIC_IDS,
   periodInterval,
   type MetricId,
-  type MetricValue,
   type PublicDataset,
 } from '@byetevinn/contracts';
 import { comparePeriodsSafe, type PeriodRow } from '../../shared/data/metrics-helpers.js';
 import { isRealDate } from '../../shared/data/range-selection.js';
+import { aggregateCells } from './overview-aggregate.js';
 
 export const DEFAULT_OVERVIEW_PERIOD = '30d';
 
@@ -19,72 +17,6 @@ export interface OverviewPeriod {
   interval: { start: string; end: string } | null;
   /** Published predecessor key for a comparison (calendar year/month only; rolling/custom windows have none). */
   previousKey: string | null;
-}
-
-const NON_ADDITIVE = new Set<MetricId>(['currentStreak', 'longestStreak']);
-
-function isAdditive(id: MetricId): boolean {
-  if (NON_ADDITIVE.has(id)) return false;
-  const kind = METRICS[id];
-  return kind === 'count' || kind === 'signed';
-}
-
-function aggregateCells(cells: PeriodRow[], start: string, end: string): PeriodRow | undefined {
-  if (cells.length === 0) return undefined;
-  const totalDays =
-    Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) +
-    1;
-  let coveredDays = 0;
-  let anyPartial = cells.some((c) => c.state !== 'complete');
-  for (const c of cells) {
-    const iv = periodInterval(c.period);
-    coveredDays +=
-      Math.round(
-        (Date.parse(`${iv.end}T00:00:00Z`) - Date.parse(`${iv.start}T00:00:00Z`)) / 86_400_000,
-      ) + 1;
-  }
-  if (coveredDays < totalDays) anyPartial = true;
-
-  const metrics = {} as Record<MetricId, MetricValue>;
-  for (const id of METRIC_IDS) {
-    if (!isAdditive(id)) {
-      metrics[id] = { value: null, status: 'unavailable' };
-      continue;
-    }
-    let sum = 0;
-    let hasValue = false;
-    let suppressed = false;
-    let partial = anyPartial;
-    for (const c of cells) {
-      const m = c.metrics[id];
-      if (!m) continue;
-      if (m.status === 'suppressed') suppressed = true;
-      if (m.status === 'partial' || m.status === 'incomplete') partial = true;
-      if (
-        m.value !== null &&
-        (m.status === 'observed' || m.status === 'zero' || m.status === 'partial')
-      ) {
-        sum += m.value;
-        hasValue = true;
-      }
-    }
-    if (suppressed && !hasValue) {
-      metrics[id] = { value: null, status: 'suppressed' };
-    } else if (!hasValue) {
-      metrics[id] = { value: null, status: 'unavailable' };
-    } else if (partial) {
-      metrics[id] = { value: sum, status: 'partial' };
-    } else if (sum === 0) {
-      metrics[id] = { value: 0, status: 'zero' };
-    } else {
-      metrics[id] = { value: sum, status: 'observed' };
-    }
-  }
-  return {
-    period: { granularity: 'rolling', days: totalDays, asOf: end },
-    state: anyPartial ? 'partial' : 'complete',
-    metrics,
-  } as PeriodRow;
 }
 
 function resolveIntervalRow(
@@ -117,7 +49,17 @@ function resolveIntervalRow(
   pickGranularity('year');
   pickGranularity('month');
   if (dataset.granularity.day === 'available') pickGranularity('day');
-  return aggregateCells(selected, start, end);
+  const dailyCells =
+    dataset.granularity.day === 'available'
+      ? dataset.periods.filter(
+          (r) =>
+            r.period.granularity === 'day' &&
+            r.state !== 'future' &&
+            r.period.date >= start &&
+            r.period.date <= end,
+        )
+      : [];
+  return aggregateCells(selected, start, end, dailyCells, localDate(dataset.generatedAt));
 }
 
 /** Published periods a user may choose, newest first (only what the snapshot really contains). */

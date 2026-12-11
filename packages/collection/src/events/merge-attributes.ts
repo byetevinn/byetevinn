@@ -87,7 +87,12 @@ function hasValidProof(
   fallbackRef: string | undefined,
 ): proof is SourceResolutionProof {
   if (!proof || !proof.authorized) return false;
-  if (proof.sourceClass === 'org-authorized' && !(proof.sourceRef ?? fallbackRef)) return false;
+  const ref = proof.sourceRef ?? fallbackRef;
+  if (
+    (proof.sourceClass === 'org-authorized' || proof.sourceClass === 'third-party-public') &&
+    !ref
+  )
+    return false;
   return true;
 }
 
@@ -99,12 +104,14 @@ function pickSourceClass(
 ): NormalizedEvent['sourceClass'] | undefined {
   const ca = a.sourceClass;
   const cb = b.sourceClass;
-  if (ca === 'third-party' || cb === 'third-party') return 'third-party';
-
   const proof = ctx?.resolvedConflicts?.get(a.id);
-  if (hasValidProof(proof, a.sourceRef ?? b.sourceRef)) return proof.sourceClass;
+  const locked = ctx?.openConflictIds?.has(a.id) === true;
 
-  if (ctx?.openConflictIds?.has(a.id)) {
+  if (hasValidProof(proof, a.sourceRef ?? b.sourceRef)) {
+    return proof.sourceClass;
+  }
+
+  if (locked) {
     conflicts.push({
       kind: 'source-class',
       id: a.id,
@@ -114,8 +121,10 @@ function pickSourceClass(
         b: { sourceClass: cb, sourceRef: b.sourceRef, updatedAt: b.updatedAt },
       },
     });
-    return 'unknown';
+    return ca === 'third-party' || cb === 'third-party' ? 'third-party' : 'unknown';
   }
+
+  if (ca === 'third-party' || cb === 'third-party') return 'third-party';
 
   if (!ca) return cb;
   if (!cb || ca === cb) return ca;

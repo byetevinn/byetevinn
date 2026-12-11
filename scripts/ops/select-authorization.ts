@@ -57,7 +57,6 @@ export function validateSelectedAuthorization(opts: {
     if (!auth.discloseAccountAggregates) {
       return { ok: false, error: 'discloseAccountAggregates must be true' };
     }
-    if (auth.dailyGranularity) return { ok: false, error: 'dailyGranularity must be false' };
     if (Object.keys(auth.gitPaths).length > 0) {
       return { ok: false, error: 'gitPaths must be empty' };
     }

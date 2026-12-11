@@ -15,7 +15,7 @@ export {
 } from '../records/records.js';
 
 /** Bump MAJOR on breaking changes; consumers must reject other majors. */
-export const SCHEMA_VERSION = '3.0.0';
+export const SCHEMA_VERSION = '3.1.0';
 export const SCHEMA_MAJOR = 3;
 
 /** Known scope restrictions that remain even when a coverage is `complete`. */

@@ -112,4 +112,38 @@ describe('public dataset contract', () => {
     expect(isValidValue('count', -5)).toBe(false);
     expect(isValidValue('percent', 50.5)).toBe(true);
   });
+
+  it('validates cohortMerged relations and maintains 3.0.0 backward compatibility', () => {
+    // 3.0.0 snapshot without cohortMerged is accepted by 3.1.0 consumer
+    expect(
+      valid(
+        mutate((d) => {
+          d.schemaVersion = '3.0.0';
+          for (const p of d.periods) delete p.cohortMerged;
+        }),
+      ),
+    ).toBe(true);
+
+    // Rejects cohortMerged > prsCreated
+    expect(
+      valid(
+        mutate((d) => {
+          const p = d.periods[0]!;
+          p.metrics.prsCreated = { status: 'observed', value: 2 };
+          p.cohortMerged = 3;
+        }),
+      ),
+    ).toBe(false);
+
+    // Rejects cohortMerged when prsCreated is suppressed or unavailable
+    expect(
+      valid(
+        mutate((d) => {
+          const p = d.periods[0]!;
+          p.metrics.prsCreated = { status: 'suppressed', value: null };
+          p.cohortMerged = 1;
+        }),
+      ),
+    ).toBe(false);
+  });
 });
